@@ -606,7 +606,8 @@ JCode trans(muOFun(list[FUNID] funIds, AType ftype), JGenie jg){
             fun = muFunctions[funId];
             fun_kwFormals += fun.ftype.kwFormals;
             if(!isEmpty(fun.externalRefs)){
-                ext_actuals += [varName(v, jg) | v <- fun.externalRefs]; 
+                //ext_actuals += [varName(v, jg) | v <- fun.externalRefs]; 
+                ext_actuals += [newValueRef(varName(v, jg), getType(v), v, jg) | v <- fun.externalRefs];
             }
         }
     }
@@ -620,7 +621,8 @@ JCode trans(muOFun(list[FUNID] funIds, AType ftype), JGenie jg){
     
     formalsAsStr = intercalate(", ", formals);
     actualsWithCastAsStr = intercalate(", ", actualsWithCast);
-    return "<funInstance>((<formalsAsStr>) -\> { return <fname>(<actualsWithCastAsStr>); }, <jg.accessType(ftype)>)";
+    res =  "<funInstance>((<formalsAsStr>) -\> { return <fname>(<actualsWithCastAsStr>); }, <jg.accessType(ftype)>)";
+    return res;
 }
 
 // ---- muComposedFun ---------------------------------------------------------
