@@ -594,7 +594,10 @@ void computeMatchPattern(Expression current, Pattern pat, str operator, Expressi
     collect(pat, c);
     if(operator == "!:=") c.leaveScope(pat);
     c.pop(patternContainer);
-    collect(expression, c);
+
+    c.inParentScope(void() {
+        collect(expression, c);
+    });
 }
 
 // ---- enumerator
