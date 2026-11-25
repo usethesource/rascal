@@ -300,7 +300,7 @@ void collect(current: (Statement) `<Label label> while( <{Expression ","}+ condi
         condList = [cond | Expression cond <- conditions];
 
         c.require("while statement", current, condList + [body], void (Solver s){ checkConditions(condList, s); });
-        collectStackedScopesWithPatterns("conditions", condList, [body], c);
+        collectStackedScopesWithPatterns("conditions", condList, body, c);
         computeLoopType("while statement", loopName, current, c);
     c.leaveScope(current);
 }
@@ -366,7 +366,7 @@ void collect(current: (Statement) `<Label label> for( <{Expression ","}+ conditi
 
         c.require("for statement", current, condList + [body], void (Solver s){ checkConditions(condList, s); });
 
-        collectStackedScopesWithPatterns("conditions", condList, [body], c);
+        collectStackedScopesWithPatterns("conditions", condList, body, c);
         computeLoopType("for statement", loopName, current, c);
     c.leaveScope(current);
 }
@@ -445,26 +445,32 @@ void collect(current:(Statement) `continue <Target target>;`, Collector c){
 
 // ---- if --------------------------------------------------------------------
 
-void collectStackedScopesWithPatterns(str patternScopeName, list[&T <: Tree] patterns, list[&T <: Tree] trees, Collector c) {
-    list[&T] scopeStack = [];
+void collectStackedScopesWithPatterns(str patternScopeName, list[&T <: Tree] patterns, &T <: Tree body, Collector c) {
+    list[list[&T]] scopeStack = [];
 
+    allTrees = patterns + [body];
+    skipFirst = c.getScope() == cover([t.src | t <- allTrees]);
+
+    initialScope = c.getScope();
     beginPatternScope(patternScopeName, c);
-        for (t <- patterns) {
+        for (int i <- index(patterns)) {
+            list[Tree] s = allTrees[i..];
             // Each pattern creates a new nested scope
-            scopeStack += t;
-            c.enterScope(t);
-                collect(t, c);
+            if (i == 0 && skipFirst) {
+                scopeStack = push(s, scopeStack);
+                c.enterCompositeScope(s);
+            }
+            collect(patterns[i], c);
         }
     endPatternScope(c);
 
-    for (t <- trees) {
-        scopeStack += t;
-        c.enterScope(t);
-            collect(t, c);
-    }
+    collect(body, c);
+
     for (s <- reverse(scopeStack)) {
-        c.leaveScope(s);
+        c.leaveCompositeScope(s);
     }
+
+    assert c.getScope() == initialScope : "Collect stacked scopes should unwind all introduced scopes";
 }
 
 void collect(current: (Statement) `<Label label> if( <{Expression ","}+ conditions> ) <Statement thenPart>`,  Collector c){
@@ -477,7 +483,7 @@ void collect(current: (Statement) `<Label label> if( <{Expression ","}+ conditio
 
         c.require("if then", current, condList + thenPart, void (Solver s){ checkConditions(condList, s); });
 
-        collectStackedScopesWithPatterns("conditions", condList, [thenPart], c);
+        collectStackedScopesWithPatterns("conditions", condList, thenPart, c);
     c.leaveCompositeScope([conditions, thenPart]);
 }
 
@@ -496,7 +502,7 @@ void collect(current: (Statement) `<Label label> if( <{Expression ","}+ conditio
                 return s.lub(thenPart, elsePart);
             });
 
-        collectStackedScopesWithPatterns("conditions", condList, [thenPart], c);
+        collectStackedScopesWithPatterns("conditions", condList, thenPart, c);
     c.leaveCompositeScope([conditions, thenPart]);
     collect(elsePart, c);
 }
