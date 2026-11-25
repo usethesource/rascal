@@ -201,6 +201,7 @@ bool checkModuleOK(str moduleText, PathConfig pathConfig = pathConfigForTesting(
 }
 
 bool validateUseDefs(str moduleName, map[str, tuple[int, set[int]]] defuses, ModuleStatus ms){
+	result = true;
 	<found, pt, ms> = getModuleParseTree(moduleName2moduleId(moduleName), ms);
 	map[str,list[loc]] names = ();
 	map[loc, str] loc2name = ();
@@ -240,19 +241,24 @@ bool validateUseDefs(str moduleName, map[str, tuple[int, set[int]]] defuses, Mod
 		 <def, uses> = defuses[v];
 		 list[loc] occ = [];
 		 if(names[v]?) occ = names[v]; else throw "Name <v> not found in tree";
-		 if(!occ[def]?) throw "Missing define <def> for name <v>";
+		 if(!occ[def]?) {
+			println("Missing define <def> for name <v>");
+			result = false;
+		 }
 		 for(int u <- uses){
 			println("u = <u>");
 			if(!occ[u]?){
-				throw "Missing use <u> for <v>";
+				println("Missing use <u> for <v>");
+				result = false;
 			}
 			potentialDefs = foundUseDefs[occ[u]];
 			if(isEmpty(potentialDefs) || !any(d <- potentialDefs, occ[def] == (tm.logical2physical[d] ? d))){
-				throw "Missing def for use <u> of <v>";
+				println("Missing def for use <u> of <v>");
+				result = false;
 			}
 		 }
 	}
-	return true;
+	return result;
 }
 
 bool useDefOK(str moduleText, map[str, tuple[int, set[int]]] defuses, PathConfig pathConfig = pathConfigForTesting()) {
