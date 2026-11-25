@@ -300,10 +300,7 @@ void collect(current: (Statement) `<Label label> while( <{Expression ","}+ condi
         condList = [cond | Expression cond <- conditions];
 
         c.require("while statement", current, condList + [body], void (Solver s){ checkConditions(condList, s); });
-        beginPatternScope("conditions", c);
-            collect(condList, c);
-        endPatternScope(c);
-        collect(body, c);
+        collectStackedScopesWithPatterns("conditions", condList, [body], c);
         computeLoopType("while statement", loopName, current, c);
     c.leaveScope(current);
 }
@@ -369,11 +366,7 @@ void collect(current: (Statement) `<Label label> for( <{Expression ","}+ conditi
 
         c.require("for statement", current, condList + [body], void (Solver s){ checkConditions(condList, s); });
 
-        beginPatternScope("conditions", c);
-            collect(condList, c);
-        endPatternScope(c);
-
-        collect(body, c);
+        collectStackedScopesWithPatterns("conditions", condList, [body], c);
         computeLoopType("for statement", loopName, current, c);
     c.leaveScope(current);
 }
@@ -452,6 +445,28 @@ void collect(current:(Statement) `continue <Target target>;`, Collector c){
 
 // ---- if --------------------------------------------------------------------
 
+void collectStackedScopesWithPatterns(str patternScopeName, list[&T <: Tree] patterns, list[&T <: Tree] trees, Collector c) {
+    list[&T] scopeStack = [];
+
+    beginPatternScope(patternScopeName, c);
+        for (t <- patterns) {
+            // Each pattern creates a new nested scope
+            scopeStack += t;
+            c.enterScope(t);
+                collect(t, c);
+        }
+    endPatternScope(c);
+
+    for (t <- trees) {
+        scopeStack += t;
+        c.enterScope(t);
+            collect(t, c);
+    }
+    for (s <- reverse(scopeStack)) {
+        c.leaveScope(s);
+    }
+}
+
 void collect(current: (Statement) `<Label label> if( <{Expression ","}+ conditions> ) <Statement thenPart>`,  Collector c){
     c.enterCompositeScope([conditions, thenPart]); // thenPart may refer to variables defined in conditions
         if(label is \default){
@@ -462,10 +477,7 @@ void collect(current: (Statement) `<Label label> if( <{Expression ","}+ conditio
 
         c.require("if then", current, condList + thenPart, void (Solver s){ checkConditions(condList, s); });
 
-        beginPatternScope("conditions", c);
-        collect(condList, c);
-        endPatternScope(c);
-        collect(thenPart, c);
+        collectStackedScopesWithPatterns("conditions", condList, [thenPart], c);
     c.leaveCompositeScope([conditions, thenPart]);
 }
 
@@ -484,10 +496,7 @@ void collect(current: (Statement) `<Label label> if( <{Expression ","}+ conditio
                 return s.lub(thenPart, elsePart);
             });
 
-        beginPatternScope("conditions", c);
-            collect(condList, c);
-        endPatternScope(c);
-        collect(thenPart, c);
+        collectStackedScopesWithPatterns("conditions", condList, [thenPart], c);
     c.leaveCompositeScope([conditions, thenPart]);
     collect(elsePart, c);
 }
