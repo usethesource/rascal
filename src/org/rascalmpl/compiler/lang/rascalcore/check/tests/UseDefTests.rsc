@@ -108,3 +108,50 @@ test bool overloadedSyntaxField(){
             && useDefOK(mtext, ("c": <1, {3}>)) // check uses of first declaration of c
             ;
 }
+
+test bool patternMatchShadowing1() {
+    mtext = "
+        module SelfReferential
+        void f(int i) {
+            if (int i := i) {
+                int x = i;
+            }
+        }
+    ";
+
+    return useDefOK(mtext, ("i": <0, {2}>))
+        && useDefOK(mtext, ("i": <1, {}>)) // this is a def, not a use
+        && useDefOK(mtext, ("i": <3, {1}>));
+}
+
+test bool patternMatchShadowing2() {
+    mtext = "
+        module SelfReferential
+        void f(int i) {
+            int j = 0;
+            if (int i := i + j) {
+                int x = i;
+            }
+        }
+    ";
+
+    return useDefOK(mtext, ("i": <0, {2}>))
+        && useDefOK(mtext, ("i": <1, {3}>)) // this is a def, not a use
+        && useDefOK(mtext, ("j": <0, {1}>));
+}
+
+test bool patternMatchShadowing3() {
+    mtext = "
+        module SelfReferential
+        void f(int i) {
+            if (int j := i
+              , int i := i + j) {
+                int x = i;
+            }
+        }
+    ";
+
+    return useDefOK(mtext, ("i": <0, {1}>))
+        && useDefOK(mtext, ("i": <2, {3, 4}>))
+        && useDefOK(mtext, ("j": <0, {1}>));
+}
