@@ -449,17 +449,25 @@ void collectStackedScopesWithPatterns(str patternScopeName, list[&T <: Tree] pat
     list[list[&T]] scopeStack = [];
 
     allTrees = patterns + [body];
+    enterScope = void(list[&T] trees) {
+        scopeStack = push(trees, scopeStack);
+        c.enterCompositeScope(trees);
+    };
+
+    // We're already in a scope covering all trees
     skipFirst = c.getScope() == cover([t.src | t <- allTrees]);
 
     initialScope = c.getScope();
     beginPatternScope(patternScopeName, c);
-        for (int i <- index(patterns)) {
-            list[Tree] s = allTrees[i..];
+        // We might want to skip the first scope, since our parent already entered it.
+        if (!skipFirst) {
+            enterScope(allTrees);
+        }
+        collect(patterns[0], c);
+
+        for (int i <- [1..size(patterns)]) {
             // Each pattern creates a new nested scope
-            if (i == 0 && !skipFirst) {
-                scopeStack = push(s, scopeStack);
-                c.enterCompositeScope(s);
-            }
+            enterScope(allTrees[i..]);
             collect(patterns[i], c);
         }
     endPatternScope(c);
