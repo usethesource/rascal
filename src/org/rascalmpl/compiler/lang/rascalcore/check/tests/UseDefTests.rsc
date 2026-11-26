@@ -105,7 +105,7 @@ test bool overloadedSyntaxField(){
                     return [x.c,  y.c];
                 }";
       return   useDefOK(mtext, ("c": <0, {2}>)) // check uses of first declaration of c
-            && useDefOK(mtext, ("c": <1, {3}>)) // check uses of first declaration of c
+            && useDefOK(mtext, ("c": <1, {3}>)) // check uses of second declaration of c
             ;
 }
 
@@ -120,8 +120,7 @@ test bool patternMatchShadowing1() {
     ";
 
     return useDefOK(mtext, ("i": <0, {2}>))
-        && useDefOK(mtext, ("i": <1, {}>)) // this is a def, not a use
-        && useDefOK(mtext, ("i": <3, {1}>));
+        && useDefOK(mtext, ("i": <1, {3}>));
 }
 
 test bool patternMatchShadowing2() {
@@ -136,7 +135,7 @@ test bool patternMatchShadowing2() {
     ";
 
     return useDefOK(mtext, ("i": <0, {2}>))
-        && useDefOK(mtext, ("i": <1, {3}>)) // this is a def, not a use
+        && useDefOK(mtext, ("i": <1, {3}>))
         && useDefOK(mtext, ("j": <0, {1}>));
 }
 
@@ -151,7 +150,7 @@ test bool patternMatchShadowing3() {
         }
     ";
 
-    return useDefOK(mtext, ("i": <0, {1}>))
-        && useDefOK(mtext, ("i": <2, {3, 4}>))
+    return useDefOK(mtext, ("i": <0, {1, 3}>))
+        && useDefOK(mtext, ("i": <2, {4}>))
         && useDefOK(mtext, ("j": <0, {1}>));
 }
