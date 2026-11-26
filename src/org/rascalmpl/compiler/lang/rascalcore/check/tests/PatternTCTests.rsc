@@ -331,7 +331,7 @@ test bool If9() = checkOK("{
 test bool If10() = checkOK("{
    void (int i) {
       if (int j := i) { x = i + j; }
-   }
+   };
 }");
 
 test bool IfU1() = checkOK("{ if(x := 1) x + 1; };");
