@@ -456,7 +456,7 @@ void collectStackedScopesWithPatterns(str patternScopeName, list[&T <: Tree] pat
         for (int i <- index(patterns)) {
             list[Tree] s = allTrees[i..];
             // Each pattern creates a new nested scope
-            if (i == 0 && skipFirst) {
+            if (i == 0 && !skipFirst) {
                 scopeStack = push(s, scopeStack);
                 c.enterCompositeScope(s);
             }
