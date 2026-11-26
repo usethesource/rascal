@@ -328,11 +328,12 @@ test bool If9() = checkOK("{
    int i = 0;
    if (int j := i) { x = i + j; }
 }");
-test bool If10() = checkOK("{
-   void (int i) {
+test bool If10() = checkModuleOK("
+   module PatternIf10
+   void f(int i) {
       if (int j := i) { x = i + j; }
-   };
-}");
+   }
+");
 
 test bool IfU1() = checkOK("{ if(x := 1) x + 1; };");
 test bool IfU2() = unexpectedType("{ if(x := 1) x + 1; else x + 2;};");
