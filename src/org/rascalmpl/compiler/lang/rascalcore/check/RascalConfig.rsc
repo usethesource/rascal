@@ -403,6 +403,8 @@ void checkOverloading(map[str,Tree] namedTrees, Solver s){
     facts = s.getFacts();
     moduleScopes = { t.src | t <- range(namedTrees) };
 
+    bool definedInReachableModule(loc l) = isModuleId(l) && any(ms <- moduleScopes, s.isContainedIn(l, ms));
+
     funDefs = {<define.id, define> | define <- defines, define.idRole == functionId() };
     funIds = domain(funDefs);
     for(id <- funIds){
@@ -411,7 +413,8 @@ void checkOverloading(map[str,Tree] namedTrees, Solver s){
             for(d1 <- defs, d2 <- defs, d1.defined != d2.defined,
                    d1.defined in facts, AType t1 := facts[d1.defined],
                    d2.defined in facts, AType t2 := facts[d2.defined],
-                   d1.scope in moduleScopes, d2.scope in moduleScopes, size(t1.formals) == size(t2.formals)
+                   size(t1.formals) == size(t2.formals),
+                   definedInReachableModule(d1.scope), definedInReachableModule(d2.scope)
                    ){
                 if(isEmpty(t1.formals)){
                    msgs = [ error("Nullary function `<id>` should not be overloaded", d1.defined),
