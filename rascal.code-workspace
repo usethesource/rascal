@@ -5,6 +5,9 @@
 		},
 		{
 			"path": "../typepal"
+		},
+		{
+			"path": "../compiled-rascal"
 		}
 	],
 	"settings": {
