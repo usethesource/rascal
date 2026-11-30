@@ -471,7 +471,7 @@ void collectStackedScopesWithPatterns(str patternScopeName, list[&T <: Tree] pat
 
     collect(body, c);
 
-    for (s <- reverse(scopeStack)) {
+    for (s <- scopeStack) {
         c.leaveCompositeScope(s);
     }
 
