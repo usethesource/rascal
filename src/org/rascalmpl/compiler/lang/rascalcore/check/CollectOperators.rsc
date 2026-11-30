@@ -575,6 +575,7 @@ void collect(current: (Expression) `<Pattern pat> := <Expression expression>`, C
     computeMatchPattern(current, pat, ":=", expression, c);
 }
 
+/** Should be called in the scope where the variables from the matched pattern need to be declared. Evaluates the expression in the parent scope. */
 void computeMatchPattern(Expression current, Pattern pat, str operator, Expression expression, Collector c){
     scope = c.getScope();
     c.calculate("match", current, [expression],
