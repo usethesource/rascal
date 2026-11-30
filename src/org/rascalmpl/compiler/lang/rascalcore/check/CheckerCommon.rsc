@@ -334,7 +334,7 @@ loc getRascalModuleLocation(MODID moduleId, ModuleStatus ms){
  * - When a TModel has to be removed from the cache, it is written back to file (if needed).
  */
 
-int tmodelCacheSize = 30; // should be > 0
+int tmodelCacheSize = 3000; // should be > 0
 
 ModuleStatus clearTModelCache(ModuleStatus ms){
     todo = { mname | mname <- ms.status, hasProperty(mname, ms, bom_update_needed())};
