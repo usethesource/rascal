@@ -397,20 +397,8 @@ void collect(current: (FunctionDeclaration) `<FunctionDeclaration decl>`, Collec
             }
         }
 
-        if(decl is expression || decl is conditional){
-            if(decl.expression is nonEmptyBlock){
-                c.report(warning(decl.expression, "Expression expected, found non-empty block: maybe redundant `=` sign after function signature?"));
-            }
-            if(containsReturn(decl.expression)){
-                ; // We assume that the expression returns a value via a return (and that is checked for compatibility with return type);
-                  // We do in this case not check that the type of the expression as a whole is compatible with the return type.
-                  // TODO: cover the case that we leave the expression via a return AND via the value of the expression as a whole
-            } else {
-                c.require("check on return type `<fname>`", decl.expression, [decl.expression, signature], makeReturnRequirement(decl.expression, signature));
-            }
-            collect(decl.expression, c);
-        }
         if(decl is conditional){
+            c.enterCompositeScope([decl.expression, decl.conditions]);
             conditions = [cond | cond <- decl.conditions];
 
             md5Contrib += " when <decl.conditions>";
@@ -429,6 +417,27 @@ void collect(current: (FunctionDeclaration) `<FunctionDeclaration decl>`, Collec
             });
             collect(decl.conditions, c);
         }
+
+        if (decl is conditional || decl is expression) {
+            if(decl.expression is nonEmptyBlock){
+                c.report(warning(decl.expression, "Expression expected, found non-empty block: maybe redundant `=` sign after function signature?"));
+            }
+            if(containsReturn(decl.expression)){
+                ; // We assume that the expression returns a value via a return (and that is checked for compatibility with return type);
+                  // We do in this case not check that the type of the expression as a whole is compatible with the return type.
+                  // TODO: cover the case that we leave the expression via a return AND via the value of the expression as a whole
+            } else {
+                c.require("check on return type `<fname>`", decl.expression, [decl.expression, signature], makeReturnRequirement(decl.expression, signature));
+            }
+            c.enterScope(decl.expression);
+                collect(decl.expression, c);
+            c.leaveScope(decl.expression);
+        }
+
+        if (decl is conditional) {
+            c.leaveCompositeScope([decl.expression, decl.conditions]);
+        }
+
         if(decl is \default) collect(decl.body, c);
 
         endUseBoundedTypeParameters(c);
