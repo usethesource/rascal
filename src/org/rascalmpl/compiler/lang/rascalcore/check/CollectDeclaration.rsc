@@ -453,7 +453,9 @@ void collect(current: (FunctionDeclaration) `<FunctionDeclaration decl>`, Collec
 }
 
 void collect(current: (FunctionBody) `{ <Statement* statements> }`, Collector c){
-    collect(statements, c);
+    c.enterScope(current);
+        collect(statements, c);
+    c.leaveScope(current);
 }
 
 str md5Contrib4signature(Signature signature){
