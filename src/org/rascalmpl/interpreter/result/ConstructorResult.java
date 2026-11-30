@@ -37,6 +37,7 @@ import org.rascalmpl.interpreter.staticErrors.UnsupportedOperation;
 import org.rascalmpl.interpreter.utils.Names;
 import org.rascalmpl.library.util.ParseErrorRecovery;
 import org.rascalmpl.uri.URIUtil;
+import org.rascalmpl.values.ATypesCache;
 import org.rascalmpl.values.IRascalValueFactory;
 import org.rascalmpl.values.RascalValueFactory;
 import org.rascalmpl.values.parsetrees.ITree;
@@ -291,7 +292,7 @@ public class ConstructorResult extends NodeResult {
 						ctx.getCurrentAST());
 			}
 
-			return makeResult(getStaticType(), getValue().asWithKeywordParameters().setParameter(name, repl.getValue()), ctx);
+			return makeResult(getStaticType(), ATypesCache.get(getValue().asWithKeywordParameters().setParameter(name, repl.getValue())), ctx);
 		}
 
         Type nodeType = getValue().getConstructorType();
@@ -305,7 +306,7 @@ public class ConstructorResult extends NodeResult {
 			}
 
 			return makeResult(getStaticType(),
-					getValue().set(index, repl.getValue()), ctx);
+					ATypesCache.get(getValue().set(index, repl.getValue())), ctx);
 		}
         
         if (consType == RascalValueFactory.Tree_Amb) {

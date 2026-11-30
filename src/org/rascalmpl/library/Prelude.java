@@ -92,6 +92,7 @@ import org.rascalmpl.uri.UnsupportedSchemeException;
 import org.rascalmpl.uri.file.MavenRepositoryURIResolver;
 import org.rascalmpl.uri.jar.JarURIResolver;
 import org.rascalmpl.util.base64.StreamingBase64;
+import org.rascalmpl.values.ATypesCache;
 import org.rascalmpl.values.IRascalValueFactory;
 import org.rascalmpl.values.RascalValueFactory;
 import org.rascalmpl.values.functions.IFunction;
@@ -153,7 +154,7 @@ public class Prelude {
 	public Prelude(IValueFactory values, IRascalValueFactory rascalValues, PrintWriter out, IRascalMonitor monitor, IResourceLocationProvider resourceProvider) {
 		super();
 		
-		this.values = values;
+		this.values = ATypesCache.withATypesCache(values);
 		this.rascalValues = rascalValues;
 		this.out = out;
 		this.tr = new TypeReifier(values);

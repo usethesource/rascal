@@ -342,18 +342,23 @@ public class RascalValueFactory extends AbstractValueFactoryAdapter implements I
         }
         
 		IConstructor result = specializeConstructor(constructor, children);
-		return result != null 
+		return ATypesCache.get(result != null 
 				? (kwParams != null && !kwParams.isEmpty() && result.mayHaveKeywordParameters() ? result.asWithKeywordParameters().setParameters(kwParams) : result) 
-				: super.constructor(constructor, children, kwParams);
+				: super.constructor(constructor, children, kwParams));
 	}
-	
+
 	@Override
 	public IConstructor constructor(Type constructor, IValue... children) throws FactTypeUseException {
 	    if (constructor == null) { throw new NullPointerException(); }
 	    Arrays.stream(children).forEach(t -> { if (t == null) throw new NullPointerException(); });
 	    
 		IConstructor result = specializeConstructor(constructor, children);
-		return result != null ? result : super.constructor(constructor, children);
+		return ATypesCache.get(result != null ? result : super.constructor(constructor, children));
+	}
+
+	@Override
+	public IConstructor constructor(io.usethesource.vallang.type.Type constructor) {
+		return ATypesCache.get(super.constructor(constructor));
 	}
 	
 	/**

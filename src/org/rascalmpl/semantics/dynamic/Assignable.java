@@ -39,6 +39,7 @@ import org.rascalmpl.interpreter.staticErrors.UnsupportedSlice;
 import org.rascalmpl.interpreter.staticErrors.UnsupportedSubscript;
 import org.rascalmpl.interpreter.utils.Names;
 import org.rascalmpl.types.NonTerminalType;
+import org.rascalmpl.values.ATypesCache;
 
 import io.usethesource.vallang.IBool;
 import io.usethesource.vallang.IConstructor;
@@ -283,7 +284,7 @@ public abstract class Assignable extends org.rascalmpl.ast.Assignable {
 					__eval.__setValue(__eval.newResult(cons.get(index), __eval
 							.__getValue()));
 
-					IValue result = cons.set(index, __eval.__getValue().getValue());
+					IValue result = ATypesCache.get(cons.set(index, __eval.__getValue().getValue()));
 					return __eval.recur(this,
 							org.rascalmpl.interpreter.result.ResultFactory
 							.makeResult(receiver.getStaticType(), result, __eval
@@ -308,7 +309,7 @@ public abstract class Assignable extends org.rascalmpl.ast.Assignable {
 					}
 					__eval.__setValue(__eval.newResult(paramValue, __eval.__getValue()));
 
-					IValue result = cons.asWithKeywordParameters().setParameter(label,  __eval.__getValue().getValue());
+					IValue result = ATypesCache.get(cons.asWithKeywordParameters().setParameter(label,  __eval.__getValue().getValue()));
 					return __eval.recur(this,
 							org.rascalmpl.interpreter.result.ResultFactory
 							.makeResult(receiver.getStaticType(), result, __eval
