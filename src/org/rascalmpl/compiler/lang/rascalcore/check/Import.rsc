@@ -389,7 +389,6 @@ map[str, loc] getModuleScopes(TModel tm)
 // }
 
 tuple[map[MODID,TModel], ModuleStatus] prepareForCompilation(set[MODID] component, map[MODID,set[MODID]] m_imports, map[MODID,set[MODID]] m_extends, ModuleStatus ms, TModel tm){
-   //map[str,TModel] tmodels = (); //ms.tmodels;
     pcfg = ms.pathConfig;
 
     dependencies_ok = true;

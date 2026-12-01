@@ -454,6 +454,12 @@ tuple[bool, TModel, ModuleStatus] getTModelForModule(MODID moduleId, ModuleStatu
     return <false, tmodel(modelName=qualifiedModuleName, messages=[error("Cannot read TPL for <qualifiedModuleName>", mloc)]), ms>;
 }
 
+map[MODID, TModel] getImportedAndExtendedTModelsForModule(MODID moduleId, ModuleStatus ms, bool includeImported = true, bool includeExtended = true) {
+    set[MODID] imported = includeImported ? ms.paths[moduleId, importPath()] : {};
+    set[MODID] extended = includeExtended ? ms.paths[moduleId, extendPath()] : {};
+    return (m: tm | MODID m <- imported + extended, <_, tm, _> := getTModelForModule(m, ms));
+}
+
 rel[loc from, PathRole r, loc to] getPaths(rel[MODID from, PathRole r, MODID to] paths, ModuleStatus ms){
     paths = {};
     for(<MODID from, PathRole r, MODID to> <- paths){
