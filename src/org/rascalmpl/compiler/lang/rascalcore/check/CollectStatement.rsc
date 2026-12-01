@@ -445,39 +445,6 @@ void collect(current:(Statement) `continue <Target target>;`, Collector c){
 
 // ---- if --------------------------------------------------------------------
 
-void collectStackedScopesWithPatterns(str patternScopeName, list[&T <: Tree] patterns, &T <: Tree body, bool alreadyInCoveringScope, Collector c) {
-    list[list[&T]] scopeStack = [];
-
-    allTrees = patterns + [body];
-    enterScope = void(list[&T] trees) {
-        scopeStack = push(trees, scopeStack);
-        c.enterCompositeScope(trees);
-    };
-
-    initialScope = c.getScope();
-    beginPatternScope(patternScopeName, c);
-        // We might want to skip the first scope, since our parent already entered it.
-        if (!alreadyInCoveringScope) {
-            enterScope(allTrees);
-        }
-        collect(patterns[0], c);
-
-        for (int i <- [1..size(patterns)]) {
-            // Each pattern creates a new nested scope
-            enterScope(allTrees[i..]);
-            collect(patterns[i], c);
-        }
-    endPatternScope(c);
-
-    collect(body, c);
-
-    for (s <- scopeStack) {
-        c.leaveCompositeScope(s);
-    }
-
-    assert c.getScope() == initialScope : "Collect stacked scopes should unwind all introduced scopes";
-}
-
 void collect(current: (Statement) `<Label label> if( <{Expression ","}+ conditions> ) <Statement thenPart>`,  Collector c){
     c.enterCompositeScope([conditions, thenPart]); // thenPart may refer to variables defined in conditions
         if(label is \default){
