@@ -522,12 +522,12 @@ test bool overloadedVoidFunctionInitializerIsRejected() = checkModuleAndFilter("
         void main() { int a = f(1); }
     ", ["Variable initialization should not have type `void`"]);
 
-test bool nonMatchingVoidOverloadInitializerIsNotAccepted() = checkModuleOK("
+test bool nonMatchingVoidOverloadInitializerIsNotAccepted() = checkModuleAndFilter("
     module NonMatchingVoidOverloadInitializerIsNotAccepted
         int f(int x) = x;
         void f(str x) {}
         void main() { int a = f(1); }
-    ");
+    ", ["Declaration clashes with other declaration of function _ with non-`void` result type"]);
 
 test bool voidKeywordParameterDefaultIsRejected() = checkModuleAndFilter("
     module VoidKeywordParameterDefaultIsRejected
