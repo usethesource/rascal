@@ -204,7 +204,9 @@ void collect(current: (Declaration) `<Tags tags> <Visibility visibility> <Type v
                     }
                 }
                 c.require("initialization of `<vname>`", initial, [initial, varType], makeVarInitRequirement(var));
-                collect(initial, c);
+                c.enterScope(initial);
+                    collect(initial, c);
+                c.leaveScope(initial);
             }
             c.leaveScope(var);
         }
