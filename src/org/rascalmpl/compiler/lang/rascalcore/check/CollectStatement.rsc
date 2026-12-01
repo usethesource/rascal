@@ -261,7 +261,7 @@ void collect(current: (PatternWithAction) `<Pattern pattern>: <Statement stateme
 }
 
 void collect(current: (Replacement) `<Expression replacementExpression> when <{Expression ","}+ conditions>`, Collector c){
-    collect(replacementExpression, conditions, c);
+    collectStackedScopesWithPatterns("conditions", [cond | cond <- conditions], replacementExpression, false, c);
 }
 
 // TODO actually: "insert" DataTarget dataTarget Statement statement
