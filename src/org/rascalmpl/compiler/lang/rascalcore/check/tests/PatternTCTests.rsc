@@ -335,6 +335,12 @@ test bool If10() = checkModuleOK("
    }
 ");
 
+test bool Comprehension1() = checkOK("{ i + j | n \<- {0, 1, 2, 3}, int i := n % 2, int j := n % 3 }");
+test bool Comprehension2() = undeclaredVariable("{ i + j | n \<- {0, 1, 2, 3}, int i := i % 2, int j := n % 3 }");
+
+test bool Reduction1() = checkOK("( 0 | it + i + j | n \<- {0, 1, 2, 3}, int i := n % 2, int j := n % 3 )");
+test bool Reduction2() = undeclaredVariable("(0 | it + i + j | n \<- {0, 1, 2, 3}, int i := i % 2, int j := n % 3 )");
+
 test bool IfU1() = checkOK("{ if(x := 1) x + 1; };");
 test bool IfU2() = unexpectedType("{ if(x := 1) x + 1; else x + 2;};");
 test bool IfU3() = checkOK("{ if(x := 1 && x == 1 ) x + 1; };");
