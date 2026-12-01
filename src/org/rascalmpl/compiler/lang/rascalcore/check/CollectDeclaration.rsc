@@ -399,8 +399,8 @@ void collect(current: (FunctionDeclaration) `<FunctionDeclaration decl>`, Collec
             }
         }
 
+        list[Expression] conditions = [];
         if(decl is conditional){
-            c.enterCompositeScope([decl.expression, decl.conditions]);
             conditions = [cond | cond <- decl.conditions];
 
             md5Contrib += " when <decl.conditions>";
@@ -417,7 +417,6 @@ void collect(current: (FunctionDeclaration) `<FunctionDeclaration decl>`, Collec
                     s.requireSubType(cond, abool(), error(cond, "Condition should be `bool`, found %t", cond));
                 }
             });
-            collect(decl.conditions, c);
         }
 
         if (decl is conditional || decl is expression) {
@@ -431,13 +430,8 @@ void collect(current: (FunctionDeclaration) `<FunctionDeclaration decl>`, Collec
             } else {
                 c.require("check on return type `<fname>`", decl.expression, [decl.expression, signature], makeReturnRequirement(decl.expression, signature));
             }
-            c.enterScope(decl.expression);
-                collect(decl.expression, c);
-            c.leaveScope(decl.expression);
-        }
 
-        if (decl is conditional) {
-            c.leaveCompositeScope([decl.expression, decl.conditions]);
+            collectStackedScopesWithPatterns("when conditions", conditions, decl.expression, false, c);
         }
 
         if(decl is \default) collect(decl.body, c);
