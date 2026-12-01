@@ -339,11 +339,11 @@ int tmodelCacheSize = 30; // should be > 0
 ModuleStatus clearTModelCache(ModuleStatus ms){
     todo = { mname | mname <- ms.status, hasProperty(mname, ms, bom_update_needed())};
     for(candidate <- ms.tmodelLIFO){
-        ms = removeOldestTModelFromCache(ms/*, updateBOMneeded=true*/);
+        ms = removeOldestTModelFromCache(ms);
         todo -= candidate;
     }
     for(candidate <- todo){
-        ms = removeTModel(candidate, ms/*, updateBOMneeded=true*/);
+        ms = removeTModel(candidate, ms);
         ms = deleteProperty(candidate, ms, bom_update_needed());
     }
     return ms;
@@ -380,17 +380,13 @@ ModuleStatus updateBOM(MODID moduleId, ModuleStatus ms){
     return ms;
 }
 
-ModuleStatus removeTModel(MODID candidate, ModuleStatus ms, bool updateBOMneeded = false){
+ModuleStatus removeTModel(MODID candidate, ModuleStatus ms){
     assert isModuleId(candidate) : "removeTModel: <candidate>";
-    if(   updateBOMneeded
-       ||    candidate in ms.tmodels 
-          && !hasAnyProperty(candidate, ms, tpl_saved(), rsc_not_found(), tpl_from_library())
+    if(   candidate in ms.tmodels 
+       && !hasAnyProperty(candidate, ms, tpl_saved(), rsc_not_found(), tpl_from_library())
       ){
         pcfg = ms.pathConfig;
-        if(updateBOMneeded){
-            ms = updateBOM(candidate, ms);
-         } 
-         ms = deleteProperty(candidate, ms,  bom_update_needed());
+        ms = deleteProperty(candidate, ms,  bom_update_needed());
         <found, tplLoc> = getTPLWriteLoc(candidate, pcfg);
         tm = ms.tmodels[candidate];
         ms = addProperty(candidate, ms, tpl_saved());
@@ -407,10 +403,10 @@ ModuleStatus removeTModel(MODID candidate, ModuleStatus ms, bool updateBOMneeded
     return ms;
 }
 
-ModuleStatus removeOldestTModelFromCache(ModuleStatus ms, bool updateBOMneeded = false){
+ModuleStatus removeOldestTModelFromCache(ModuleStatus ms){
     if(size(ms.tmodelLIFO) > 0){
         candidate = ms.tmodelLIFO[-1];
-        ms = removeTModel(candidate, ms, updateBOMneeded=updateBOMneeded);
+        ms = removeTModel(candidate, ms);
         if(traceTModelCache) println("*** deleted tmodel <candidate>, tmodels: <size(ms.tmodels)>, lifo: <size(ms.tmodelLIFO)>");
         ms.tmodelLIFO = ms.tmodelLIFO[..-1];
     }
