@@ -431,7 +431,7 @@ void collect(current: (FunctionDeclaration) `<FunctionDeclaration decl>`, Collec
                 c.require("check on return type `<fname>`", decl.expression, [decl.expression, signature], makeReturnRequirement(decl.expression, signature));
             }
 
-            collectStackedScopesWithPatterns("when conditions", conditions, decl.expression, false, c);
+            collectStackedScopesWithPatterns("when conditions", conditions, decl.expression, c);
         }
 
         if(decl is \default) collect(decl.body, c);

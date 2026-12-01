@@ -261,7 +261,7 @@ void collect(current: (PatternWithAction) `<Pattern pattern>: <Statement stateme
 }
 
 void collect(current: (Replacement) `<Expression replacementExpression> when <{Expression ","}+ conditions>`, Collector c){
-    collectStackedScopesWithPatterns("conditions", [cond | cond <- conditions], replacementExpression, false, c);
+    collectStackedScopesWithPatterns("conditions", [cond | cond <- conditions], replacementExpression, c);
 }
 
 // TODO actually: "insert" DataTarget dataTarget Statement statement
@@ -307,7 +307,7 @@ void collect(current: (Statement) `<Label label> while( <{Expression ","}+ condi
         list[Expression] condList = [cond | Expression cond <- conditions];
 
         c.require("while statement", current, condList + [body], void (Solver s){ checkConditions(condList, s); });
-        collectStackedScopesWithPatterns("conditions", condList, body, true, c);
+        collectStackedScopesWithPatterns("conditions", condList, body, c);
         computeLoopType("while statement", loopName, current, c);
     c.leaveScope(current);
 }
@@ -373,7 +373,7 @@ void collect(current: (Statement) `<Label label> for( <{Expression ","}+ conditi
 
         c.require("for statement", current, condList + [body], void (Solver s){ checkConditions(condList, s); });
 
-        collectStackedScopesWithPatterns("conditions", condList, body, true, c);
+        collectStackedScopesWithPatterns("conditions", condList, body, c);
         computeLoopType("for statement", loopName, current, c);
     c.leaveScope(current);
 }
@@ -462,7 +462,7 @@ void collect(current: (Statement) `<Label label> if( <{Expression ","}+ conditio
 
         c.require("if then", current, condList + thenPart, void (Solver s){ checkConditions(condList, s); });
 
-        collectStackedScopesWithPatterns("conditions", condList, thenPart, true, c);
+        collectStackedScopesWithPatterns("conditions", condList, thenPart, c);
     c.leaveCompositeScope([conditions, thenPart]);
 }
 
@@ -481,7 +481,7 @@ void collect(current: (Statement) `<Label label> if( <{Expression ","}+ conditio
                 return s.lub(thenPart, elsePart);
             });
 
-        collectStackedScopesWithPatterns("conditions", condList, thenPart, true, c);
+        collectStackedScopesWithPatterns("conditions", condList, thenPart, c);
     c.leaveCompositeScope([conditions, thenPart]);
     collect(elsePart, c);
 }

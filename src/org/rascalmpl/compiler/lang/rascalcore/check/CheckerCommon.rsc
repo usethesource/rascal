@@ -68,7 +68,7 @@ void checkSupportedByParserGenerator(Tree t, Collector c){
     });
  }
 
-void collectStackedScopesWithPatterns(str patternScopeName, list[&T <: Tree] patterns, &T <: Tree body, bool alreadyInCoveringScope, Collector c) {
+void collectStackedScopesWithPatterns(str patternScopeName, list[&T <: Tree] patterns, &T <: Tree body, Collector c) {
     list[list[&T]] scopeStack = [];
 
     allTrees = patterns + [body];
@@ -81,7 +81,7 @@ void collectStackedScopesWithPatterns(str patternScopeName, list[&T <: Tree] pat
     if (size(patterns) > 0) {
         beginPatternScope(patternScopeName, c);
             // We might want to skip the first scope, since our parent already entered it.
-            if (!alreadyInCoveringScope) {
+            if (c.getScope() != cover([t.src | t <- allTrees])) {
                 enterScope(allTrees);
             }
             collect(patterns[0], c);
