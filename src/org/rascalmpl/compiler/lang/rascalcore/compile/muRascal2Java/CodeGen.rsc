@@ -1002,9 +1002,9 @@ JCode trans(muOCall(MuExp fun, AType ftype, list[MuExp] largs, lrel[str kwpName,
         if(jg.isContainedIn(uid, jg.getModuleLoc())){
             fn = muFunctions[uid];
             arg_list = "(<intercalate(", ", actuals + kwactuals + externals)>)"; 
-            
+
             fun_name = isGlobalScope(fn.scopeIn) 
-                            ? "$me.<asJavaName(getFunctionName(fn))>" 
+                            ? (isMainName(fn.name) ? fn.name : "$me.<asJavaName(getFunctionName(fn))>")
                             : (isClosureName(fn.name) 
                                     ? fn.name 
                                     : jg.getFunctionNameInContext(fn.scopeIn, fn.name)
