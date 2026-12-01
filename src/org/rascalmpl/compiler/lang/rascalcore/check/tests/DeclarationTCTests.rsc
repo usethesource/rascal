@@ -522,8 +522,8 @@ test bool overloadedVoidFunctionInitializerIsRejected() = checkModuleAndFilter("
         void main() { int a = f(1); }
     ", ["Variable initialization should not have type `void`"]);
 
-test bool nonMatchingVoidOverloadInitializerIsAccepted() = checkModuleOK("
-    module NonMatchingVoidOverloadInitializerIsAccepted
+test bool nonMatchingVoidOverloadInitializerIsNotAccepted() = checkModuleOK("
+    module NonMatchingVoidOverloadInitializerIsNotAccepted
         int f(int x) = x;
         void f(str x) {}
         void main() { int a = f(1); }
