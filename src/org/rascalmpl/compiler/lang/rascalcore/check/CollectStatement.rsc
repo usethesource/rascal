@@ -297,7 +297,7 @@ void collect(current: (Statement) `<Label label> while( <{Expression ","}+ condi
             c.define(label.name, labelId(), label.name, defType(avoid()));
         }
         c.setScopeInfo(c.getScope(), loopScope(), loopInfo(loopName, [])); // record appends in body, initially []
-        condList = [cond | Expression cond <- conditions];
+        list[Expression] condList = [cond | Expression cond <- conditions];
 
         c.require("while statement", current, condList + [body], void (Solver s){ checkConditions(condList, s); });
         collectStackedScopesWithPatterns("conditions", condList, body, true, c);
@@ -362,7 +362,7 @@ void collect(current: (Statement) `<Label label> for( <{Expression ","}+ conditi
             c.define(label.name, labelId(), label.name, defType(avoid()));
         }
         c.setScopeInfo(c.getScope(), loopScope(), loopInfo(loopName, [])); // appends in body
-        condList = [cond | Expression cond <- conditions];
+        list[Expression] condList = [cond | Expression cond <- conditions];
 
         c.require("for statement", current, condList + [body], void (Solver s){ checkConditions(condList, s); });
 
@@ -450,7 +450,7 @@ void collect(current: (Statement) `<Label label> if( <{Expression ","}+ conditio
         if(label is \default){
             c.define(label.name, labelId(), label.name, defType(avoid()));
         }
-        condList = [cond | Expression cond <- conditions];
+        list[Expression] condList = [cond | Expression cond <- conditions];
         c.fact(current, avalue());
 
         c.require("if then", current, condList + thenPart, void (Solver s){ checkConditions(condList, s); });
@@ -466,7 +466,7 @@ void collect(current: (Statement) `<Label label> if( <{Expression ","}+ conditio
         if(label is \default){
             c.define(label.name, labelId(), label.name, defType(avoid()));
         }
-        condList = [cond | cond <- conditions];
+        list[Expression] condList = [cond | cond <- conditions];
 
         c.calculate("if then else", current, condList + [thenPart, elsePart],
             AType(Solver s){
