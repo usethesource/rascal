@@ -51,14 +51,21 @@ extend lang::rascalcore::check::CheckerCommon;
 void collect(current: (Statement) `assert <Expression expression>;`, Collector c){
     c.fact(current, abool());
     c.requireEqual(expression, abool(), error(expression, "Assertion should be `bool`, found %t", expression));
-    collect(expression, c);
+    c.enterScope(expression);
+        collect(expression, c);
+    c.leaveScope(expression);
 }
 
 void collect(current: (Statement) `assert <Expression expression> : <Expression message> ;`, Collector c){
    c.fact(current, abool());
    c.requireEqual(expression, abool(), error(expression, "Assertion should be `bool`, found %t", expression));
    c.requireEqual(message, astr(), error(message, "Assertion message should be `str`, found %t", message));
-   collect(expression, message, c);
+   c.enterCompositeScope([expression, message]);
+      collect(expression, c);
+      c.enterScope(message);
+         collect(message, c);
+      c.leaveScope(message);
+   c.leaveCompositeScope([expression, message]);
 }
 
 // ---- expression ------------------------------------------------------------
