@@ -100,28 +100,26 @@ void collect(current: (StringTemplate) `if(<{Expression ","}+ conditions>){ <Sta
 }
 
 void collect(current: (StringTemplate) `if( <{Expression ","}+ conditions> ){ <Statement* preStatsThen> <StringMiddle thenString> <Statement* postStatsThen> } else { <Statement* preStatsElse> <StringMiddle elseString> <Statement* postStatsElse> }`, Collector c){
-    compScope = [conditions]
-                + (size([s | s <- preStatsThen]) > 0 ? [preStatsThen] : [])
-                + thenString
-                + (size([s | s <- postStatsThen]) > 0 ? [postStatsThen] : []);
+    bodieList = (size([s | s <- preStatsThen]) > 0 ? [preStatsThen] : [])
+         + thenString
+         + (size([s | s <- postStatsThen]) > 0 ? [postStatsThen] : []);
+    condList = [cond | Expression cond <- conditions];
+    compScope = condList + bodies;
     c.enterCompositeScope(compScope);   // thenPart may refer to variables defined in conditions; elsePart may not
 
-        condList = [cond | Expression cond <- conditions];
 
         c.calculate("if then else template", current, condList/* + [postStatsThen + postStatsElse]*/,
             AType (Solver s){ checkConditions(condList, s);
                       return avalue();
             });
-        beginPatternScope("conditions", c);
-        collect(condList, c);
-        endPatternScope(c);
-        collect(preStatsThen, thenString, postStatsThen, c);
+
+        collectStackedScopesWithPatterns("conditions", condList, bodyList, c);
     c.leaveCompositeScope(compScope);
     collect(preStatsElse, elseString, postStatsElse, c);
 }
 
 void collect(current: (StringTemplate) `for( <{Expression ","}+ generators> ) { <Statement* preStats> <StringMiddle body> <Statement* postStats> }`, Collector c){
-    c.enterScope(generators);   // body may refer to variables defined in conditions
+    c.enterScope(current);   // body may refer to variables defined in conditions
         loopName = "";
         c.setScopeInfo(c.getScope(), loopScope(), loopInfo(loopName, [])); // appends in body
         c.fact(current, alist(avoid()));
@@ -129,12 +127,8 @@ void collect(current: (StringTemplate) `for( <{Expression ","}+ generators> ) { 
         condList = [cond | Expression cond <- generators];
         c.require("for statement  template", current, condList, void (Solver s){ checkConditions(condList, s); });
 
-        beginPatternScope("conditions", c);
-            collect(condList, c);
-        endPatternScope(c);
-
-        collect(preStats, body, postStats, c);
-    c.leaveScope(generators);
+        collectStackedScopesWithPatterns("conditions", condList, [preStats, body, postStats], c);
+    c.leaveScope(current);
 }
 
 void collect(current: (StringTemplate) `do { <Statement* preStats> <StringMiddle body> <Statement* postStats> } while( <Expression condition> )`, Collector c){
@@ -163,11 +157,7 @@ void collect(current: (StringTemplate) `while( <Expression condition> ) { <State
         condList = [condition];
         c.require("while statement  template", current, condList, void (Solver s){ checkConditions(condList, s); });
 
-        beginPatternScope("conditions", c);
-            collect(condList, c);
-        endPatternScope(c);
-
-        collect(preStats, body, postStats, c);
+        collectStackedScopesWithPatterns("conditions", condList, [preStats, body, postStats], c);
     c.leaveScope(condition);
 }
 

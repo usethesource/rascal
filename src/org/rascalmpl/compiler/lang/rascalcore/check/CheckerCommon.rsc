@@ -69,10 +69,17 @@ void checkSupportedByParserGenerator(Tree t, Collector c){
  }
 
 void collectStackedScopesWithPatterns(str patternScopeName, list[&T <: Tree] patterns, &T <: Tree body, Collector c) {
+    collectStackedScopesWithPatterns(patternScopeName, patterns, [body], c);
+}
+
+void collectStackedScopesWithPatterns(str patternScopeName, list[&T <: Tree] patterns, list[&T <: Tree] bodies, Collector c) {
     list[list[&T]] scopeStack = [];
 
-    allTrees = patterns + [body];
+    bool hasLocation(Tree t) = t.src? && t.src.begin?;
+
+    allTrees = patterns + bodies;
     enterScope = void(list[&T] trees) {
+        trees = [t | t <- trees, hasLocation(t)];
         scopeStack = push(trees, scopeStack);
         c.enterCompositeScope(trees);
     };
@@ -81,7 +88,7 @@ void collectStackedScopesWithPatterns(str patternScopeName, list[&T <: Tree] pat
     if (size(patterns) > 0) {
         beginPatternScope(patternScopeName, c);
             // We might want to skip the first scope, since our parent already entered it.
-            if (c.getScope() != cover([t.src | t <- allTrees])) {
+            if (c.getScope() != cover([t.src | t <- allTrees, hasLocation(t)])) {
                 enterScope(allTrees);
             }
             collect(patterns[0], c);
@@ -95,7 +102,9 @@ void collectStackedScopesWithPatterns(str patternScopeName, list[&T <: Tree] pat
     }
 
     scope = c.getScope();
-    collect(body, c);
+    for (body <- bodies) {
+        collect(body, c);
+    }
     assert c.getScope() == scope : "Scope changed during collect";
 
     for (s <- scopeStack) {
