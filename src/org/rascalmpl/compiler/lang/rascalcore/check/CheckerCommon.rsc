@@ -359,27 +359,6 @@ rel[str,datetime,PathRole] makeBom(MODID moduleId, ModuleStatus ms){
            + { <qualifiedModuleName, getLastModified(moduleId, ms), importPath() > };
 }
 
-ModuleStatus updateBOM(MODID moduleId, ModuleStatus ms){
-    if(hasAnyProperty(moduleId, ms, rsc_not_found(), tpl_from_library())){
-        return ms;
-    }
-    <found, tm, ms> = getTModelForModule(moduleId, ms);
-    if(found){
-        
-        newBom = makeBom(moduleId, ms);
-        if(newBom != tm.store[key_bom]){
-            tm.store[key_bom] = newBom;
-            ms = deleteProperty(moduleId, ms, tpl_saved(), bom_update_needed());
-            ms = addTModel(moduleId, tm, ms);
-
-            if(ms.compilerConfig.logWrittenFiles) println("Updated BOM: <moduleId>");
-        }
-    } else{
-        println("Could not update BOM of <moduleId>");
-    }
-    return ms;
-}
-
 ModuleStatus removeTModel(MODID candidate, ModuleStatus ms){
     assert isModuleId(candidate) : "removeTModel: <candidate>";
     if(   candidate in ms.tmodels 
