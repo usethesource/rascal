@@ -93,7 +93,6 @@ data ModuleStatus =
       map[MODID, Module] parseTrees,
       list[MODID] parseTreeLIFO,
       map[MODID, TModel] tmodels,
-      list[MODID] tmodelLIFO,
       set[MODID] changedModules,
       map[MODID,loc] moduleLocs,
       map[MODID,datetime] moduleLastModified,
@@ -144,7 +143,6 @@ ModuleStatus moduleStatus(          // TEMPORARY FOR COMPATIBILITY BETWEEN VERSI
       map[MODID, Module] _parseTrees,
       list[MODID] _parseTreeLIFO,
       map[MODID, TModel] _tmodels,
-      list[MODID] _tmodelLIFO,
       set[MODID] _changedModules,
       map[MODID,loc] _moduleLocs,
       map[MODID,datetime] _moduleLastModified,
@@ -155,7 +153,7 @@ ModuleStatus moduleStatus(          // TEMPORARY FOR COMPATIBILITY BETWEEN VERSI
       = newModuleStatus(pathConfig, compilerConfig);
 
 ModuleStatus newModuleStatus(PathConfig pcfg, TypePalConfig tcfg)
-    = moduleStatus({}, (), [], (), [], {}, (), (), (), (), pcfg, tcfg);
+    = moduleStatus({}, (), [], (), {}, (), (), (), (), pcfg, tcfg);
 
 ModuleStatus newModuleStatus() 
     = newModuleStatus(pathConfig(), tconfig());
@@ -346,8 +344,8 @@ int tmodelCacheSize = 30; // should be > 0
 
 ModuleStatus clearTModelCache(ModuleStatus ms){
     todo = { mname | mname <- ms.status, hasProperty(mname, ms, bom_update_needed())};
-    for(candidate <- ms.tmodelLIFO){
-        ms = removeOldestTModelFromCache(ms);
+    for(candidate <- ms.tmodels){
+        ms = removeTModel(candidate, ms);
         todo -= candidate;
     }
     for(candidate <- todo){
@@ -390,13 +388,13 @@ ModuleStatus removeTModel(MODID candidate, ModuleStatus ms){
     return ms;
 }
 
-ModuleStatus removeOldestTModelFromCache(ModuleStatus ms){
-    if(size(ms.tmodelLIFO) > 0){
-        candidate = ms.tmodelLIFO[-1];
-        ms = removeTModel(candidate, ms);
-        if(traceTModelCache) println("*** deleted tmodel <candidate>, tmodels: <size(ms.tmodels)>, lifo: <size(ms.tmodelLIFO)>");
-        ms.tmodelLIFO = ms.tmodelLIFO[..-1];
-    }
+ModuleStatus removeRandomTModelFromCacheExcept(MODID moduleId, ModuleStatus ms){
+    candidates = ms.tmodels<0> - moduleId;
+    if ({} == candidates) return ms;
+
+    candidate = getOneFrom(candidates);
+    ms = removeTModel(candidate, ms);
+    if(traceTModelCache) println("*** deleted tmodel <candidate>, tmodels: <size(ms.tmodels)>");
     return ms;
 }
 
@@ -404,11 +402,8 @@ ModuleStatus  addTModel (MODID moduleId, TModel tm, ModuleStatus ms){
     if(traceTModelCache) println("addTModel: <moduleId>");
     if(tmodelCacheSize > 0){
         ms.tmodels[moduleId] = tm;
-        if(moduleId notin ms.tmodelLIFO){
-            ms.tmodelLIFO = [moduleId, *ms.tmodelLIFO];
-            while(size(ms.tmodels) >= tmodelCacheSize && size(ms.tmodelLIFO) > 0 && ms.tmodelLIFO[-1] != moduleId){
-                ms = removeOldestTModelFromCache(ms);
-            }
+        while(size(ms.tmodels) >= tmodelCacheSize && {moduleId} != ms.tmodels<0>){
+            ms = removeRandomTModelFromCacheExcept(moduleId, ms);
         }
     }
     return ms;
@@ -427,8 +422,8 @@ tuple[bool, TModel, ModuleStatus] getTModelForModule(MODID moduleId, ModuleStatu
         tm = ms.tmodels[moduleId];
         return <true, tm, ms>;
     }
-    while(size(ms.tmodels) >= tmodelCacheSize && size(ms.tmodelLIFO) > 0 && ms.tmodelLIFO[-1] != moduleId){
-        ms = removeOldestTModelFromCache(ms);
+    while(size(ms.tmodels) >= tmodelCacheSize && {moduleId} != ms.tmodels<0>){
+        ms = removeRandomTModelFromCacheExcept(moduleId, ms);
     }
     qualifiedModuleName = moduleId2moduleName(moduleId);
     <found, tplLoc> = getTPLReadLoc(moduleId, pcfg);
@@ -444,7 +439,6 @@ tuple[bool, TModel, ModuleStatus] getTModelForModule(MODID moduleId, ModuleStatu
             }
             ms = addProperty(moduleId, ms, tpl_uptodate(), tpl_saved());
             //do not include errors from tm in ModuleStatus to avoid that they become persistent
-            ms.tmodelLIFO = [moduleId, *ms.tmodelLIFO];
             return <true, tm, ms>;
         } catch e: {
             return <false, tmodel(modelName=moduleId2moduleName(moduleId), messages=[error("Cannot read TPL for <qualifiedModuleName>: <e>", tplLoc)]), ms>;
