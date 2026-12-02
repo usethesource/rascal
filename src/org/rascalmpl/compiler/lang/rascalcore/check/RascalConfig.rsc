@@ -167,6 +167,11 @@ Accept rascalIsAcceptableSimple(loc def, Use use, Solver s){
     // Uses of a keyword formal inside its initializing expression are rejected
     if(d.idRole == keywordFormalId() && s.isContainedIn(use.occ, d.defined)){
         return ignoreContinue();
+    } else if (d.idRole == patternVariableId()
+            && lrel[loc, loc] disallowedUseRange := s.getStack(key_disallow_use_of_def)
+             , useRange <- disallowedUseRange[d.defined]
+             , isContainedIn(use.occ, useRange)) {
+        return ignoreContinue();
     }
     return  acceptBinding();
 }
