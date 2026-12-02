@@ -328,10 +328,32 @@ test bool If9() = checkOK("{
    int i = 0;
    if (int j := i) { x = i + j; }
 }");
-test bool If10() = checkModuleOK("
-   module PatternIf10
+test bool If10() = checkOK("
    void f(int i) {
-      if (int j := i) { x = i + j; }
+      if (int j := i) {
+         x = i + j;
+      }
+   }
+");
+test bool If11() = checkOK("
+   void f(int i, int j) {
+      if (\<int i, int j\> := \<i, j\>) {
+         x = i + j;
+      }
+   }
+");
+test bool If12() = undeclaredVariable("
+   void f(int i) {
+      if (\<int i, int j\> := \<i, j\>) {
+         x = i + j;
+      }
+   }
+");
+test bool If13() = undeclaredVariable("
+   void f(int j) {
+      if (\<int i, int j\> := \<i, j\>) {
+         x = i + j;
+      }
    }
 ");
 

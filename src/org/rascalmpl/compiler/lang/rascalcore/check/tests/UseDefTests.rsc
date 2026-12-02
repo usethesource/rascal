@@ -154,3 +154,17 @@ test bool patternMatchShadowing3() {
         && useDefOK(mtext, ("i": <2, {4}>))
         && useDefOK(mtext, ("j": <0, {1}>));
 }
+
+test bool patternMatchShadowing4() {
+    mtext = "
+        module SelfReferential
+        void f(int i, int j) {
+            if (\<int i, int j\> := \<i, j\>) { x = i + j; }
+        }
+    ";
+
+    return useDefOK(mtext, ("i": <0, {2}>))
+        && useDefOK(mtext, ("i": <1, {3}>))
+        && useDefOK(mtext, ("j": <0, {2}>))
+        && useDefOK(mtext, ("j": <1, {3}>));
+}
