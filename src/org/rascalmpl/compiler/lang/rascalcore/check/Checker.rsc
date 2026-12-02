@@ -164,6 +164,7 @@ ModuleStatus rascalTModelForLocs(
     }
  
     <compatibleLibs, ms> = libraryDependenciesAreCompatible(mids, ms);
+    // compatibleLibs = false;
 
     if(compatibleLibs && uptodateTPls(mlocs, mnames, pcfg)){
         for (i <- index(mids)) {
@@ -474,7 +475,6 @@ tuple[TModel, ModuleStatus] rascalTModelComponent(set[MODID] moduleIds, ModuleSt
     map[MODID, Module] idTrees = ();
     for(MODID mid <- moduleIds){
         mname = moduleId2moduleName(mid);
-        ms = removeTModel(mid, ms);
         mloc = |unknown:///|(0,0,<0,0>,<0,0>);
         try {
             mloc = getRascalModuleLocation(mid, ms);
