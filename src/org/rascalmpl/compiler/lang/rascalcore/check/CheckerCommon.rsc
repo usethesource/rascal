@@ -68,6 +68,8 @@ void checkSupportedByParserGenerator(Tree t, Collector c){
     });
  }
 
+alias BOM = rel[str, datetime, PathRole];
+
 data ModuleProperty =
       rsc_not_found()
     | rsc_changed()
@@ -97,6 +99,7 @@ data ModuleStatus =
       map[MODID,datetime] moduleLastModified,
       map[MODID, set[Message]] messages,
       map[MODID, set[ModuleProperty]] status,
+      map[loc /* Not `MODID` but TPL location */, BOM] boms,
       PathConfig pathConfig,
       RascalCompilerConfig compilerConfig
    );
@@ -146,12 +149,13 @@ ModuleStatus moduleStatus(          // TEMPORARY FOR COMPATIBILITY BETWEEN VERSI
       map[MODID,datetime] _moduleLastModified,
       map[MODID, set[Message]] _messages,
       map[MODID, set[ModuleProperty]] _status,
+      map[MODID, BOM] _boms,
       PathConfig pathConfig,
       RascalCompilerConfig compilerConfig)
       = newModuleStatus(pathConfig, compilerConfig);
 
 ModuleStatus newModuleStatus(PathConfig pcfg, TypePalConfig tcfg)
-    = moduleStatus({}, (), [], {}, (), (), (), (), pcfg, tcfg);
+    = moduleStatus({}, (), [], {}, (), (), (), (), (), pcfg, tcfg);
 
 ModuleStatus newModuleStatus() 
     = newModuleStatus(pathConfig(), tconfig());
@@ -358,8 +362,9 @@ rel[str,datetime,PathRole] makeBom(MODID moduleId, ModuleStatus ms){
            + { <qualifiedModuleName, getLastModified(moduleId, ms), importPath() > };
 }
 
-ModuleStatus saveTModel(MODID candidate, TModel tm, ModuleStatus ms){
-    assert isModuleId(candidate) : "saveTModel: <candidate>";
+ModuleStatus addTModel(MODID candidate, TModel tm, ModuleStatus ms){
+    assert isModuleId(candidate) : "addTModel: <candidate>";
+    if(traceTModelCache) println("addTModel: <candidate>");
     if(!hasAnyProperty(candidate, ms, tpl_saved(), tpl_from_library())){
         pcfg = ms.pathConfig;
         ms = deleteProperty(candidate, ms,  bom_update_needed());
@@ -367,7 +372,7 @@ ModuleStatus saveTModel(MODID candidate, TModel tm, ModuleStatus ms){
         ms = addProperty(candidate, ms, tpl_saved());
         if(ms.compilerConfig.verbose) println("Saving tmodel for <moduleId2moduleName(candidate)> before removing from cache");
         try {
-            writeBinaryValueFile(tplLoc, tm, optimizeSharing = true);
+            ms = saveTModel(tplLoc, tm, ms);
             if(traceTPL) println("Written <tplLoc>");
         } catch value e: {
             mloc = ms.moduleLocs[candidate] ? |unknown:///|;
@@ -377,13 +382,53 @@ ModuleStatus saveTModel(MODID candidate, TModel tm, ModuleStatus ms){
     return ms;
 }
 
-ModuleStatus  addTModel (MODID moduleId, TModel tm, ModuleStatus ms){
-    if(traceTModelCache) println("addTModel: <moduleId>");
-    ms = saveTModel(moduleId, tm, ms);
+// -- Loading/saving TPL files --
+
+ModuleStatus saveTModel(loc l, TModel tm, ModuleStatus ms) {
+    writeTplFile(l, tm);
+    if (key_bom in tm.store, BOM bom := tm.store[key_bom]) {
+        ms.boms[l] = bom; 
+    }
     return ms;
 }
 
-private type[TModel] ReifiedTModel = #TModel;  // precomputed for efficiency
+TModel loadTModel(loc l, ModuleStatus ms) {
+    datetime stamp = lastModified(l);
+    TModel tm = readTplFile(l, stamp);
+    if (l in ms.boms) {
+        tm.store[key_bom] = ms.boms[l];
+    }
+    return tm;
+}
+
+// -- Reading/writing TPL files (including memoization) --
+
+private type[TModel] ReifiedTModel = #TModel; // Precomputed for efficiency
+
+// Auxiliary global variables to mock `readTplFile` calls (in the body of `writeTplFile`)
+private tuple[loc, datetime, TModel] readTplFileCallNone = <|unknown:///|, startOfEpoch, tmodel()>;
+private tuple[loc, datetime, TModel] readTplFileCall = readTplFileCallNone;
+
+@memo
+private TModel readTplFile(loc l, datetime stamp) {
+    if (<l, stamp, TModel tm> := readTplFileCall) {
+        readTplFileCall = readTplFileCallNone;
+        return tm;
+    } else {
+        return readBinaryValueFile(ReifiedTModel, l);
+    }
+}
+
+private void writeTplFile(loc l, TModel tm) {
+    writeBinaryValueFile(l, tm, optimizeSharing = true);
+
+    // Force `tm` to be memoized by mocking a `readTplFile` call
+    datetime stamp = lastModified(l);
+    readTplFileCall = <l, stamp, tm>;
+    readTplFile(l, stamp);
+}
+
+// --
 
 tuple[bool, TModel, ModuleStatus] getTModelForModule(str moduleName, ModuleStatus ms)
     = getTModelForModule(moduleName2moduleId(moduleName), ms);
@@ -397,7 +442,7 @@ tuple[bool, TModel, ModuleStatus] getTModelForModule(MODID moduleId, ModuleStatu
     if(found){
         if(traceTPL) println("*** reading tmodel <tplLoc>");
         try {
-            tm = readBinaryValueFile(ReifiedTModel, tplLoc);
+            tm = loadTModel(tplLoc, ms);
             validateRascalTplVersion(tm, tplLoc);
             mloc = getRascalModuleLocation(moduleId, ms);
             if(isModuleLocationInLibs(mloc, pcfg)){
