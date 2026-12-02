@@ -168,3 +168,84 @@ test bool patternMatchShadowing4() {
         && useDefOK(mtext, ("j": <0, {2}>))
         && useDefOK(mtext, ("j": <1, {3}>));
 }
+
+test bool initShadowing1() {
+    mtext = "
+        module SelfReferential
+        int i = 1;
+        void f() {
+            int i = i;
+            int x = i;
+        }
+    ";
+
+    return useDefOK(mtext, ("i": <0, {2}>))
+        && useDefOK(mtext, ("i": <1, {3}>));
+}
+
+test bool initShadowing2() {
+    mtext = "
+        module SelfReferential
+        int i = 1;
+        void f() {
+            i = i;
+            int x = i;
+        }
+    ";
+
+    return useDefOK(mtext, ("i": <0, {1, 2, 3}>));
+}
+
+test bool initShadowing3() {
+    mtext = "
+        module SelfReferential
+        int i = 1;
+        void f() {
+            int i = i;
+            int x = i;
+        }
+    ";
+
+    return useDefOK(mtext, ("i": <0, {2}>))
+        && useDefOK(mtext, ("i": <1, {3}>));
+}
+
+test bool assignShadowing1() {
+    mtext = "
+        module SelfReferential
+        int i = 1;
+        void f() {
+            i = i;
+            int x = i;
+        }
+    ";
+
+    return useDefOK(mtext, ("i": <0, {1, 2, 3}>));
+}
+
+test bool assignShadowing2() {
+    mtext = "
+        module SelfReferential
+        int i = 1;
+        void f() {
+            if (true) {
+                i += i;
+                int x = i;
+            }
+        }
+    ";
+
+    return useDefOK(mtext, ("i": <0, {1, 2, 3}>));
+}
+
+test bool assignShadowing3() {
+    mtext = "
+        module SelfReferential
+        void f(int i) {
+            i += i;
+            int x = i;
+        }
+    ";
+
+    return useDefOK(mtext, ("i": <0, {1, 2, 3}>));
+}
