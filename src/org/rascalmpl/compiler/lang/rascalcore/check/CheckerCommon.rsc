@@ -372,8 +372,7 @@ ModuleStatus saveTModel(loc l, TModel tm, ModuleStatus ms) {
 }
 
 TModel loadTModel(loc l, ModuleStatus ms) {
-    datetime stamp = lastModified(l);
-    TModel tm = readTplFile(l, stamp);
+    TModel tm = readTplFile(l, toStamp(l));
     if (l in ms.boms) {
         tm.store[key_bom] = ms.boms[l];
     }
@@ -385,11 +384,11 @@ TModel loadTModel(loc l, ModuleStatus ms) {
 private type[TModel] ReifiedTModel = #TModel; // Precomputed for efficiency
 
 // Auxiliary global variables to mock `readTplFile` calls (in the body of `writeTplFile`)
-private tuple[loc, datetime, TModel] readTplFileCallNone = <|unknown:///|, startOfEpoch, tmodel()>;
-private tuple[loc, datetime, TModel] readTplFileCall = readTplFileCallNone;
+private tuple[loc, value, TModel] readTplFileCallNone = <|unknown:///|, 0, tmodel()>;
+private tuple[loc, value, TModel] readTplFileCall = readTplFileCallNone;
 
 @memo
-private TModel readTplFile(loc l, datetime stamp) {
+private TModel readTplFile(loc l, value stamp) {
     if (<l, stamp, TModel tm> := readTplFileCall) {
         readTplFileCall = readTplFileCallNone;
         return tm;
@@ -402,9 +401,13 @@ private void writeTplFile(loc l, TModel tm) {
     writeBinaryValueFile(l, tm, optimizeSharing = true);
 
     // Force `tm` to be memoized by mocking a `readTplFile` call
-    datetime stamp = lastModified(l);
+    value stamp = toStamp(l);
     readTplFileCall = <l, stamp, tm>;
     readTplFile(l, stamp);
+}
+
+private value toStamp(loc l) {
+    return md5HashFile(l);
 }
 
 // --
