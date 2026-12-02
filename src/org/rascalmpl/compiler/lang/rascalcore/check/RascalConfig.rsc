@@ -169,10 +169,12 @@ Accept rascalIsAcceptableSimple(loc def, Use use, Solver s){
         return ignoreContinue();
     }
 
-    for (lrel[loc, loc] disallowedUseRange := s.getStack(key_disallow_use_of_def)
-      , ranges:[_, *_] := disallowedUseRange[d.defined]
-      , r <- ranges, isContainedIn(use.occ, r)) {
-        return ignoreContinue();
+    if (d.idRole in {moduleVariableId(), variableId(), patternVariableId()}) {
+        for (lrel[loc, loc] disallowedUseRange := s.getStack(key_disallow_use_of_def)
+        , ranges:[_, *_] := disallowedUseRange[d.defined]
+        , r <- ranges, isContainedIn(use.occ, r)) {
+            return ignoreContinue();
+        }
     }
     return  acceptBinding();
 }
