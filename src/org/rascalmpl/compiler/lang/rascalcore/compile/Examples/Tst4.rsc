@@ -26,4 +26,4 @@ POSSIBILITY OF SUCH DAMAGE.
 }
 module lang::rascalcore::compile::Examples::Tst4   
       
-void main() { } 
+void main() { }  

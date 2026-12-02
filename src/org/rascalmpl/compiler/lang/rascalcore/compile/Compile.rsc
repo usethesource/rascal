@@ -119,7 +119,7 @@ list[Message] compile1(MODID moduleId, lang::rascal::\syntax::Rascal::Module M, 
         try {
             remove(constantsFile);
         } catch e:{
-            throw "Could not delete constants file <constantsFile>: <e>";
+            throw "Could not remove constants file <constantsFile>: <e>";
         }
     }
            
