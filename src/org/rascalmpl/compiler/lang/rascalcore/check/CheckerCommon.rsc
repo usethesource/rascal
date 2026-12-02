@@ -171,7 +171,6 @@ bool isModuleLocationInLibs(loc l, PathConfig pcfg){
 
 bool traceTPL = false;
 bool traceParseTreeCache = false;
-bool traceTModelCache = false;
 
 tuple[bool,loc] getTPLReadLoc(str qualifiedModuleName, PathConfig pcfg)
     =  getTPLReadLoc(moduleName2moduleId(qualifiedModuleName), pcfg);
@@ -333,25 +332,6 @@ loc getRascalModuleLocation(MODID moduleId, ModuleStatus ms, loc ifThrows = |unk
     }
 }
 
-/*
- * We implement a caching mechanism for TModels with the following properties:
- * - tmodelCacheSize tmodels are cached.
- * - In TModels on file (.tpl) physical locations have been replaced by logical locations where possible.
- * - The policy is to always keep TModels in the cache in this logical form.
- * - During its presence in the cache, the BOM of a TModel may get updated.
- * - When a TModel has to be removed from the cache, it is written back to file (if needed).
- */
-
-int tmodelCacheSize = 30; // should be > 0
-
-ModuleStatus clearTModelCache(ModuleStatus ms){
-    todo = { mname | mname <- ms.status, hasProperty(mname, ms, bom_update_needed())};
-    for(candidate <- todo){
-        ms = deleteProperty(candidate, ms, bom_update_needed());
-    }
-    return ms;
-}
-
 rel[str,datetime,PathRole] makeBom(MODID moduleId, ModuleStatus ms){
     pcfg = ms.pathConfig;
     qualifiedModuleName = moduleId2moduleName(moduleId);
@@ -364,7 +344,6 @@ rel[str,datetime,PathRole] makeBom(MODID moduleId, ModuleStatus ms){
 
 ModuleStatus addTModel(MODID candidate, TModel tm, ModuleStatus ms){
     assert isModuleId(candidate) : "addTModel: <candidate>";
-    if(traceTModelCache) println("addTModel: <candidate>");
     if(!hasAnyProperty(candidate, ms, tpl_saved(), tpl_from_library())){
         pcfg = ms.pathConfig;
         ms = deleteProperty(candidate, ms,  bom_update_needed());
@@ -435,7 +414,6 @@ tuple[bool, TModel, ModuleStatus] getTModelForModule(str moduleName, ModuleStatu
 
 tuple[bool, TModel, ModuleStatus] getTModelForModule(MODID moduleId, ModuleStatus ms){
     assert isModuleId(moduleId) : "getTModelForModule: <moduleId>";
-    if(traceTModelCache) println("getTModelForModule: <moduleId> <moduleId in ms.status ? ms.status[moduleId] : "{}">");
     pcfg = ms.pathConfig;
     qualifiedModuleName = moduleId2moduleName(moduleId);
     <found, tplLoc> = getTPLReadLoc(moduleId, pcfg);

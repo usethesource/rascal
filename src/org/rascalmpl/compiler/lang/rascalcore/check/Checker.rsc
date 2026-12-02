@@ -194,11 +194,6 @@ ModuleStatus rascalTModelForLocs(
     topModuleNames = mnames;
     try {
         ms = getImportAndExtendGraph(topModuleIds, ms);
-
-        // if(/error(_,_) := ms.messages){
-        //     return clearTModelCache(ms);
-        // }
-
         imports_and_extends = ms.paths<0,2>;
         <components, sorted> = stronglyConnectedComponentsAndTopSort(imports_and_extends);
         map[MODID, set[MODID]] module2component = (m : c | c <- components, m <- c);
@@ -404,7 +399,7 @@ ModuleStatus rascalTModelForLocs(
     }
 
     jobEnd(jobName);
-    return clearTModelCache(ms);
+    return ms;
 }
 
 bool implicitlyUsesParseTree(str modulePath, rel[str, AType] factsByPath){
