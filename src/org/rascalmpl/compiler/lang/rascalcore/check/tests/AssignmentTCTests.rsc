@@ -37,7 +37,11 @@ test bool AssignmentError2() = unexpectedType("{int i = true;};");
 
 test bool AssignmentError3() = unexpectedType("{int n = 3; n = true;}");
 
-test bool SelfReferentialAssignment() = undeclaredVariable("{ int i = i; }");
+test bool SelfReferentialInit() = undeclaredVariable("{ int i = i; }");
+test bool SelfReferentialModuleInit() = undeclaredVariableInModule("
+     module SelfReference
+     int i = i;
+");
 
 test bool Issue2783a() = undeclaredVariable("int () { int z = z; return z; };");
 test bool Issue2783b() = unexpectedDeclaration("int () {
