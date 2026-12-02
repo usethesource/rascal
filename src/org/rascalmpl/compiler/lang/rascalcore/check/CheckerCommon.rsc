@@ -92,7 +92,6 @@ data ModuleStatus =
       rel[MODID, PathRole, MODID] paths,
       map[MODID, Module] parseTrees,
       list[MODID] parseTreeLIFO,
-      map[MODID, TModel] tmodels,
       set[MODID] changedModules,
       map[MODID,loc] moduleLocs,
       map[MODID,datetime] moduleLastModified,
@@ -142,7 +141,6 @@ ModuleStatus moduleStatus(          // TEMPORARY FOR COMPATIBILITY BETWEEN VERSI
       rel[MODID, PathRole, MODID] _paths,
       map[MODID, Module] _parseTrees,
       list[MODID] _parseTreeLIFO,
-      map[MODID, TModel] _tmodels,
       set[MODID] _changedModules,
       map[MODID,loc] _moduleLocs,
       map[MODID,datetime] _moduleLastModified,
@@ -153,7 +151,7 @@ ModuleStatus moduleStatus(          // TEMPORARY FOR COMPATIBILITY BETWEEN VERSI
       = newModuleStatus(pathConfig, compilerConfig);
 
 ModuleStatus newModuleStatus(PathConfig pcfg, TypePalConfig tcfg)
-    = moduleStatus({}, (), [], (), {}, (), (), (), (), pcfg, tcfg);
+    = moduleStatus({}, (), [], {}, (), (), (), (), pcfg, tcfg);
 
 ModuleStatus newModuleStatus() 
     = newModuleStatus(pathConfig(), tconfig());
@@ -344,12 +342,7 @@ int tmodelCacheSize = 30; // should be > 0
 
 ModuleStatus clearTModelCache(ModuleStatus ms){
     todo = { mname | mname <- ms.status, hasProperty(mname, ms, bom_update_needed())};
-    for(candidate <- ms.tmodels){
-        ms = removeTModel(candidate, ms);
-        todo -= candidate;
-    }
     for(candidate <- todo){
-        ms = removeTModel(candidate, ms);
         ms = deleteProperty(candidate, ms, bom_update_needed());
     }
     return ms;
@@ -365,15 +358,12 @@ rel[str,datetime,PathRole] makeBom(MODID moduleId, ModuleStatus ms){
            + { <qualifiedModuleName, getLastModified(moduleId, ms), importPath() > };
 }
 
-ModuleStatus removeTModel(MODID candidate, ModuleStatus ms){
-    assert isModuleId(candidate) : "removeTModel: <candidate>";
-    if(   candidate in ms.tmodels 
-       && !hasAnyProperty(candidate, ms, tpl_saved(), rsc_not_found(), tpl_from_library())
-      ){
+ModuleStatus saveTModel(MODID candidate, TModel tm, ModuleStatus ms){
+    assert isModuleId(candidate) : "saveTModel: <candidate>";
+    if(!hasAnyProperty(candidate, ms, tpl_saved(), tpl_from_library())){
         pcfg = ms.pathConfig;
         ms = deleteProperty(candidate, ms,  bom_update_needed());
         <found, tplLoc> = getTPLWriteLoc(candidate, pcfg);
-        tm = ms.tmodels[candidate];
         ms = addProperty(candidate, ms, tpl_saved());
         if(ms.compilerConfig.verbose) println("Saving tmodel for <moduleId2moduleName(candidate)> before removing from cache");
         try {
@@ -384,28 +374,12 @@ ModuleStatus removeTModel(MODID candidate, ModuleStatus ms){
             ms.messages[candidate] += { error("Cannot write TPL file <tplLoc>, reason: <e>",  mloc) };
         }
     }
-    ms.tmodels = delete(ms.tmodels, candidate);
-    return ms;
-}
-
-ModuleStatus removeRandomTModelFromCacheExcept(MODID moduleId, ModuleStatus ms){
-    candidates = ms.tmodels<0> - moduleId;
-    if ({} == candidates) return ms;
-
-    candidate = getOneFrom(candidates);
-    ms = removeTModel(candidate, ms);
-    if(traceTModelCache) println("*** deleted tmodel <candidate>, tmodels: <size(ms.tmodels)>");
     return ms;
 }
 
 ModuleStatus  addTModel (MODID moduleId, TModel tm, ModuleStatus ms){
     if(traceTModelCache) println("addTModel: <moduleId>");
-    if(tmodelCacheSize > 0){
-        ms.tmodels[moduleId] = tm;
-        while(size(ms.tmodels) >= tmodelCacheSize && {moduleId} != ms.tmodels<0>){
-            ms = removeRandomTModelFromCacheExcept(moduleId, ms);
-        }
-    }
+    ms = saveTModel(moduleId, tm, ms);
     return ms;
 }
 
@@ -418,13 +392,6 @@ tuple[bool, TModel, ModuleStatus] getTModelForModule(MODID moduleId, ModuleStatu
     assert isModuleId(moduleId) : "getTModelForModule: <moduleId>";
     if(traceTModelCache) println("getTModelForModule: <moduleId> <moduleId in ms.status ? ms.status[moduleId] : "{}">");
     pcfg = ms.pathConfig;
-    if(moduleId in ms.tmodels){
-        tm = ms.tmodels[moduleId];
-        return <true, tm, ms>;
-    }
-    while(size(ms.tmodels) >= tmodelCacheSize && {moduleId} != ms.tmodels<0>){
-        ms = removeRandomTModelFromCacheExcept(moduleId, ms);
-    }
     qualifiedModuleName = moduleId2moduleName(moduleId);
     <found, tplLoc> = getTPLReadLoc(moduleId, pcfg);
     if(found){
@@ -432,7 +399,6 @@ tuple[bool, TModel, ModuleStatus] getTModelForModule(MODID moduleId, ModuleStatu
         try {
             tm = readBinaryValueFile(ReifiedTModel, tplLoc);
             validateRascalTplVersion(tm, tplLoc);
-            ms.tmodels[moduleId] = tm;
             mloc = getRascalModuleLocation(moduleId, ms);
             if(isModuleLocationInLibs(mloc, pcfg)){
                 ms = addProperty(moduleId, ms, tpl_from_library());
