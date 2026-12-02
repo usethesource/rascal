@@ -317,12 +317,20 @@ tuple[bool, Module, ModuleStatus] getModuleParseTree(MODID moduleId, ModuleStatu
    }
 }
 
-loc getRascalModuleLocation(MODID moduleId, ModuleStatus ms){
-    if(moduleId in ms.moduleLocs){
-        loc l = ms.moduleLocs[moduleId];
-        if(!isRascalLogicalLoc(l)) return l;
+loc getRascalModuleLocation(MODID moduleId, ModuleStatus ms, loc ifThrows = |unknown:///|){
+    try {
+        if(moduleId in ms.moduleLocs){
+            loc l = ms.moduleLocs[moduleId];
+            if(!isRascalLogicalLoc(l)) return l;
+        }
+        return getRascalModuleLocation(moduleId2moduleName(moduleId), ms.pathConfig);
+    } catch e: {
+        if (ifThrows?) {
+            return ifThrows;
+        } else {
+            throw e;
+        }
     }
-    return getRascalModuleLocation(moduleId2moduleName(moduleId), ms.pathConfig);
 }
 
 /*
@@ -442,10 +450,7 @@ tuple[bool, TModel, ModuleStatus] getTModelForModule(MODID moduleId, ModuleStatu
             return <false, tmodel(modelName=moduleId2moduleName(moduleId), messages=[error("Cannot read TPL for <qualifiedModuleName>: <e>", tplLoc)]), ms>;
         }
     }
-    mloc = tplLoc;
-    try {
-        mloc = getRascalModuleLocation(moduleId, ms);
-    } catch _: /* ignore when this fails */;
+    mloc = getRascalModuleLocation(moduleId, ms, ifThrows = tplLoc);
     return <false, tmodel(modelName=qualifiedModuleName, messages=[error("Cannot read TPL for <qualifiedModuleName>", mloc)]), ms>;
 }
 
