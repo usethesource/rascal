@@ -426,26 +426,21 @@ tuple[bool, TModel, ModuleStatus] getTModelForModule(MODID moduleId, ModuleStatu
     <found, tplLoc> = getTPLReadLoc(moduleId, pcfg);
     if(found){
         if(traceTPL) println("*** reading tmodel <tplLoc>");
-        tmVersion = "0.0.0";
         try {
             tm = readBinaryValueFile(ReifiedTModel, tplLoc);
-            tmVersion = tm.rascalTplVersion;
-            if(isValidRascalTplVersion(tmVersion)){
-                ms.tmodels[moduleId] = tm;
-                mloc = getRascalModuleLocation(moduleId, ms);
-                if(isModuleLocationInLibs(mloc, pcfg)){
-                    ms = addProperty(moduleId, ms, tpl_from_library());
-                }
-                ms = addProperty(moduleId, ms, tpl_uptodate(), tpl_saved());
-                //do not include errors from tm in ModuleStatus to avoid that they become persistent
-                ms.tmodelLIFO = [moduleId, *ms.tmodelLIFO];
-                return <true, tm, ms>;
-             }
+            validateRascalTplVersion(tm, tplLoc);
+            ms.tmodels[moduleId] = tm;
+            mloc = getRascalModuleLocation(moduleId, ms);
+            if(isModuleLocationInLibs(mloc, pcfg)){
+                ms = addProperty(moduleId, ms, tpl_from_library());
+            }
+            ms = addProperty(moduleId, ms, tpl_uptodate(), tpl_saved());
+            //do not include errors from tm in ModuleStatus to avoid that they become persistent
+            ms.tmodelLIFO = [moduleId, *ms.tmodelLIFO];
+            return <true, tm, ms>;
         } catch e: {
             return <false, tmodel(modelName=moduleId2moduleName(moduleId), messages=[error("Cannot read TPL for <qualifiedModuleName>: <e>", tplLoc)]), ms>;
         }
-        msg = "outdated Rascal TPL version <tmVersion != "0.0.0" ? tmVersion + " " : "">(required: <getCurrentRascalTplVersion()>; please update the `rascal` dependency in `pom.xml` to version <getMinimumRascalVersion()> or higher, and clear the `target` folder)";
-        throw rascalTplVersionError(qualifiedModuleName, tplLoc, tmVersion, msg);
     }
     mloc = tplLoc;
     try {

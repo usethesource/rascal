@@ -244,7 +244,7 @@ ModuleStatus getImportAndExtendGraph(MODID moduleId, ModuleStatus ms){
             return completeModuleStatus(ms);
          }
       }
-    } catch rascalTplVersionError(str moduleName, loc tplLoc, str version, str txt):{
+    } catch RascalTplVersionError(str moduleName, loc tplLoc, str version, str txt):{
         ms = addProperty(moduleName2moduleId(moduleName), ms, tpl_version_error());
         // Need to recheck since TModel uses incompatible TPL version
     }
