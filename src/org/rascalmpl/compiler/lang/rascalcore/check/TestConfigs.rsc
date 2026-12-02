@@ -104,7 +104,7 @@ public PathConfig getReleasedStandardLibraryTestingPathConfig() {
         bin = testRoot + "rascal-tests-bin-<snpc>",
         generatedSources = testRoot + "generated-test-sources-<snpc>",
         generatedResources = testRoot + "generated-test-resources-<snpc>",
-        libs = [ |lib://rascal| ]
+        libs = [ RASCAL ]
     );
 }
 
