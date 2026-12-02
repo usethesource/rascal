@@ -26,12 +26,4 @@ POSSIBILITY OF SUCH DAMAGE.
 }
 module lang::rascalcore::compile::Examples::Tst4   
       
-@synopsis{Pretty prints nodes and ADTs using ASCII art for the edges.}
-str prettyNode(bool keywords=true) { 
-  lrel[str,value] edges(node k)              = [] when keywords;
-  default lrel[str,value] edges(value _)     = [];
-         
-  return ppvalue(edges);
-}
-private str ppvalue(lrel[str,value](value) edges)   = ""; 
-           
+void main() { } 

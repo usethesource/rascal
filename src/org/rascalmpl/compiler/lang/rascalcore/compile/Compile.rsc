@@ -122,7 +122,6 @@ list[Message] compile1(MODID moduleId, lang::rascal::\syntax::Rascal::Module M, 
             throw "Could not delete constants file <constantsFile>: <e>";
         }
     }
-    
            
     return tm.messages;
 }

@@ -456,6 +456,13 @@ public abstract class $RascalModule {
 	public io.usethesource.vallang.type.Type $parameterizedLex(String adtName, Type[] tparams, IList vparams){
 		return $RTF.nonTerminalType($RVF.constructor(RascalValueFactory.Symbol_ParameterizedLex, $RVF.string(adtName), vparams));
 	}
+
+	public void expectNoConstantsFile(Class<?> c, String path){
+		URL url = c.getClassLoader().getResource(path);
+		if(url != null){
+			throw RuntimeExceptionFactory.io($RVF.string("zero constants but constants file exits"));
+		}
+	}	
 	
 	 public IList readBinaryConstantsFile(Class<?> c, String path, int expected_length, String expected_md5Hash) {
 		// The constants file has the structure: <int nconstants, str md5Hash, list[value] constants>
@@ -465,19 +472,11 @@ public abstract class $RascalModule {
 		try {
 			URL url = c.getClassLoader().getResource(path);
 			if(url == null) {
-				if(expected_length == 0){
-					return $RVF.list();
-				}
 				throw RuntimeExceptionFactory.io($RVF.string("Cannot find resource " + path));
 			}
 			loc = $RVF.sourceLocation(url.toURI());
 		} catch (URISyntaxException e) {
 			System.err.println("readBinaryConstantsFile: " + path + " throws " + e.getMessage());
-		}
-
-		if(expected_length == 0){
-			System.err.println("readBinaryConstantsFile: " + loc + ": zero constants but constants file exits");
-			return $RVF.list();
 		}
 
     	try (IValueInputStream in = constructValueReader(loc)) {
