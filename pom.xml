@@ -3,12 +3,12 @@
 
     <groupId>org.rascalmpl</groupId>
     <artifactId>rascal</artifactId>
-    <version>0.43.4-SNAPSHOT</version>
+    <version>0.43.4-RC1</version>
     <packaging>jar</packaging>
 
     <scm>
         <developerConnection>scm:git:ssh://git@github.com/usethesource/rascal.git</developerConnection>
-        <tag>v0.43.0-RC13</tag>
+        <tag>v0.43.4-RC1</tag>
     </scm>
 
     <!-- dependency resolution configuration (usethesource) -->
@@ -677,7 +677,7 @@
                                         <src>${project.basedir}/src/org/rascalmpl/compiler</src>
                                         <src>${project.build.directory}/typepal/src</src>
                                     </srcs>
-                                    <libs></libs> <!-- do not use path config to get the libs-->
+                                    <libs /> <!-- do not use path config to get the libs-->
                                     <ignores>
                                         <ignore>${project.basedir}/src/org/rascalmpl/library/experiments</ignore>
                                         <ignore>${project.basedir}/src/org/rascalmpl/library/resource</ignore>
