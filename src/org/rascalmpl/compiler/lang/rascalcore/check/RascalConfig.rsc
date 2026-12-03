@@ -81,7 +81,7 @@ bool rascalMayOverload(set[loc] defs, map[loc, Define] defines){
     if(result){
         scopes = {defines[d].scope | d <- defs};
         if(size(scopes) != 1){
-            result = all(s <- scopes, isModuleId(s)) || all(s <- scopes, isFunctionId(s));
+            result = all(s <- scopes, s in defines, defines[s].idRole == moduleId());
         }
     }
     return result;
