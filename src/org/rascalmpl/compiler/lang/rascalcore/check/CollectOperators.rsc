@@ -591,7 +591,7 @@ void computeMatchPattern(Expression current, Pattern pat, str operator, Expressi
         });
     c.push(patternContainer, "match");
     if(operator == "!:=") c.enterScope(pat);  // wrap in extra scope to avoid that variables in pattern leak to surroundings
-    patternVars = introducedVarTrees(pat, c);
+    patternVars = introducedVars(pat, c)<1>;
     collect(pat, c);
     if(operator == "!:=") c.leaveScope(pat);
     c.pop(patternContainer);
@@ -762,7 +762,7 @@ void collect(current: (Expression) `<Expression lhs> && <Expression rhs>`, Colle
     collect(lhs, rhs, c);
 }
 
-private set[str] introducedVars(Expression exp, Collector c){
+private rel[str, Tree] introducedVars(Expression exp, Collector c){
     if(exp is \bracket){
         return introducedVars(exp.expression, c);
     } else if (exp is match){
@@ -774,35 +774,32 @@ private set[str] introducedVars(Expression exp, Collector c){
     }
 }
 
-private set[str] introducedVars(Pattern e, Collector c)
-    = {prettyPrintName(n) | n <- introducedVarTrees(e, c)};
-
-private set[Tree] introducedVarTrees(Pattern e, Collector c) {
+private rel[str, Tree] introducedVars(Pattern e, Collector c) {
     vars = {};
     top-down-break visit(e){
         case (Pattern) `<QualifiedName qualifiedName>`: {
              nm = prettyPrintName(qualifiedName);
-             if(nm[0] != "_" && !c.isAlreadyDefined(nm, qualifiedName)) vars += qualifiedName;
+             if(nm[0] != "_" && !c.isAlreadyDefined(nm, qualifiedName)) vars += <nm, qualifiedName>;
         }
         case (Pattern) `<Type _> <Name name>` : { 
              nm = prettyPrintName(name); 
-             if(nm[0] != "_") vars += name;
+             if(nm[0] != "_") vars += <nm, name>;
         }
         case (Pattern) `<Name name> : <Pattern pattern>`: {
              nm = prettyPrintName(name); 
-             if(nm[0] != "_" && !c.isAlreadyDefined(nm, name)) vars += name;
-             vars += introducedVarTrees(pattern, c);
+             if(nm[0] != "_" && !c.isAlreadyDefined(nm, name)) vars += <nm, name>;
+             vars += introducedVars(pattern, c);
         }
         case (Pattern) `<Type _> <Name name> : <Pattern pattern>`: {
              nm = prettyPrintName(name); 
-             if(nm[0] != "_") vars += name;
-             vars += introducedVarTrees(pattern, c);
+             if(nm[0] != "_") vars += <nm, name>;
+             vars += introducedVars(pattern, c);
         }
         case (Pattern) `<Pattern expression> ( <{Pattern ","}* arguments> <KeywordArguments[Pattern] keywordArguments> )`: {
-            if(!(expression is qualifiedName)) vars += introducedVarTrees(expression, c);
-            vars += {*introducedVarTrees(argument, c) | argument <- arguments};
+            if(!(expression is qualifiedName)) vars += introducedVars(expression, c);
+            vars += {*introducedVars(argument, c) | argument <- arguments};
             if(keywordArguments is \default){
-                vars += { *introducedVarTrees(kwa.expression, c) | kwa <- keywordArguments.keywordArgumentList };
+                vars += { *introducedVars(kwa.expression, c) | kwa <- keywordArguments.keywordArgumentList };
             }
         }
     }
@@ -820,8 +817,8 @@ void collect(current: (Expression) `<Expression lhs> || <Expression rhs>`, Colle
             s.requireUnify(abool(), rhs, error(rhs, "Argument of || should be `bool`, found %t", rhs));
           });
           
-    introLhs = introducedVars(lhs, c);
-    introRhs = introducedVars(rhs, c);  
+    introLhs = introducedVars(lhs, c)<0>;
+    introRhs = introducedVars(rhs, c)<0>;
       
     collect(lhs, c);
     
