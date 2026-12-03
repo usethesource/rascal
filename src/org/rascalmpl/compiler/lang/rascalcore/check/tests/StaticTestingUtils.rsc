@@ -484,7 +484,8 @@ list[str] unexpectedDeclarationMsgs = [
 	"Self import not allowed",
 	"Extend cycle not allowed",
 	"Mixed import/extend cycle not allowed",
-	"Module name _ is incompatible with its file location"
+	"Module name _ is incompatible with its file location",
+	"Declaration clashes with other declaration of function _ with non-`void` result type"
 ];
 
 bool unexpectedDeclarationInModule(str moduleText, PathConfig pathConfig = getDefaultTestingPathConfig())
