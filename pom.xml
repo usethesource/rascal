@@ -3,7 +3,7 @@
 
     <groupId>org.rascalmpl</groupId>
     <artifactId>rascal</artifactId>
-    <version>0.43.4-SNAPSHOT</version>
+    <version>0.43.4-RC2-SNAPSHOT</version>
     <packaging>jar</packaging>
 
     <scm>
@@ -677,7 +677,7 @@
                                         <src>${project.basedir}/src/org/rascalmpl/compiler</src>
                                         <src>${project.build.directory}/typepal/src</src>
                                     </srcs>
-                                    <libs></libs> <!-- do not use path config to get the libs-->
+                                    <libs /> <!-- do not use path config to get the libs-->
                                     <ignores>
                                         <ignore>${project.basedir}/src/org/rascalmpl/library/experiments</ignore>
                                         <ignore>${project.basedir}/src/org/rascalmpl/library/resource</ignore>
