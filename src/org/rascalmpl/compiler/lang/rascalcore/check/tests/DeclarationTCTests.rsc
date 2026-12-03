@@ -830,7 +830,7 @@ test bool LU2(){
 
 test bool LU3() {
 	writeModule("module A int twice(int n) = 2 * n;");
-    writeModule("module B import A");
+    writeModule("module B import A;");
             
 	return checkModuleOK("
         module LU3
