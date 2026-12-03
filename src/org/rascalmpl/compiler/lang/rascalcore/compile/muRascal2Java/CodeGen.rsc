@@ -197,7 +197,8 @@ tuple[JCode, JCode, JCode, list[value]] muRascal2Java(MuModule m, ModuleStatus m
                         '   <for(imp <- imports+extends){>
                         '   $TS.importStore(<module2field(imp)>.$TS);<}>
                         '   <library_inits>
-                        '   $constants = readBinaryConstantsFile(this.getClass(), \"<constantsFile>\", <size(constants)>, \"<md5Hash(constants)>\");
+                        '   <if(isEmpty(constants)){>expectNoConstantsFile(this.getClass(), \"<constantsFile>\");<} else {>
+                        '   $constants = readBinaryConstantsFile(this.getClass(), \"<constantsFile>\", <size(constants)>, \"<md5Hash(constants)>\");<}>
                         '   <constant_inits>
                         '   <module_var_inits>
                         '   <constantKwpDefaultsInit>
@@ -290,7 +291,7 @@ tuple[JCode, JCode, JCode, list[value]] muRascal2Java(MuModule m, ModuleStatus m
                         '    <module_implements> {
                         '
                         '    private final <baseInterfaceName> $me;
-                        '    private final IList $constants;
+                        '    <if(!isEmpty(constants)){>private final IList $constants;<}>
                         '    <constantKwpDefaults>
                         '    <imp_ext_decls>
                         '    <library_decls>
