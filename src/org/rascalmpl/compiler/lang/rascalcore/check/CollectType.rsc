@@ -587,8 +587,7 @@ void collect(current:(Sym) `<Sym symbol> <NonterminalLabel n>`, Collector c){
 
     c.define(n, fieldId(), n, defType([symbol],
         AType(Solver s){
-            res = s.getType(symbol)[alabel=un];
-          return res;
+            return s.getType(symbol)[alabel=un];
         })[md5=normalizedMD5Hash([*md5Contrib, current])]);
 
     c.fact(current, n);
@@ -783,8 +782,7 @@ void collect(current:(Sym) `<Sym symbol>  !\>\> <Sym match>`, Collector c){
    c.calculate("notFollow", current, [symbol, match],
         AType(Solver s) {
             s.requireTrue(isTerminalSym(match), warning(match, "Not Followed By (`!\>\>`) requires literal or character class, found %v", match));
-            res = AType::conditional(s.getType(symbol), {ACondition::\not-follow(s.getType(match)) });
-            return res;
+            return Type::conditional(s.getType(symbol), {ACondition::\not-follow(s.getType(match)) });
         });
    collect(symbol, match, c);
 }

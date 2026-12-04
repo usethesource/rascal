@@ -1078,7 +1078,7 @@ str getADTName(AType t) {
     if (acons(a,_,_) := unwrapAType(t)) return getADTName(a);
     if (\start(ss, _) := unwrapAType(t)) return "start[<getADTName(ss)>]";
     if (areified(_) := unwrapAType(t)) return "type";
-     if (aprod(prod(AType def, list[AType] _)) := unwrapAType(t)) return getADTName(def);
+    if (aprod(prod(AType def, list[AType] _)) := unwrapAType(t)) return getADTName(def);
     throw rascalCheckerInternalError("getADTName, invalid type given: <prettyAType(t)>");
 }
 
