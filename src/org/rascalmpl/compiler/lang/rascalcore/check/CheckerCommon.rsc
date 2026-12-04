@@ -342,20 +342,17 @@ rel[str,datetime,PathRole] makeBom(MODID moduleId, ModuleStatus ms){
            + { <qualifiedModuleName, getLastModified(moduleId, ms), importPath() > };
 }
 
-ModuleStatus addTModel(MODID candidate, TModel tm, ModuleStatus ms){
-    assert isModuleId(candidate) : "addTModel: <candidate>";
-    if(!hasAnyProperty(candidate, ms, tpl_saved(), tpl_from_library())){
-        pcfg = ms.pathConfig;
-        ms = deleteProperty(candidate, ms,  bom_update_needed());
-        <found, tplLoc> = getTPLWriteLoc(candidate, pcfg);
-        ms = addProperty(candidate, ms, tpl_saved());
-        if(ms.compilerConfig.verbose) println("Saving tmodel for <moduleId2moduleName(candidate)> before removing from cache");
+ModuleStatus addTModel(MODID moduleId, TModel tm, ModuleStatus ms){
+    assert isModuleId(moduleId) : "addTModel: <moduleId>";
+    if(!hasAnyProperty(moduleId, ms, tpl_saved(), tpl_from_library())){
+        ms = deleteProperty(moduleId, ms,  bom_update_needed());
+        if(ms.compilerConfig.verbose) println("Saving tmodel for <moduleId2moduleName(moduleId)>");
         try {
-            ms = saveTModel(tplLoc, tm, ms);
-            if(traceTPL) println("Written <tplLoc>");
-        } catch value e: {
-            mloc = ms.moduleLocs[candidate] ? |unknown:///|;
-            ms.messages[candidate] += { error("Cannot write TPL file <tplLoc>, reason: <e>",  mloc) };
+            ms = saveTModel(moduleId, tm, ms);
+            ms = addProperty(moduleId, ms, tpl_saved());
+        } catch e: {
+            mloc = ms.moduleLocs[moduleId] ? |unknown:///|;
+            ms.messages[moduleId] += { error("Cannot save TModel for <moduleId2moduleName(moduleId)>, reason: <e>",  mloc) };
         }
     }
     return ms;
@@ -363,20 +360,31 @@ ModuleStatus addTModel(MODID candidate, TModel tm, ModuleStatus ms){
 
 // -- Loading/saving TPL files --
 
-ModuleStatus saveTModel(loc l, TModel tm, ModuleStatus ms) {
-    writeTplFile(l, tm);
-    if (key_bom in tm.store, BOM bom := tm.store[key_bom]) {
-        ms.boms[l] = bom; 
+ModuleStatus saveTModel(MODID moduleId, TModel tm, ModuleStatus ms) throws IO {
+    if (<_, loc l> := getTPLWriteLoc(moduleId, ms.pathConfig)) {
+        if (traceTPL) println("Saving <tm.modelName> to <l>...");
+        writeTplFile(l, tm);
+        if (key_bom in tm.store, BOM bom := tm.store[key_bom]) {
+            ms.boms[l] = bom; 
+        }
+        return ms;
+    } else {
+        throw IO("Cannot find TPL location for <moduleId>");
     }
-    return ms;
 }
 
-TModel loadTModel(loc l, ModuleStatus ms) {
-    TModel tm = readTplFile(l, toStamp(l));
-    if (l in ms.boms) {
-        tm.store[key_bom] = ms.boms[l];
+TModel loadTModel(MODID moduleId, ModuleStatus ms) throws IO {
+    if (<true, loc l> := getTPLReadLoc(moduleId, ms.pathConfig)) {
+        if (traceTPL) println("Loading <tm.modelName> from <l>...");
+        TModel tm = readTplFile(l, toStamp(l));
+        validateRascalTplVersion(tm, l);
+        if (l in ms.boms) {
+            tm.store[key_bom] = ms.boms[l];
+        }
+        return tm;
+    } else {
+        throw IO("Cannot find TPL location for <moduleId>");
     }
-    return tm;
 }
 
 // -- Reading/writing TPL files (including memoization) --
@@ -389,16 +397,20 @@ private tuple[loc, value, TModel] readTplFileCall = readTplFileCallNone;
 
 @memo
 private TModel readTplFile(loc l, value stamp) {
+    // Special case (mock call to force memoization)
     if (<l, stamp, TModel tm> := readTplFileCall) {
         readTplFileCall = readTplFileCallNone;
         return tm;
-    } else {
-        return readBinaryValueFile(ReifiedTModel, l);
     }
+    // General case
+    TModel tm = readBinaryValueFile(ReifiedTModel, l);
+    if (traceTPL) println("Read <l>");
+    return tm;
 }
 
 private void writeTplFile(loc l, TModel tm) {
     writeBinaryValueFile(l, tm, optimizeSharing = true);
+    if (traceTPL) println("Written <l>");
 
     // Force `tm` to be memoized by mocking a `readTplFile` call
     value stamp = toStamp(l);
@@ -417,29 +429,20 @@ tuple[bool, TModel, ModuleStatus] getTModelForModule(str moduleName, ModuleStatu
 
 tuple[bool, TModel, ModuleStatus] getTModelForModule(MODID moduleId, ModuleStatus ms){
     assert isModuleId(moduleId) : "getTModelForModule: <moduleId>";
-    pcfg = ms.pathConfig;
-    qualifiedModuleName = moduleId2moduleName(moduleId);
-    <found, tplLoc> = getTPLReadLoc(moduleId, pcfg);
-    if(found){
-        if(traceTPL) println("*** reading tmodel <tplLoc>");
-        try {
-            tm = loadTModel(tplLoc, ms);
-            validateRascalTplVersion(tm, tplLoc);
-            mloc = getRascalModuleLocation(moduleId, ms);
-            if(isModuleLocationInLibs(mloc, pcfg)){
-                ms = addProperty(moduleId, ms, tpl_from_library());
-            }
-            ms = addProperty(moduleId, ms, tpl_uptodate(), tpl_saved());
-            //do not include errors from tm in ModuleStatus to avoid that they become persistent
-            return <true, tm, ms>;
-        } catch e: RascalTplVersionError(_, _, _, _): { 
-            throw e;
-        } catch e: {
-            return <false, tmodel(modelName=moduleId2moduleName(moduleId), messages=[error("Cannot read TPL for <qualifiedModuleName>: <e>", tplLoc)]), ms>;
+    loc moduleLoc = getRascalModuleLocation(moduleId, ms, ifThrows = |unknown:///|);
+    try {
+        TModel tm = loadTModel(moduleId, ms);
+        ms = addProperty(moduleId, ms, tpl_uptodate(), tpl_saved());
+        if (isModuleLocationInLibs(moduleLoc, ms.pathConfig)) {
+            ms = addProperty(moduleId, ms, tpl_from_library());
         }
+        return <true, tm, ms>;
+    } catch e: RascalTplVersionError(_, _, _, _): {
+        throw e;
+    } catch e: {
+        str moduleName = moduleId2moduleName(moduleId);
+        return <false, tmodel(modelName = moduleName, messages = [error("Cannot load TModel for <moduleName>, reason: <e>", moduleLoc)]), ms>;
     }
-    mloc = getRascalModuleLocation(moduleId, ms, ifThrows = tplLoc);
-    return <false, tmodel(modelName=qualifiedModuleName, messages=[error("Cannot read TPL for <qualifiedModuleName>", mloc)]), ms>;
 }
 
 map[MODID, TModel] getImportedAndExtendedTModelsForModule(MODID moduleId, ModuleStatus ms, bool includeImported = true, bool includeExtended = true) {
