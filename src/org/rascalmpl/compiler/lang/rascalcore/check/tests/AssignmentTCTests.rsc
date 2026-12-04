@@ -37,6 +37,30 @@ test bool AssignmentError2() = unexpectedType("{int i = true;};");
 
 test bool AssignmentError3() = unexpectedType("{int n = 3; n = true;}");
 
+test bool SelfReferentialInit() = undeclaredVariable("{ int i = i; }");
+test bool SelfReferentialModuleInit() = undeclaredVariableInModule("
+     module SelfReference
+     int i = i;
+");
+
+test bool Issue2783a() = undeclaredVariable("int () { int z = z; return z; };");
+test bool Issue2783b() = unexpectedDeclaration("int () {
+     str z = \"foo\"; 
+     f = int() {
+          int z = z;
+          return z;
+     };
+     return f();
+};");
+
+test bool Issue2783c() = unexpectedDeclaration("int () {
+     f = int(str z = \"foo\") {
+          int z = z;
+          return z;
+     };
+     return f();
+};");
+
 test bool IntAddAssign() = checkOK("{int n = 3; n += 3;}");
 test bool IntAddAssignError() = unexpectedType("{int n = 3; n += true;}");
 

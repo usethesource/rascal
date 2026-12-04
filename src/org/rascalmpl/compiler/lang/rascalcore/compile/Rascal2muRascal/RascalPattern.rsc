@@ -1160,11 +1160,13 @@ MuExp translatePat(p:(Pattern) `<Pattern expression> ( <{Pattern ","}* arguments
     
       MuExp arg_val = muTmpIValue(nextTmp("arg<i>_"), fuid, avalue());
       AType arg_type  = getType(lpats[i]);
+      //TODO: can we really do without this code?
       // Replace all occurrences of the argument by the var representing its computed value
-      body = visit(body){
-        case muVar(str name, loc fuid, int pos, AType atype, IdRole idRole) => arg_val
-             when name == arg_type.alabel, arg_type := atype
-      };
+    //   body = visit(body){
+    //     case m:muVar(str name, loc fuid, int pos, AType atype, IdRole idRole) => arg_val
+    //          when name == arg_type.alabel, arg_type := atype, bprintln("<m> =\> <arg_val>")
+    //   };
+    //   iprintln(body);
       
       body = muBlock([ muVarInit(arg_val, arg),
                        muIfElse(muValueIsComparable(arg_val, arg_type), 
@@ -1191,11 +1193,12 @@ MuExp translatePat(p:(Pattern) `<Pattern expression> ( <{Pattern ","}* arguments
       }
       fun_name = asUnqualifiedName(prettyPrintName(qname));
       code = muBlock([subjectInit, muIfElse(muHasNameAndArity(subjectType, expType, muCon(fun_name), size(lpats), subject), body, falseCont)]);
-      
+    //   iprintln(code);
       return code;
    } else if(expression is literal){ // StringConstant
       fun_name = prettyPrintName("<expression>"[1..-1]); //TODO escapes in string
       code = muBlock([subjectInit, muIfElse(muHasNameAndArity(subjectType, expType, muCon(fun_name), size(lpats), subject), body, falseCont)]);
+    //   iprintln(code);
       return code;
     } else {
      fun_name_subject = muTmpIValue(nextTmp("fun_name_subject"), fuid, expType);
@@ -1212,6 +1215,7 @@ MuExp translatePat(p:(Pattern) `<Pattern expression> ( <{Pattern ","}* arguments
                     ]);         
    }
    code = muExists(getEnter(p, btscopes), code);
+//    iprintln(code);
    return code;
 }
 

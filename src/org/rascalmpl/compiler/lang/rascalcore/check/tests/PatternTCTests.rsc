@@ -322,6 +322,47 @@ test bool If4() = unexpectedDeclaration("{ if(int x := 1 && int x := 2 && x == 1
 test bool If5() = checkOK("{ if(int x := 1 && int y := 2 && x == 1 ) x + y; };");
 test bool If6() = unexpectedType("{ if(int x := 1 && int y := 2 && x == 1 ) x + y; else y;};");
 
+test bool If7() = undeclaredVariable("{ if (int i := i) { ; } }");
+test bool If8() = checkOK("{ if (int i := 0, int j := i) { x = i + j; } }");
+test bool If9() = checkOK("{
+   int i = 0;
+   if (int j := i) { x = i + j; }
+}");
+test bool If10() = checkOK("
+   void f(int i) {
+      if (int j := i) {
+         x = i + j;
+      }
+   }
+");
+test bool If11() = checkOK("
+   void f(int i, int j) {
+      if (\<int i, int j\> := \<i, j\>) {
+         x = i + j;
+      }
+   }
+");
+test bool If12() = undeclaredVariable("
+   void f(int i) {
+      if (\<int i, int j\> := \<i, j\>) {
+         x = i + j;
+      }
+   }
+");
+test bool If13() = undeclaredVariable("
+   void f(int j) {
+      if (\<int i, int j\> := \<i, j\>) {
+         x = i + j;
+      }
+   }
+");
+
+test bool Comprehension1() = checkOK("{ i + j | n \<- {0, 1, 2, 3}, int i := n % 2, int j := n % 3 };");
+test bool Comprehension2() = undeclaredVariable("{ i + j | n \<- {0, 1, 2, 3}, int i := i % 2, int j := n % 3 };");
+
+test bool Reduction1() = checkOK("( 0 | it + i + j | n \<- {0, 1, 2, 3}, int i := n % 2, int j := n % 3 );");
+test bool Reduction2() = undeclaredVariable("(0 | it + i + j | n \<- {0, 1, 2, 3}, int i := i % 2, int j := n % 3 );");
+
 test bool IfU1() = checkOK("{ if(x := 1) x + 1; };");
 test bool IfU2() = unexpectedType("{ if(x := 1) x + 1; else x + 2;};");
 test bool IfU3() = checkOK("{ if(x := 1 && x == 1 ) x + 1; };");
