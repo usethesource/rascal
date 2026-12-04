@@ -529,24 +529,6 @@ public java str trim(str s);
 
 @synopsis{Squeeze repeated occurrences of characters.}
 @description{
-Squeeze repeated occurrences in `src` of characters in `charSet` removed.
-See http://commons.apache.org/lang/api-2.6/index.html?org/apache/commons/lang/text/package-summary.html[Apache]
-for the allowed syntax in `charSet`.
-}
-@examples{
-```rascal-shell
-import String;
-squeeze("hello", "el");
-// the other squeeze function uses character class types instead:
-squeeze("hello", "el") == squeeze("hello", #[el]);
-```
-}
-@javaClass{org.rascalmpl.library.Prelude}
-@deprecated{Use the other squeeze function that accepts Rascal character class syntax.}
-public java str squeeze(str src, str charSet);
-
-@synopsis{Squeeze repeated occurrences of characters.}
-@description{
 Squeeze repeated occurrences in `src` of characters, if they are a member of `&CharClass`, removed.
 
 * `src` is any string
@@ -636,30 +618,6 @@ public java str wrap(str src, int wrapLength);
  */ 
 @javaClass{org.rascalmpl.library.Prelude}
 private java str format(str s, str dir, int n, str pad);
-
-
-@synopsis{Determine if a string matches the given (Java-syntax) regular expression.}
-@javaClass{org.rascalmpl.library.Prelude}
-@deprecated{
-Use `/re/ := s` instead
-}
-public java bool rexpMatch(str s, str re);
-
-
-@synopsis{Convert a string value to a (source code) location.}
-@description{
-*  Converts string `s` to a location.
-*  If the scheme is not provided, it is assumed to be `cwd`.
-}
-@examples{
-```rascal-shell
-import String;
-toLocation("http://grammarware.net");
-toLocation("document.xml");
-```
-}
-@deprecated{Use ((lang::paths::Windows::parseWindowsPath)) for example; toLocation does not handle all intricacies of path notation.}
-public loc toLocation(str s) = (/<car:.*>\:\/\/<cdr:.*>/ := s) ? |<car>://<cdr>| : |cwd:///<s>|;
 
 
 @synopsis{Substitute substrings in a string based on a substitution map from location to string.}

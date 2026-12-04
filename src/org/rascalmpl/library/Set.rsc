@@ -218,23 +218,6 @@ power1({1,2,3,4});
 }
 public set[set[&T]] power1(set[&T] st) = power(st) - {{}};
 
-@synopsis{Apply a function to successive elements of a set and combine the results.}
-@description{
-Apply the function `fn` to successive elements of set `s` starting with `unit`.
-}
-@examples{
-```rascal-shell
-import Set;
-int add(int x, int y) { return x + y; }
-reducer({10, 20, 30, 40}, add, 0); 
-```
-}
-@deprecated{Use a reducer expression instead, such as `(init | fn(it,e) | e <- st)`.}
-public &T reducer(set[&T] st, &T (&T,&T) fn, &T unit) =
-	(unit | fn(it,elm) | elm <- st);
-
-public &T reducer(set[&T] _:{}) { throw EmptySet(); }
-
 
 @synopsis{Determine the number of elements in a set.}
 @examples{

@@ -49,11 +49,6 @@ getKeywordParameters("f"(10, "abc", height=0));
 @javaClass{org.rascalmpl.library.Prelude}
 public java map[str,value] getKeywordParameters(node T);
 
-@deprecated{
-Use getKeywordParameters(T)
-}
-public map[str, value] getAnnotations(node T) = getKeywordParameters(T);
-
 
 @synopsis{Set the keyword parameters of a node.}
 @examples{
@@ -77,12 +72,6 @@ public java &T <: node setKeywordParameters(&T <: node x, map[str,value] keyword
 // public java &T <: node mergeKeywordParameters(&T <: node x, map[str,value] keywordParameters);
 
 
-@deprecated{
-Use setKeywordParameters(x, keywordParameters)
-}
-public &T <: node setAnnotations(&T <: node x, map[str,value] keywordParameters)
-  = setKeywordParameters(x, keywordParameters);
-  
 
 @synopsis{Determine the name of a node.}
 @examples{
@@ -110,11 +99,6 @@ public java node makeNode(str N, value V..., map[str, value] keywordParameters =
 @javaClass{org.rascalmpl.library.Prelude}
 public java &T <: node unset(&T <: node x, str keywordParameter);
 
-@deprecated{
-Use unset(x, kw)
-}
-public &T <: node delAnnotation(&T <:  node x, str keywordParameter) = unset(x, keywordParameter); 
-
 
 @synopsis{Reset a set of keyword parameters back to their default on a node.}
 public &T <: node unset(&T <: node x, set[str] keywordParameters){
@@ -130,20 +114,10 @@ public &T <: node unset(&T <: node x, set[str] keywordParameters){
 @javaClass{org.rascalmpl.library.Prelude}
 public java &T <: node unset(&T <: node x);
 
-@deprecated{
-Use `unset(x)`
-}
-public &T <: node delAnnotations(&T <: node x) = unset(x);
-
 
 @synopsis{Recursively reset all keyword parameters of the node and its children back to their default.}
 @javaClass{org.rascalmpl.library.Prelude}
 public java &T unsetRec(&T x);
-
-@deprecated{
-Use `unsetRec(x)`
-}
-public &T delAnnotationsRec(&T x) = unsetRec(x);
 
 
 @synopsis{Recursively reset a specific keyword parameter of the node and its children back to its default.}
