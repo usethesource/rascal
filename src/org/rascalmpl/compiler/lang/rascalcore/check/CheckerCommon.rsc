@@ -363,7 +363,7 @@ ModuleStatus addTModel(MODID moduleId, TModel tm, ModuleStatus ms){
         ms = deleteProperty(moduleId, ms,  bom_update_needed());
         if(ms.compilerConfig.verbose) println("Saving tmodel for <moduleId2moduleName(moduleId)>");
         try {
-            ms = saveTModel(moduleId, tm, ms);
+            saveTModel(moduleId, tm, ms.pathConfig);
             ms = saveBOM(moduleId, tm, ms);
             ms = addProperty(moduleId, ms, tpl_saved());
         } catch e: {
@@ -376,20 +376,19 @@ ModuleStatus addTModel(MODID moduleId, TModel tm, ModuleStatus ms){
 
 // -- Loading/saving TPL files --
 
-ModuleStatus saveTModel(MODID moduleId, TModel tm, ModuleStatus ms) throws IO {
-    if (<_, loc l> := getTPLWriteLoc(moduleId, ms.pathConfig)) {
-        if (traceTPL) println("Saving <tm.modelName> to <l>...");
+void saveTModel(MODID moduleId, TModel tm, PathConfig pcfg) throws IO {
+    if (<_, loc l> := getTPLWriteLoc(moduleId, pcfg)) {
+        if (traceTPL) println("saveModule: Saving `<tm.modelName>` to <l>...");
         writeTplFile(l, tm);
-        return ms;
     } else {
         throw IO("Cannot find TPL location for <moduleId>");
     }
 }
 
-TModel loadTModel(MODID moduleId, ModuleStatus ms) throws IO {
-    if (<true, loc l> := getTPLReadLoc(moduleId, ms.pathConfig)) {
-        if (traceTPL) println("Loading <tm.modelName> from <l>...");
-        TModel tm = readTplFile(l, toStamp(l));
+TModel loadTModel(MODID moduleId, PathConfig pcfg) throws IO {
+    if (<true, loc l> := getTPLReadLoc(moduleId, pcfg)) {
+        if (traceTPL) println("loadModule: Loading `<tm.modelName>` from <l>...");
+        TModel tm = readTplFile(l);
         validateRascalTplVersion(tm, l);
         return tm;
     } else {
@@ -404,6 +403,10 @@ private type[TModel] ReifiedTModel = #TModel; // Precomputed for efficiency
 // Auxiliary global variables to mock `readTplFile` calls (in the body of `writeTplFile`)
 private tuple[loc, value, TModel] readTplFileCallNone = <|unknown:///|, 0, tmodel()>;
 private tuple[loc, value, TModel] readTplFileCall = readTplFileCallNone;
+
+private TModel readTplFile(loc l) {
+    return readTplFile(l, toStamp(l));
+}
 
 @memo
 private TModel readTplFile(loc l, value stamp) {
@@ -441,7 +444,7 @@ tuple[bool, TModel, ModuleStatus] getTModelForModule(MODID moduleId, ModuleStatu
     assert isModuleId(moduleId) : "getTModelForModule: <moduleId>";
     loc moduleLoc = getRascalModuleLocation(moduleId, ms, ifThrows = |unknown:///|);
     try {
-        TModel tm = loadTModel(moduleId, ms);
+        TModel tm = loadTModel(moduleId, ms.pathConfig);
         tm = loadBOM(moduleId, tm, ms);
         ms = addProperty(moduleId, ms, tpl_uptodate(), tpl_saved());
         if (isModuleLocationInLibs(moduleLoc, ms.pathConfig)) {
