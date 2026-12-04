@@ -107,3 +107,20 @@ test bool Issue416() = checkModuleOK(
 // https://github.com/cwi-swat/rascal/issues/432
 
 test bool Issue432() = unexpectedType("set[value] s := {} && s\<0\> == {};"); 
+
+test bool IfConditions() = checkModuleOK("
+    module IfConditions
+
+    data RuntimeException
+        = PathNotFound(loc location)
+        | PathNotFound(set[loc] locs);
+
+    bool exists(loc f);
+
+    public loc find(str name, list[loc] path) throws PathNotFound {
+        if (dir \<- path, f := dir + \"/\<name\>\", exists(f)) {
+            return f;
+        }
+        throw PathNotFound({dir + \"/\<name\>\" | dir \<- path});
+    }
+");

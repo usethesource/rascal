@@ -504,7 +504,7 @@ test bool Param3() = checkModuleOK("
                     \> add: EXP[&T] lhs \"+\" EXP[&T] rhs !\>\> [0-9]
                     );
     EXP[INT] exp1;
-    EXP[INT] exp2 = add(exp1, exp2);
+    EXP[INT] exp2 = add(exp1, exp1);
 ");
 
 @ignore{Does not generate error}

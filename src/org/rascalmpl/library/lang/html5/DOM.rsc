@@ -456,6 +456,6 @@ private HTML5Node example
 @synopsis{pretty print HTML5Node DOM to a string}
 str toString(HTML5Node x) {
   attrs = { k | HTML5Attr k <- x.kids };
-  kids = [ k | value k <- x.kids, !(HTML5Attr _ := k) ];
+  kids = [ k | value k <- x.kids, HTML5Attr _ !:= k ];
   return nodeToString(x.name, attrs, kids); 
 }

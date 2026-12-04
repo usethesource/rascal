@@ -203,6 +203,7 @@ void collect(current: (Declaration) `<Tags tags> <Visibility visibility> <Type v
                         c.report(error(initial, "Right-hand side of assignment does not always have a value"));
                     }
                 }
+                storeDisallowUseOfDef(var.name, initial, c);
                 c.require("initialization of `<vname>`", initial, [initial, varType], makeVarInitRequirement(var));
                 collect(initial, c);
             }
