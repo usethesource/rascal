@@ -99,7 +99,7 @@ data ModuleStatus =
       map[MODID,datetime] moduleLastModified,
       map[MODID, set[Message]] messages,
       map[MODID, set[ModuleProperty]] status,
-      map[loc /* Not `MODID` but TPL location */, BOM] boms,
+      map[MODID, BOM] boms,
       PathConfig pathConfig,
       RascalCompilerConfig compilerConfig
    );
@@ -343,6 +343,20 @@ rel[str,datetime,PathRole] makeBom(MODID moduleId, ModuleStatus ms){
            + { <qualifiedModuleName, getLastModified(moduleId, ms), importPath() > };
 }
 
+ModuleStatus saveBOM(MODID moduleId, TModel tm, ModuleStatus ms) throws IO {
+    if (key_bom in tm.store, BOM bom := tm.store[key_bom]) {
+        ms.boms[moduleId] = bom; 
+    }
+    return ms;
+}
+
+TModel loadBOM(MODID moduleId, TModel tm, ModuleStatus ms) throws IO {
+    if (moduleId in ms.boms) {
+        tm.store[key_bom] = ms.boms[moduleId];
+    }
+    return tm;
+}
+
 ModuleStatus addTModel(MODID moduleId, TModel tm, ModuleStatus ms){
     assert isModuleId(moduleId) : "addTModel: <moduleId>";
     if(!hasAnyProperty(moduleId, ms, tpl_saved(), tpl_from_library())){
@@ -350,6 +364,7 @@ ModuleStatus addTModel(MODID moduleId, TModel tm, ModuleStatus ms){
         if(ms.compilerConfig.verbose) println("Saving tmodel for <moduleId2moduleName(moduleId)>");
         try {
             ms = saveTModel(moduleId, tm, ms);
+            ms = saveBOM(moduleId, tm, ms);
             ms = addProperty(moduleId, ms, tpl_saved());
         } catch e: {
             mloc = ms.moduleLocs[moduleId] ? |unknown:///|;
@@ -365,9 +380,6 @@ ModuleStatus saveTModel(MODID moduleId, TModel tm, ModuleStatus ms) throws IO {
     if (<_, loc l> := getTPLWriteLoc(moduleId, ms.pathConfig)) {
         if (traceTPL) println("Saving <tm.modelName> to <l>...");
         writeTplFile(l, tm);
-        if (key_bom in tm.store, BOM bom := tm.store[key_bom]) {
-            ms.boms[l] = bom; 
-        }
         return ms;
     } else {
         throw IO("Cannot find TPL location for <moduleId>");
@@ -379,9 +391,6 @@ TModel loadTModel(MODID moduleId, ModuleStatus ms) throws IO {
         if (traceTPL) println("Loading <tm.modelName> from <l>...");
         TModel tm = readTplFile(l, toStamp(l));
         validateRascalTplVersion(tm, l);
-        if (l in ms.boms) {
-            tm.store[key_bom] = ms.boms[l];
-        }
         return tm;
     } else {
         throw IO("Cannot find TPL location for <moduleId>");
@@ -433,6 +442,7 @@ tuple[bool, TModel, ModuleStatus] getTModelForModule(MODID moduleId, ModuleStatu
     loc moduleLoc = getRascalModuleLocation(moduleId, ms, ifThrows = |unknown:///|);
     try {
         TModel tm = loadTModel(moduleId, ms);
+        tm = loadBOM(moduleId, tm, ms);
         ms = addProperty(moduleId, ms, tpl_uptodate(), tpl_saved());
         if (isModuleLocationInLibs(moduleLoc, ms.pathConfig)) {
             ms = addProperty(moduleId, ms, tpl_from_library());
