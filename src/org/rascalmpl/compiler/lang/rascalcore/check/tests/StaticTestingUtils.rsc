@@ -545,6 +545,22 @@ bool ignoredInModule(loc mloc, PathConfig pathConfig = getDefaultTestingPathConf
 bool ignored(str stmts) =
     checkStatementsAndFilter(stmts, ignoredMsgs);
 
+// ---- deprecated -----------------------------------------------------------
+
+list[str] deprecationMsgs = [
+	"Deprecated _"
+];
+
+bool deprecationInModule(str moduleText, PathConfig pathConfig = getDefaultTestingPathConfig())
+	= checkModuleAndFilter(moduleText, deprecationMsgs, pathConfig=pathConfig, errorsAllowed=false);
+
+bool deprecationInModule(loc mloc, PathConfig pathConfig = getDefaultTestingPathConfig())
+	= checkModuleAndFilter([mloc], deprecationMsgs, pathConfig=pathConfig, errorsAllowed=false);
+
+
+bool deprecated(str stmts) =
+    checkStatementsAndFilter(stmts, deprecationMsgs, errorsAllowed=false);
+
 // ---- nonVoidType ----------------------------------------------------------
 
 list[str] nonVoidTypeMsgs = [
