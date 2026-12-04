@@ -164,6 +164,7 @@ ModuleStatus rascalTModelForLocs(
     }
  
     <compatibleLibs, ms> = libraryDependenciesAreCompatible(mids, ms);
+    // compatibleLibs = false;
 
     if(compatibleLibs && uptodateTPls(mlocs, mnames, pcfg)){
         for (i <- index(mids)) {
@@ -193,11 +194,6 @@ ModuleStatus rascalTModelForLocs(
     topModuleNames = mnames;
     try {
         ms = getImportAndExtendGraph(topModuleIds, ms);
-
-        // if(/error(_,_) := ms.messages){
-        //     return clearTModelCache(ms);
-        // }
-
         imports_and_extends = ms.paths<0,2>;
         <components, sorted> = stronglyConnectedComponentsAndTopSort(imports_and_extends);
         map[MODID, set[MODID]] module2component = (m : c | c <- components, m <- c);
@@ -271,7 +267,7 @@ ModuleStatus rascalTModelForLocs(
                                 ms = addProperty(m, ms, tpl_uptodate(), checked(), bom_update_needed());
                             }
                         }
-                    } catch rascalTplVersionError(_,_,_,_): {
+                    } catch RascalTplVersionError(_,_,_,_): {
                          ms = addProperty(m, ms, tpl_version_error());
                         // m_compatible remains false
                     };
@@ -388,7 +384,7 @@ ModuleStatus rascalTModelForLocs(
         for(MODID mid <- topModuleIds){
             ms.messages[mid] = { error("Parse error", src) };
         }
-    } catch rascalTplVersionError(str moduleName, loc tpl, str version, str txt):{
+    } catch RascalTplVersionError(str moduleName, loc tpl, str version, str txt):{
         for(MODID mid <- topModuleIds){
             causes = [ info("Module `<moduleName>` has outdated Rascal TPL version <version>, no source found", tpl) ];
             ms.messages[mid] ? {} += { error("Import/extend of `<moduleName>` has <txt>", 
@@ -403,7 +399,7 @@ ModuleStatus rascalTModelForLocs(
     }
 
     jobEnd(jobName);
-    return clearTModelCache(ms);
+    return ms;
 }
 
 bool implicitlyUsesParseTree(str modulePath, rel[str, AType] factsByPath){
@@ -474,7 +470,6 @@ tuple[TModel, ModuleStatus] rascalTModelComponent(set[MODID] moduleIds, ModuleSt
     map[MODID, Module] idTrees = ();
     for(MODID mid <- moduleIds){
         mname = moduleId2moduleName(mid);
-        ms = removeTModel(mid, ms);
         mloc = |unknown:///|(0,0,<0,0>,<0,0>);
         try {
             mloc = getRascalModuleLocation(mid, ms);
