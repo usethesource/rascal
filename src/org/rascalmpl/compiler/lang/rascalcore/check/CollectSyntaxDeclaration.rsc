@@ -97,16 +97,16 @@ void declareSyntax(SyntaxDefinition current, SyntaxRole syntaxRole, IdRole idRol
 
         adtParentScope = c.getScope();
         c.enterScope(current);
-        beginDefineOrReuseTypeParameters(c,closed=false);
-        collect(defined, c);
-        endDefineOrReuseTypeParameters(c);
+            beginDefineOrReuseTypeParameters(c,closed=false);
+                collect(defined, c);
+            endDefineOrReuseTypeParameters(c);
 
-        // visit all the productions in the parent scope of the syntax declaration
-        c.push(currentAdt, <current, [], 0, adtParentScope>);
-        beginUseTypeParameters(c,closed=true);
-        collect(production, c);
-        endUseTypeParameters(c);
-        c.pop(currentAdt);
+            // visit all the productions in the parent scope of the syntax declaration
+            c.push(currentAdt, <current, [], 0, adtParentScope>);
+            beginUseTypeParameters(c,closed=true);
+                collect(production, c);
+            endUseTypeParameters(c);
+            c.pop(currentAdt);
         c.leaveScope(current);
     } else {
         c.report(error(defined, "Lhs of syntax definition not supported"));
@@ -181,23 +181,6 @@ AProduction computeProd(Tree current, str name, AType adtType, ProdModifier* mod
     }
     return associativity(adtType, \mods2assoc(modifiers), p);
 }
-
-private bool isTerminalSym((Sym) `<Sym symbol> @ <IntegerLiteral _>`) = isTerminalSym(symbol);
-private bool isTerminalSym((Sym) `<Sym symbol> $`) = isTerminalSym(symbol);
-private bool isTerminalSym((Sym) `^ <Sym symbol>`) = isTerminalSym(symbol);
-private bool isTerminalSym((Sym) `<Sym symbol> ! <NonterminalLabel _>`) = isTerminalSym(symbol);
-private bool isTerminalSym((Sym) `<Sym symbol>  \>\> <Sym _>`) = isTerminalSym(symbol);
-private bool isTerminalSym((Sym) `<Sym symbol>  !\>\> <Sym _>`) = isTerminalSym(symbol);
-private bool isTerminalSym((Sym) `<Sym _>  \<\< <Sym symbol>`) = isTerminalSym(symbol);
-private bool isTerminalSym((Sym) `<Sym _>  !\<\< <Sym symbol>`) = isTerminalSym(symbol);
-
-private bool isTerminalSym((Sym) `<Sym symbol>?`) = isTerminalSym(symbol);
-private bool isTerminalSym((Sym) `( <Sym first> | <{Sym "|"}+ alternatives> )`)
-= isTerminalSym(first) && all(alt <- alternatives, isTerminalSym(alt));
-private bool isTerminalSym((Sym) `(<Sym symbol1> <Sym symbol2>)`) = isTerminalSym(symbol1) && isTerminalSym(symbol2);
-
-private bool isTerminalSym((Sym) `()`) = true;
-private default bool isTerminalSym(Sym s) =  s is characterClass || s is literal || s is caseInsensitiveLiteral;
 
 private AType removeChainRule(aprod(prod(AType adt1,[AType adt2]))) = adt2 when isNonTerminalAType(adt2);
 private default AType removeChainRule(AType t) = t;
