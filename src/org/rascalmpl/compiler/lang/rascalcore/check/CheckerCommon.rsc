@@ -41,6 +41,7 @@ extend lang::rascalcore::check::BasicRascalConfig;
 extend lang::rascalcore::check::ModuleLocations;
 extend lang::rascalcore::CompilerPathConfig;
 extend lang::rascalcore::check::LogicalLocations;
+extend lang::rascalcore::check::TModelIO;
 
 extend analysis::typepal::Collector;
 
@@ -170,39 +171,7 @@ bool isModuleLocationInLibs(loc l, PathConfig pcfg){
     return res;
 }
 
-bool traceTPL = false;
 bool traceParseTreeCache = false;
-
-tuple[bool,loc] getTPLReadLoc(str qualifiedModuleName, PathConfig pcfg)
-    =  getTPLReadLoc(moduleName2moduleId(qualifiedModuleName), pcfg);
-
-tuple[bool,loc] getTPLReadLoc(MODID moduleId, PathConfig pcfg){
-    assert isModuleId(moduleId) : "getTPLReadLoc: <moduleId>";
-    parts = split("/", moduleId.path);
-    parts = parts[0 .. size(parts)-1] + "$<parts[-1]>";
-    fileName = intercalate("/", parts) + ".tpl";
-    dirName = makeDirName(parts);
-
-    for(loc dir <- [pcfg.generatedResources, pcfg.bin] + pcfg.libs){   // In a bin or lib directory?
-        fileLoc = dir + "<getCompiledPackage()>" + fileName;
-        if(exists(fileLoc)){
-           if(traceTPL) println("getTPLReadLoc: <moduleId> =\> <fileLoc>");
-           return <true, fileLoc>;
-        } else {
-        ;//    if(traceTPL)
-        //     println("getTPLReadLoc: DOES NOT EXIST: <fileLoc>");
-        }
-    }
-    return <false, |error:///|>;
-}
-
-tuple[bool,loc] getTPLWriteLoc(MODID moduleId, PathConfig pcfg){
-    assert isModuleId(moduleId) : "getTPLWriteLoc: <moduleId>";
-    qualifiedModuleName = moduleId2moduleName(moduleId);
-    fileName = "<asFileName(qualifiedModuleName)>.tpl";
-    tplLoc = getGeneratedResourcesDir(qualifiedModuleName, pcfg) + fileName;
-    return <exists(tplLoc), tplLoc>;
-}
 
 datetime startOfEpoch = $2000-01-01T00:00:00.000+00:00$;
 
@@ -373,69 +342,6 @@ ModuleStatus addTModel(MODID moduleId, TModel tm, ModuleStatus ms){
     }
     return ms;
 }
-
-// -- Loading/saving TPL files --
-
-void saveTModel(MODID moduleId, TModel tm, PathConfig pcfg) throws IO {
-    if (<_, loc l> := getTPLWriteLoc(moduleId, pcfg)) {
-        if (traceTPL) println("saveModule: Saving `<tm.modelName>` to <l>...");
-        writeTplFile(l, tm);
-    } else {
-        throw IO("Cannot find TPL location for <moduleId>");
-    }
-}
-
-TModel loadTModel(MODID moduleId, PathConfig pcfg) throws IO {
-    if (<true, loc l> := getTPLReadLoc(moduleId, pcfg)) {
-        if (traceTPL) println("loadModule: Loading `<tm.modelName>` from <l>...");
-        TModel tm = readTplFile(l);
-        validateRascalTplVersion(tm, l);
-        return tm;
-    } else {
-        throw IO("Cannot find TPL location for <moduleId>");
-    }
-}
-
-// -- Reading/writing TPL files (including memoization) --
-
-private type[TModel] ReifiedTModel = #TModel; // Precomputed for efficiency
-
-// Auxiliary global variables to mock `readTplFile` calls (in the body of `writeTplFile`)
-private tuple[loc, value, TModel] readTplFileCallNone = <|unknown:///|, 0, tmodel()>;
-private tuple[loc, value, TModel] readTplFileCall = readTplFileCallNone;
-
-private TModel readTplFile(loc l) {
-    return readTplFile(l, toStamp(l));
-}
-
-@memo
-private TModel readTplFile(loc l, value stamp) {
-    // Special case (mock call to force memoization)
-    if (<l, stamp, TModel tm> := readTplFileCall) {
-        readTplFileCall = readTplFileCallNone;
-        return tm;
-    }
-    // General case
-    TModel tm = readBinaryValueFile(ReifiedTModel, l);
-    if (traceTPL) println("Read <l>");
-    return tm;
-}
-
-private void writeTplFile(loc l, TModel tm) {
-    writeBinaryValueFile(l, tm, optimizeSharing = true);
-    if (traceTPL) println("Written <l>");
-
-    // Force `tm` to be memoized by mocking a `readTplFile` call
-    value stamp = toStamp(l);
-    readTplFileCall = <l, stamp, tm>;
-    readTplFile(l, stamp);
-}
-
-private value toStamp(loc l) {
-    return md5HashFile(l);
-}
-
-// --
 
 tuple[bool, TModel, ModuleStatus] getTModelForModule(str moduleName, ModuleStatus ms)
     = getTModelForModule(moduleName2moduleId(moduleName), ms);
