@@ -165,7 +165,7 @@ bool checkModuleAndFilter(list[loc] mlocs, list[str] expected, bool matchAll = f
 	 }
 	 if(!errorsAllowed && !isEmpty(msgs) && any(error(_,_) <- msgs)) return false;
 	 matched = {};
-     for(Message eitem <- msgs, str exp <- expected){
+     for(Message eitem <- msgs, eitem.at.top in mlocs, str exp <- expected){
          if(matches(eitem.msg, exp)){
 		 	if(matchAll){
 				matched += eitem.msg;
