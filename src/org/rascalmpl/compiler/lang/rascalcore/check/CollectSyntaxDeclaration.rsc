@@ -103,9 +103,9 @@ void declareSyntax(SyntaxDefinition current, SyntaxRole syntaxRole, IdRole idRol
 
             // visit all the productions in the parent scope of the syntax declaration
             c.push(currentAdt, <current, [], 0, adtParentScope>);
-            beginUseTypeParameters(c,closed=true);
-                collect(production, c);
-            endUseTypeParameters(c);
+                beginUseTypeParameters(c,closed=true);
+                    collect(production, c);
+                endUseTypeParameters(c);
             c.pop(currentAdt);
         c.leaveScope(current);
     } else {
@@ -134,17 +134,17 @@ void collectStartRule(Start current, AType nonterminalType, Collector c) {
     c.define("<aStartSym>", nonterminalId(), current, st);
 
     c.enterScope(current);
-    startProd = defType(aprod(prod(aStartSym, [nonterminalType[alabel="top"]])));
-    startProd.md5 = md5Hash("<md5prefix>_prod");
-    sPos = current.src.top(current.src.offset, 1);
-    c.define("", productionId(), sPos, startProd);
+        startProd = defType(aprod(prod(aStartSym, [nonterminalType[alabel="top"]])));
+        startProd.md5 = md5Hash("<md5prefix>_prod");
+        sPos = current.src.top(current.src.offset, 1);
+        c.define("", productionId(), sPos, startProd);
 
-    tPos = current.src.top(current.src.offset + 1, 1);
-    fieldDef = defType(nonterminalType[alabel="top"]);
+        tPos = current.src.top(current.src.offset + 1, 1);
+        fieldDef = defType(nonterminalType[alabel="top"]);
 
-    fieldDef.md5 = md5Hash("<md5prefix>_top");
+        fieldDef.md5 = md5Hash("<md5prefix>_top");
 
-    c.define("top", fieldId(), tPos, fieldDef);
+        c.define("top", fieldId(), tPos, fieldDef);
     c.leaveScope(current);
 }
 
@@ -193,14 +193,13 @@ void collect(current: (Prod) `<ProdModifier* modifiers> <Name name> : <Sym* syms
 
         // Compute the production type
         c.calculate("named production", current, adt + symbols,
-                AType(Solver s) {
+            AType(Solver s) {
                 try {
-                return s.getType(current);
+                    return s.getType(current);
                 } catch _: {
-                res = aprod(computeProd(current, uname, s.getType(adt), modifiers, symbols, s) /* no labels on assoc groups [label=unescape("<name>")]*/);
-                return res;
+                    return aprod(computeProd(current, uname, s.getType(adt), modifiers, symbols, s) /* no labels on assoc groups [label=unescape("<name>")]*/);
                 }
-                });
+            });
         inLexicalAdt = false;
         if(SyntaxDefinition sd := adt){
             inLexicalAdt = sd is \lexical;
@@ -211,20 +210,20 @@ void collect(current: (Prod) `<ProdModifier* modifiers> <Name name> : <Sym* syms
 
         // Define the constructor
         c.defineInScope(adtParentScope, name, constructorId(), name, defType([current],
-                    AType(Solver s){
-                    ptype = s.getType(current);
-                    if(aprod(AProduction cprod) := ptype){
+            AType(Solver s){
+                ptype = s.getType(current);
+                if(aprod(AProduction cprod) := ptype){
                     if(size(symbols) > 0){ // switch to size on concrete syntax
-                    s.fact(syms, ptype);
+                        s.fact(syms, ptype);
                     }
                     def = cprod.def;
                     fields = [ ((inLexicalAdt && isLexicalAType(stp)) ? astr() : stp)[alabel=tsym.alabel?"anonymous<uname>"] 
-                    | sym <- symbols,
-                    !isTerminalSym(sym),
-                    tsym := s.getType(sym),
-                    isNonTerminalAType(tsym),
-                    stp := getSyntaxType(removeChainRule(tsym), s)
-                    ];
+                             | sym <- symbols,
+                               !isTerminalSym(sym),
+                               tsym := s.getType(sym),
+                               isNonTerminalAType(tsym),
+                               stp := getSyntaxType(removeChainRule(tsym), s)
+                             ];
 
                     return acons(def, fields, [], alabel=unescape("<name>"));
                  } else throw "Unexpected type of production: <ptype>";
