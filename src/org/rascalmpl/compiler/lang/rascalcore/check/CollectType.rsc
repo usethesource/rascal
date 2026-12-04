@@ -782,7 +782,7 @@ void collect(current:(Sym) `<Sym symbol>  !\>\> <Sym match>`, Collector c){
    c.calculate("notFollow", current, [symbol, match],
         AType(Solver s) {
             s.requireTrue(isTerminalSym(match), warning(match, "Not Followed By (`!\>\>`) requires literal or character class, found %v", match));
-            return Type::conditional(s.getType(symbol), {ACondition::\not-follow(s.getType(match)) });
+            return AType::conditional(s.getType(symbol), {ACondition::\not-follow(s.getType(match)) });
         });
    collect(symbol, match, c);
 }
