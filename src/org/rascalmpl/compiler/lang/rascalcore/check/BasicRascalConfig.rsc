@@ -33,6 +33,7 @@ module lang::rascalcore::check::BasicRascalConfig
 */
 
 import lang::rascal::\syntax::Rascal;
+import lang::rascalcore::compile::CompileTimeError;
 import Location;
 import util::SemVer;
 import String;
