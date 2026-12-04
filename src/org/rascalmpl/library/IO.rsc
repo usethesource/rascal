@@ -534,7 +534,7 @@ Also see ((readFileLines)).
 }
 @encoding{
 A text file can be encoded in many different character sets, most common are UTF8, ISO-8859-1, and ASCII.
-If you know the encoding of the file, please use the ((readFileEnc)) and ((readFileLinesEnc)) overloads.
+If you know the encoding of the file, please use the `charset` argument.
 If you do not know, we try to detect this. This detection is explained below:
 
 *  If the implementation of the used scheme in the location
@@ -649,7 +649,7 @@ Write a textual representation of some values to a file:
 *  All other values are printed as-is.
 *  Each value is terminated by a newline character.
 
-Files are encoded in UTF-8, in case this is not desired, use ((writeFileEnc)).
+Files are encoded in UTF-8, in case this is not desired, use the `charset` argument.
 }
 @javaClass{org.rascalmpl.library.Prelude}
 public java void writeFile(loc file, value V..., str charset=DEFAULT_CHARSET)
