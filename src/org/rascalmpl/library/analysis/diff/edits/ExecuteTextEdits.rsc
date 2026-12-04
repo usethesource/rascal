@@ -20,12 +20,6 @@ import List;
 import String;
 
 @synopsis{Execute file changes, including in-file edits if present.}
-@deprecated{Replaced by ((executeFileSystemChanges)) due to a rename of the concept.}
-void executeDocumentEdits(list[FileSystemChange] edits) {
-    executeFileSystemChanges(edits);
-}
-
-@synopsis{Execute file changes, including in-file edits if present.}
 void executeFileSystemChanges(list[FileSystemChange] edits) {
     for (e <- edits) {
         executeFileSystemChange(e); 

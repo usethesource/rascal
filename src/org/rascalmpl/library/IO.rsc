@@ -151,23 +151,6 @@ Otherwise, the same method of deciding the character set is used as in ((readFil
 public java void appendToFile(loc file, value V..., str charset=DEFAULT_CHARSET, bool inferCharset=!(charset?))
 throws PathNotFound, IO;
 
-@synopsis{Append a value to a file.}
-@description{
-Append a textual representation of some values to an existing or a newly created file:
-
-*  If a value is a simple string, the quotes are removed and the contents are de-escaped.
-*  If a value has a non-terminal type, the parse tree is unparsed to produce a value.
-*  All other values are printed as-is.
-*  Each value is terminated by a newline character.
-
-Files are encoded using the charset provided.
-}
-@deprecated{
-Use `appendToFile(file, V, charset=DEFAULT_CHARSET)` instead.
-}
-public void appendToFileEnc(loc file, str charset, value V...) throws PathNotFound, IO
-  = appendToFile(file, V, charset=charset, inferCharset=false);
-
 @synopsis{Returns all available character sets.}
 @javaClass{org.rascalmpl.library.Prelude}
 public java set[str] charsets();
@@ -551,7 +534,7 @@ Also see ((readFileLines)).
 }
 @encoding{
 A text file can be encoded in many different character sets, most common are UTF8, ISO-8859-1, and ASCII.
-If you know the encoding of the file, please use the ((readFileEnc)) and ((readFileLinesEnc)) overloads.
+If you know the encoding of the file, please use the `charset` argument.
 If you do not know, we try to detect this. This detection is explained below:
 
 *  If the implementation of the used scheme in the location
@@ -575,17 +558,6 @@ the first 32 bytes of the file are not valid UTF-8.
 public java str readFile(loc file, str charset=DEFAULT_CHARSET, bool inferCharset=!(charset?))
 throws PathNotFound, IO;
 
-@synopsis{Read the contents of a location and return it as string value.}
-@description{
-Return the contents (decoded using the Character set supplied) of a file location as a single string.
-Also see ((readFileLinesEnc)).
-}
-@deprecated{
-Use `readFile(file, inferCharset=false, charset=DEFAULT_CHARSET)` instead.
-}
-public str readFileEnc(loc file, str charset) throws PathNotFound, IO
-  = readFile(file, inferCharset=false, charset=charset);
-
 @synopsis{Read the content of a file and return it as a base-64 encoded string.}
 @description {
 }
@@ -593,22 +565,12 @@ public str readFileEnc(loc file, str charset) throws PathNotFound, IO
 public java str readBase64(loc file, bool includePadding=true)
 throws PathNotFound, IO;
 
-@deprecated{
-Use readBase64 instead.
-}
-public str uuencode(loc file) = readBase64(file);
-
 @synopsis{Decode a base-64 encoded string and write the resulting bytes to a file.}
 @description {
 }
 @javaClass{org.rascalmpl.library.Prelude}
 public java void writeBase64(loc file, str content)
 throws PathNotFound, IO;
-
-@deprecated{
-Use writeBase64 instead.
-}
-public void uudecode(loc file, str content) = writeBase64(file, content);
 
 @synopsis{Read the content of a file and return it as a base-32 encoded string.}
 @description {
@@ -661,19 +623,6 @@ public void writeFileLines(loc file, list[str] lines, str charset=DEFAULT_CHARSE
                   charset=charset);
 }
 
-@synopsis{Read the contents of a file location and return it as a list of strings.}
-@description{
-Return the contents (decoded using the Character set supplied) of a file location as a list of lines.
-Also see ((readFileLines)).
-}
-@deprecated{
-Use `readFileLines(file, charset=DEFAULT_CHARSET)` instead.
-}
-public list[str] readFileLinesEnc(loc file, str charset)
-throws PathNotFound, IO
-  = readFileLines(file, charset=charset);
-
-
 @javaClass{org.rascalmpl.library.Prelude}
 @synopsis{Remove files or directories}
 public java void remove(loc file, bool recursive=true) throws IO;
@@ -700,7 +649,7 @@ Write a textual representation of some values to a file:
 *  All other values are printed as-is.
 *  Each value is terminated by a newline character.
 
-Files are encoded in UTF-8, in case this is not desired, use ((writeFileEnc)).
+Files are encoded in UTF-8, in case this is not desired, use the `charset` argument.
 }
 @javaClass{org.rascalmpl.library.Prelude}
 public java void writeFile(loc file, value V..., str charset=DEFAULT_CHARSET)
@@ -710,25 +659,6 @@ throws PathNotFound, IO;
 @javaClass{org.rascalmpl.library.Prelude}
 public java void writeFileBytes(loc file, list[int] bytes)
 throws PathNotFound, IO;
-
-
-@synopsis{Write values to a file.}
-@description{
-Write a textual representation of some values to a file:
-
-*  If a value is a simple string, the quotes are removed and the contents are de-escaped.
-*  If a value has a non-terminal type, the parse tree is unparsed to produce a value.
-*  All other values are printed as-is.
-*  Each value is terminated by a newline character.
-
-Files are encoded using the charset provided.
-}
-@deprecated{
-Use `writeFile(file, charset=...)` instead.
-}
-public void writeFileEnc(loc file, str charset, value V...) throws PathNotFound, IO
-  = writeFile(file, V, charset=charset);
-
 
 @synopsis{Read the contents of a location and return its MD5 hash.}
 @description{
@@ -745,30 +675,8 @@ public java str md5Hash(value v);
 @javaClass{org.rascalmpl.library.Prelude}
 public java str createLink(str title, str target);
 
-
-@javaClass{org.rascalmpl.library.Prelude}
-@deprecated{
-Use `readBase64` instead.
-}
-public java str toBase64(loc file, bool includePadding=true)
-throws PathNotFound, IO;
-
 @javaClass{org.rascalmpl.library.Prelude}
 java void copy(loc source, loc target, bool recursive=false, bool overwrite=true) throws IO;
-
-@deprecated{
-Use the `copy` function instead
-}
-void copyFile(loc source, loc target) {
-  copy(source, target, recursive=false, overwrite=true);
-}
-
-@deprecated{
-Use the `copy` function instead
-}
-void copyDirectory(loc source, loc target) {
-  copy(source, target, recursive=true, overwrite=true);
-}
 
 @javaClass{org.rascalmpl.library.Prelude}
 @synopsis{Is an alias for ((rename))}

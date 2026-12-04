@@ -236,24 +236,6 @@ M3 modifyM3(loc id, list[M3] models, value (&T,&T) fun) {
 
 bool isEmpty(M3 model) = model.id.scheme == "unknown";
 
-@deprecated{Does not make much sense since containment usually contains only logical locations.}
-set[loc] files(M3 model) {
- todo = top(model.containment);
- done = {};
- 
- while (todo != {}) {
-   <elem,todo> = takeOneFrom(todo);
-   if (isDirectory(elem)) {
-     todo += model.containment[elem];
-   }
-   else {
-     done += elem;
-   }
- }
- 
- return done;
-}
-
 @synopsis{Transform the containment relation to a recursive tree model}
 @description{
 This makes the containment relation into an abstract ((FileSystem)) for further analysis,

@@ -33,13 +33,13 @@ map[Encoding, str] encodingNames = (utf8() : "UTF-8", utf16le() : "UTF-16LE",
 
 test bool correctEncoding(Encoding enc, str content) {
 	content = removeZeroIAmbBOM(enc, content);
-		  writeFileEnc(aFile, encodingNames[enc], content);
-  return readFileEnc(aFile, encodingNames[enc]) == content;
+		  writeFile(aFile, content, charset=encodingNames[enc]);
+  return readFile(aFile, charset=encodingNames[enc]) == content;
 }
 
 test bool correctEncodingImplicit(Encoding enc, str content) {
 	content = removeZeroIAmbBOM(enc, content);
-		  writeFileEnc(aFile, encodingNames[enc], content);
+		  writeFile(aFile, content, charset=encodingNames[enc]);
   return readFile(aFile) == content;
 }
 
@@ -53,8 +53,8 @@ public str removeZeroIAmbBOM(Encoding enc, str s) {
 test bool appendWorksCorrectly(Encoding enc, str a, str b) {
 	a = removeZeroIAmbBOM(enc, a);
 	b = removeZeroIAmbBOM(enc, b);
-	  writeFileEnc(aFile, encodingNames[enc], a);
-	  appendToFileEnc(aFile, encodingNames[enc], b);
+	  writeFile(aFile, a, charset=encodingNames[enc]);
+	  appendToFile(aFile, b, charset=encodingNames[enc]);
 	r = readFile(aFile);
 	if (r != a + b) {
 		println("a: <a>");
@@ -68,23 +68,23 @@ test bool appendWorksCorrectly(Encoding enc, str a, str b) {
 test bool appendWorksCorrectlyImplicit(Encoding enc, str a, str b) {
 	a = removeZeroIAmbBOM(enc, a);
 	b = removeZeroIAmbBOM(enc, b);
-	  writeFileEnc(aFile, encodingNames[enc], a);
+	  writeFile(aFile, a, charset=encodingNames[enc]);
 	  appendToFile(aFile, b);
 	  return readFile(aFile) == a + b;
 }
 
 test bool readOffsetStart(str a, str b) {
 	if (a != "", b != "", size(a) + size(b) == size(a + b)) {
-		writeFileEnc(aFile, "UTF8", a + b);
-		return readFileEnc(aFile[offset=0][length=size(a)], "utf8") == a;
+		writeFile(aFile, a + b);
+		return readFile(aFile[offset=0][length=size(a)]) == a;
 	}
 	return true;
 }
 
 test bool readOffsetEnd(str a, str b) {
 	if (size(a) + size(b) == size(a + b)) {
-		writeFileEnc(aFile, "UTF8", a + b);
-		return readFileEnc(aFile[offset=size(a)][length=size(b)], "utf8") == b;
+		writeFile(aFile, a + b);
+		return readFile(aFile[offset=size(a)][length=size(b)]) == b;
 	}
 	return true;
 }
@@ -92,14 +92,14 @@ test bool readOffsetEnd(str a, str b) {
 test bool readOffsetMiddle(str a, str b, str c) {
 	if (size(a) == 0 || size(b) == 0) return true;
 	if (size(a) + size(b) + size(c) == size(a + b + c)) {
-		writeFileEnc(aFile, "UTF8", a + b + c);
-		return readFileEnc(aFile[offset=size(a)][length=size(b)], "utf8") == b;
+		writeFile(aFile, a + b + c);
+		return readFile(aFile[offset=size(a)][length=size(b)]) == b;
 	}
 	return true;
 }
 
 test bool md5Hash(){
-	writeFileEnc(|memory://test-tmp/basic-io-md5.txt|, encodingNames[utf8()], "abc\n123\n!@#$%\n");
+	writeFile(|memory://test-tmp/basic-io-md5.txt|, "abc\n123\n!@#$%\n");
 	return md5HashFile(|memory://test-tmp/basic-io-md5.txt|) == "931210fcfae2c4979e5d51a264648b82";
 }
 
@@ -134,8 +134,8 @@ test bool compressionWorks(str a, Compression comp) {
 test bool compressionWorksWithEncoding(str a, Compression comp, Encoding enc) {
 	targetFile = aFile[extension = aFile.extension + "." + comprExtension[comp]];
 	targetFile = targetFile[scheme = "compressed+" + targetFile.scheme];
-	writeFileEnc(targetFile, encodingNames[enc], a);
-	return readFileEnc(targetFile, encodingNames[enc]) == a;
+	writeFile(targetFile, a, charset=encodingNames[enc]);
+	return readFile(targetFile, charset=encodingNames[enc]) == a;
 }
 
 @expected{PathNotFound}
@@ -158,10 +158,10 @@ test bool writeFileOffsetEnd(Encoding enc, str a, str b) {
 	if (a == "" || b == "") {
 		return true;
 	}
-	writeFileEnc(aFile, encodingNames[enc], a);
+	writeFile(aFile, a, charset=encodingNames[enc]);
 	l2 = aFile[offset=size(a)][length=0];
-	writeFileEnc(l2, encodingNames[enc], b);
-	return readFileEnc(aFile, encodingNames[enc]) == a + b;
+	writeFile(l2, b, charset=encodingNames[enc]);
+	return readFile(aFile, charset=encodingNames[enc]) == a + b;
 }
 test bool writeFileOffsetEndInvalidLength(Encoding enc, str a, str b) {
 	a = removeZeroIAmbBOM(enc, a);
@@ -169,10 +169,10 @@ test bool writeFileOffsetEndInvalidLength(Encoding enc, str a, str b) {
 	if (a == "" || b == "") {
 		return true;
 	}
-	writeFileEnc(aFile, encodingNames[enc], a);
+	writeFile(aFile, a, charset=encodingNames[enc]);
 	l2 = aFile[offset=size(a)][length=10];
-	writeFileEnc(l2, encodingNames[enc], b);
-	return readFileEnc(aFile, encodingNames[enc]) == a + b;
+	writeFile(l2, b, charset=encodingNames[enc]);
+	return readFile(aFile, charset=encodingNames[enc]) == a + b;
 }
 
 test bool writeFileOffsetEnd2(Encoding enc, str a, str b) {
@@ -181,10 +181,10 @@ test bool writeFileOffsetEnd2(Encoding enc, str a, str b) {
 	if (a == "" || b == "") {
 		return true;
 	}
-	writeFileEnc(aFile, encodingNames[enc], a + b);
+	writeFile(aFile, a + b, charset=encodingNames[enc]);
 	l2 = aFile[offset=size(a)][length=size(b)];
-	writeFileEnc(l2, encodingNames[enc], b);
-	return readFileEnc(aFile, encodingNames[enc]) == a + b;
+	writeFile(l2, b, charset=encodingNames[enc]);
+	return readFile(aFile, charset=encodingNames[enc]) == a + b;
 }
 
 test bool writeFileOffsetMiddle(Encoding enc, str a, str b) {
@@ -193,10 +193,10 @@ test bool writeFileOffsetMiddle(Encoding enc, str a, str b) {
 	if (a == "" || b == "") {
 		return true;
 	}
-	writeFileEnc(aFile, encodingNames[enc], a+a);
+	writeFile(aFile, a+a, charset=encodingNames[enc]);
 	l2 = aFile[offset=size(a)][length=size(a)];
-	writeFileEnc(l2, encodingNames[enc], b);
-	return readFileEnc(aFile, encodingNames[enc]) == a + b;
+	writeFile(l2, b, charset=encodingNames[enc]);
+	return readFile(aFile, charset=encodingNames[enc]) == a + b;
 }
 
 test bool writeFileOffsetMiddle2(Encoding enc, str a, str b) {
@@ -205,10 +205,10 @@ test bool writeFileOffsetMiddle2(Encoding enc, str a, str b) {
 	if (a == "" || b == "") {
 		return true;
 	}
-	writeFileEnc(aFile, encodingNames[enc], a+a);
+	writeFile(aFile, a+a, charset=encodingNames[enc]);
 	l2 = aFile[offset=size(a)][length=0];
-	writeFileEnc(l2, encodingNames[enc], b);
-	return readFileEnc(aFile, encodingNames[enc]) == a + b + a;
+	writeFile(l2, b, charset=encodingNames[enc]);
+	return readFile(aFile, charset=encodingNames[enc]) == a + b + a;
 }
 
 
@@ -218,10 +218,10 @@ test bool writeFileOffsetStart(Encoding enc, str a, str b) {
 	if (a == "" || b == "") {
 		return true;
 	}
-	writeFileEnc(aFile, encodingNames[enc], a+a);
+	writeFile(aFile, a+a, charset=encodingNames[enc]);
 	l2 = aFile[offset=0][length=size(a)];
-	writeFileEnc(l2, encodingNames[enc], b);
-	return readFileEnc(aFile, encodingNames[enc]) == b + a;
+	writeFile(l2, b, charset=encodingNames[enc]);
+	return readFile(aFile, charset=encodingNames[enc]) == b + a;
 }
 
 
