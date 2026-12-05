@@ -126,23 +126,24 @@ void declareSyntax(SyntaxDefinition current, SyntaxRole syntaxRole, IdRole idRol
 }
 void collectStartRule(Start current, AType nonterminalType, Collector c) {  
     str currentModuleName = str nm := c.top(key_current_module) ? nm : "";  
-    str md5prefix = "<currentModuleName>_start_<nonterminalType.adtName>";
+    list[value] md5prefix = [currentModuleName, "start", nonterminalType.adtName, syndefCounter];
+    syndefCounter += 1;
 
     aStartSym = \start(nonterminalType, contextFreeSyntax());
     st = defType(aStartSym);
-    st.md5 = md5Hash("<md5prefix>_type");
+    st.md5 = normalizedMD5Hash(md5prefix, "type");
     c.define("<aStartSym>", nonterminalId(), current, st);
 
     c.enterScope(current);
         startProd = defType(aprod(prod(aStartSym, [nonterminalType[alabel="top"]])));
-        startProd.md5 = md5Hash("<md5prefix>_prod");
+        startProd.md5 = normalizedMD5Hash(md5prefix, "prod");
         sPos = current.src.top(current.src.offset, 1);
         c.define("", productionId(), sPos, startProd);
 
         tPos = current.src.top(current.src.offset + 1, 1);
         fieldDef = defType(nonterminalType[alabel="top"]);
 
-        fieldDef.md5 = md5Hash("<md5prefix>_top");
+        fieldDef.md5 = normalizedMD5Hash(md5prefix, "top");
 
         c.define("top", fieldId(), tPos, fieldDef);
     c.leaveScope(current);
