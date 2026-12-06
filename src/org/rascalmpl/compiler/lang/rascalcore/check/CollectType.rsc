@@ -790,7 +790,6 @@ void collect(current:(Sym) `<Sym match>  \<\< <Sym symbol>`, Collector c){
 void collect(current:(Sym) `<Sym match>  !\<\< <Sym symbol>`, Collector c){
    c.calculate("notPrecede", current, [match, symbol],
         AType(Solver s) {
-            println("isTerminal(<match>): <isTerminal(match)>");
             s.requireTrue(isTerminal(match), warning(match, "Not Preceded By (`!\<\<`) requires literal or character class, found %v", match));
             return AType::conditional(s.getType(symbol), {ACondition::\not-precede(s.getType(match)) });
         });
