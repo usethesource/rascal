@@ -744,14 +744,6 @@ void collect(current:(Sym) `<Sym symbol> ! <NonterminalLabel n>`, Collector c){
     collect(symbol, c);
 }
 
-bool isTerminal((Sym) `<Sym symbol> @ <IntegerLiteral _>`) = isTerminal(symbol);
-bool isTerminal((Sym) `<Sym symbol> $`) = isTerminal(symbol);
-bool isTerminal((Sym) `^ <Sym symbol>`) = isTerminal(symbol);
-bool isTerminal((Sym) `<Sym symbol> ! <NonterminalLabel _>`) = isTerminal(symbol);
-
-// default bool isTerminalSym(Sym s)
-//     = s is literal || s is caseInsensitiveLiteral || s is characterClass;
-
 bool isTerminalSym((Sym) `<Sym symbol> @ <IntegerLiteral _>`) = isTerminalSym(symbol);
 bool isTerminalSym((Sym) `<Sym symbol> $`) = isTerminalSym(symbol);
 bool isTerminalSym((Sym) `^ <Sym symbol>`) = isTerminalSym(symbol);
