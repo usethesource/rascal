@@ -165,7 +165,7 @@ bool checkModuleAndFilter(list[loc] mlocs, list[str] expected, bool matchAll = f
 	 }
 	 if(!errorsAllowed && !isEmpty(msgs) && any(error(_,_) <- msgs)) return false;
 	 matched = {};
-     for(Message eitem <- msgs, str exp <- expected){
+     for(Message eitem <- msgs, eitem.at.top in mlocs, str exp <- expected){
          if(matches(eitem.msg, exp)){
 		 	if(matchAll){
 				matched += eitem.msg;
@@ -544,6 +544,22 @@ bool ignoredInModule(loc mloc, PathConfig pathConfig = getDefaultTestingPathConf
 
 bool ignored(str stmts) =
     checkStatementsAndFilter(stmts, ignoredMsgs);
+
+// ---- deprecated -----------------------------------------------------------
+
+list[str] deprecationMsgs = [
+	"Deprecated _"
+];
+
+bool deprecationInModule(str moduleText, PathConfig pathConfig = getDefaultTestingPathConfig())
+	= checkModuleAndFilter(moduleText, deprecationMsgs, pathConfig=pathConfig, errorsAllowed=false);
+
+bool deprecationInModule(loc mloc, PathConfig pathConfig = getDefaultTestingPathConfig())
+	= checkModuleAndFilter([mloc], deprecationMsgs, pathConfig=pathConfig, errorsAllowed=false);
+
+
+bool deprecated(str stmts) =
+    checkStatementsAndFilter(stmts, deprecationMsgs, errorsAllowed=false);
 
 // ---- nonVoidType ----------------------------------------------------------
 

@@ -164,12 +164,26 @@ void collect(Toplevel toplevel, Collector c){
 
 void collect(current: (Import) `import <ImportedModule m> ;`, Collector c){ // TODO: warn about direct self-import
     c.addPathToDef(m, {moduleId()}, importPath());
+    c.require("type of import `<m>`", current, [m],
+        void(Solver s) {
+            if (mt:amodule(mname) := s.getType(m), mt.deprecationMessage?) {
+                msg = mt.deprecationMessage;
+                s.report(warning(m, "Deprecated module %v%v", mname, isEmpty(msg) ? "" : ": <msg>"));
+            }
+        });
 }
 
 // ---- extend ----------------------------------------------------------------
 
 void collect(current: (Import) `extend <ImportedModule m> ;`, Collector c){
     c.addPathToDef(m, {moduleId()}, extendPath());
+    c.require("type of extend `<m>`", current, [m],
+    void(Solver s) {
+        if (mt:amodule(mname) := s.getType(m), mt.deprecationMessage?) {
+            msg = mt.deprecationMessage;
+            s.report(warning(m, "Deprecated module %v%v", mname, isEmpty(msg) ? "" : ": <msg>"));
+        }
+    });
 }
 
 // ---- variable declaration --------------------------------------------------
