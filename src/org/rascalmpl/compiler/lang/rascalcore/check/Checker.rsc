@@ -403,7 +403,15 @@ ModuleStatus rascalTModelForLocs(
     }
 
     // Map messages to physical locations
-    ms.messages = (ms.moduleLocs[l]: ms.messages[l] | l <- ms.messages);
+    loc tryModuleLocation(loc l) {
+        try {
+            return getRascalModuleLocation(l, ms);
+        } catch _: {
+            // Sometimes, this location is a logical location of a module that does not exist (anymore). In that case, we cannot do any better.
+            return l;
+        }
+    }
+    ms.messages = (tryModuleLocation(l): ms.messages[l] | l <- ms.messages);
 
     jobEnd(jobName);
     return clearTModelCache(ms);
