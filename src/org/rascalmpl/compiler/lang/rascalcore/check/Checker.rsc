@@ -264,7 +264,7 @@ ModuleStatus rascalTModelForLocs(
                    
                             <m_compatible, ms> = importsAndExtendsAreBinaryCompatible(tm, imports_extends_m, ms);
                             if(m_compatible){
-                                ms = addProperty(m, ms, tpl_uptodate(), checked(), bom_update_needed());
+                                ms = addProperty(m, ms, tpl_uptodate(), checked());
                             }
                         }
                     } catch RascalTplVersionError(_,_,_,_): {

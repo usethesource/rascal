@@ -87,7 +87,6 @@ data ModuleProperty =
     | tpl_not_found()
     | tpl_version_error()
     | ignored()
-    | bom_update_needed()
     ;
 
 data ModuleStatus =
@@ -329,7 +328,6 @@ TModel loadBOM(MODID moduleId, TModel tm, ModuleStatus ms) throws IO {
 ModuleStatus addTModel(MODID moduleId, TModel tm, ModuleStatus ms){
     assert isModuleId(moduleId) : "addTModel: <moduleId>";
     if(!hasAnyProperty(moduleId, ms, tpl_saved(), tpl_from_library())){
-        ms = deleteProperty(moduleId, ms,  bom_update_needed());
         if(ms.compilerConfig.verbose) println("Saving tmodel for <moduleId2moduleName(moduleId)>");
         try {
             saveTModel(moduleId, tm, ms.pathConfig);
