@@ -1133,3 +1133,24 @@ test bool ignoreCompilerFunctionDecl() =
 		module Ignore
 		@ignoreCompiler{} int f(int n) = n;
 	");
+
+test bool deprecatedFunction() =
+	deprecationInModule("
+		module DeprecatedFunc
+		@deprecated{Deprecated} int f() = 1;
+		int g() = f();
+	");
+
+test bool deprecatedModule() {
+	if (!checkModuleOK(
+		"@deprecated{Deprecated}
+		'module Deprecated
+	")) {
+		return false;
+	}
+
+	return deprecationInModule(
+		"module ImportsDeprecated
+		'import Deprecated;"
+	);
+}
