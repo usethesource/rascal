@@ -97,39 +97,51 @@ tuple[bool, loc] getTPLReadLoc(MODID moduleId, PathConfig pcfg){
 
 // -- Writing/reading TPL files (including memoization) --
 
-private type[TModel] ReifiedTModel = #TModel; // Precomputed for efficiency
-
-// Auxiliary global variables to mock `readTplFile` calls (in the body of `writeTplFile`)
-private tuple[loc, value, TModel] readTplFileCallNone = <|unknown:///|, 0, tmodel()>;
-private tuple[loc, value, TModel] readTplFileCall = readTplFileCallNone;
-
 private void writeTplFile(loc l, TModel tm) {
-    writeBinaryValueFile(l, tm, optimizeSharing = true);
+    tplFiles.write(l, tm);
     if (traceTPL) println("writeTplFile: Written `<tm.modelName>` to <l>");
-
-    // Force `tm` to be memoized by mocking a `readTplFile` call
-    value stamp = toStamp(l);
-    readTplFileCall = <l, stamp, tm>;
-    readTplFile(l, stamp);
 }
 
 private TModel readTplFile(loc l) {
-    return readTplFile(l, toStamp(l));
-}
-
-@memo={expireAfter(minutes=10), maximumSize(1000)}
-private TModel readTplFile(loc l, value stamp) {
-    // Special case (mock call to force memoization)
-    if (<l, stamp, TModel tm> := readTplFileCall) {
-        readTplFileCall = readTplFileCallNone;
-        return tm;
-    }
-    // General case
-    TModel tm = readBinaryValueFile(ReifiedTModel, l);
+    TModel tm = tplFiles.read(l);
     if (traceTPL) println("readTplFile: Read `<tm.modelName>` from <l>");
     return tm;
 }
 
-private value toStamp(loc l) {
-    return md5HashFile(l);
+@synopsis{
+Representation of a collection of TPL files. The contents of the files in the
+collection are represented as `TModel` values and cached through memoization.
 }
+private data TplFiles = files(void(loc, TModel) write, TModel(loc) read);
+
+private type[TModel] ReifiedTModel = #TModel; // Precomputed for efficiency
+
+private TplFiles tplFiles = TplFiles() {
+
+    // Computes a `TModel` value when no such value has been memoized yet for
+    // (the arguments of) the next `access` call. It must be set right before
+    // each such a call.
+    TModel(loc, value) accessIfNotMemoized = TModel(loc _l, value _stamp) { return tmodel(); }; // Dummy implementation
+
+    void TplFiles_write(loc l, TModel tm) {
+        writeBinaryValueFile(l, tm, optimizeSharing = true);
+        accessIfNotMemoized = TModel(loc _l, value _stamp) { return tm; };
+        access(l, toStamp(l)); // Force caching through memoization
+    }
+
+    TModel TplFiles_read(loc l) {
+        accessIfNotMemoized = TModel(loc l, value _stamp) { return readBinaryValueFile(ReifiedTModel, l); };
+        return access(l, toStamp(l));
+    }
+
+    @memo={expireAfter(minutes=10), maximumSize(1000)}
+    private TModel access(loc l, value stamp) {
+        return accessIfNotMemoized(l, stamp);
+    }
+
+    private value toStamp(loc l) {
+        return md5HashFile(l); // More robust than `lastModified` when multiple typecheckers run in parallel and possibly write TPL files for the same modules (e.g., in the integration tests)
+    }
+
+    return TplFiles::files(TplFiles_write, TplFiles_read);
+}();
