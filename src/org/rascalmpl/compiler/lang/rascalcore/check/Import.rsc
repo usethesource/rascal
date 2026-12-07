@@ -197,8 +197,6 @@ ModuleStatus getImportAndExtendGraph(MODID moduleId, ModuleStatus ms){
                     }
                 } catch Message err: {
                     ms.messages[moduleId] = { err };
-                    tm = tmodel(modelName=moduleId2moduleName(moduleId), messages=[ err ]);
-                    ms = addTModel(moduleId, tm, ms);
                     ms = addProperty(moduleId, ms, rsc_not_found());
                     return ms;
                 }
