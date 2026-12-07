@@ -69,8 +69,6 @@ void checkSupportedByParserGenerator(Tree t, Collector c){
     });
  }
 
-alias BOM = rel[str, datetime, PathRole];
-
 data ModuleProperty =
       rsc_not_found()
     | rsc_changed()
@@ -99,7 +97,6 @@ data ModuleStatus =
       map[MODID,datetime] moduleLastModified,
       map[MODID, set[Message]] messages,
       map[MODID, set[ModuleProperty]] status,
-      map[MODID, BOM] boms,
       PathConfig pathConfig,
       RascalCompilerConfig compilerConfig
    );
@@ -156,7 +153,7 @@ ModuleStatus moduleStatus(          // TEMPORARY FOR COMPATIBILITY BETWEEN VERSI
       = newModuleStatus(pathConfig, compilerConfig);
 
 ModuleStatus newModuleStatus(PathConfig pcfg, TypePalConfig tcfg)
-    = moduleStatus({}, (), [], {}, (), (), (), (), (), pcfg, tcfg);
+    = moduleStatus({}, (), [], {}, (), (), (), (), pcfg, tcfg);
 
 ModuleStatus newModuleStatus() 
     = newModuleStatus(pathConfig(), tconfig());
@@ -311,27 +308,12 @@ rel[str,datetime,PathRole] makeBom(MODID moduleId, ModuleStatus ms){
            + { <qualifiedModuleName, getLastModified(moduleId, ms), importPath() > };
 }
 
-ModuleStatus saveBOM(MODID moduleId, TModel tm, ModuleStatus ms) throws IO {
-    if (key_bom in tm.store, BOM bom := tm.store[key_bom]) {
-        ms.boms[moduleId] = bom; 
-    }
-    return ms;
-}
-
-TModel loadBOM(MODID moduleId, TModel tm, ModuleStatus ms) throws IO {
-    if (moduleId in ms.boms) {
-        tm.store[key_bom] = ms.boms[moduleId];
-    }
-    return tm;
-}
-
 ModuleStatus addTModel(MODID moduleId, TModel tm, ModuleStatus ms){
     assert isModuleId(moduleId) : "addTModel: <moduleId>";
     if(!hasAnyProperty(moduleId, ms, tpl_saved(), tpl_from_library())){
         if(ms.compilerConfig.verbose) println("Saving tmodel for <moduleId2moduleName(moduleId)>");
         try {
             saveTModel(moduleId, tm, ms.pathConfig);
-            ms = saveBOM(moduleId, tm, ms);
             ms = addProperty(moduleId, ms, tpl_saved());
         } catch e: {
             mloc = ms.moduleLocs[moduleId] ? |unknown:///|;
@@ -349,7 +331,6 @@ tuple[bool, TModel, ModuleStatus] getTModelForModule(MODID moduleId, ModuleStatu
     loc moduleLoc = getRascalModuleLocation(moduleId, ms, ifThrows = |unknown:///|);
     try {
         TModel tm = loadTModel(moduleId, ms.pathConfig);
-        tm = loadBOM(moduleId, tm, ms);
         ms = addProperty(moduleId, ms, tpl_uptodate(), tpl_saved());
         if (isModuleLocationInLibs(moduleLoc, ms.pathConfig)) {
             ms = addProperty(moduleId, ms, tpl_from_library());
