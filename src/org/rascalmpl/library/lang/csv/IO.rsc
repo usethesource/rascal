@@ -100,13 +100,6 @@ R1 = readCSV(|project://rascal/src/org/rascalmpl/library/lang/csv/examples/ex1.c
 @javaClass{org.rascalmpl.library.lang.csv.IO}
 public java value readCSV(loc location, bool header = true, str separator = ",", str encoding = "UTF8");
 
-@deprecated{
-Use readCSV with keyword parameters
-}
-public value readCSV(loc location, map[str,str] options) {
-	return readCSV(location, header = ((options["header"]?"true") == "true"), separator = options["separator"]?",");
-}
-
 @javaClass{org.rascalmpl.library.lang.csv.IO}
 public java &T readCSV(type[&T] result, loc location, bool header = true, str separator = ",", str encoding = "UTF8");
 
