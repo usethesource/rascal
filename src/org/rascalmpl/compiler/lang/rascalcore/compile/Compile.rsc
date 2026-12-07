@@ -112,9 +112,16 @@ list[Message] compile1(MODID moduleId, lang::rascal::\syntax::Rascal::Module M, 
         writeFile(testClassFile, the_test_class);
         if(compilerConfig.logWrittenFiles) println("Written: <testClassFile>"); 
     }
-      
-    writeBinaryValueFile(constantsFile, <size(constants), md5Hash(constants), constants>, optimizeSharing = true);
-    if(compilerConfig.logWrittenFiles) println("Written: <constantsFile>"); 
+    if(size(constants) > 0){
+        writeBinaryValueFile(constantsFile, <size(constants), md5Hash(constants), constants>, optimizeSharing = true);
+        if(compilerConfig.logWrittenFiles) println("Written: <constantsFile>"); 
+    } else {
+        try {
+            remove(constantsFile);
+        } catch e:{
+            throw "Could not remove constants file <constantsFile>: <e>";
+        }
+    }
            
     return tm.messages;
 }

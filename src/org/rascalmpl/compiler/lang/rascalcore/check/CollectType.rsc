@@ -750,6 +750,12 @@ bool isTerminal((Sym) `<Sym symbol> $`) = isTerminal(symbol);
 bool isTerminal((Sym) `^ <Sym symbol>`) = isTerminal(symbol);
 bool isTerminal((Sym) `<Sym symbol> ! <NonterminalLabel _>`) = isTerminal(symbol);
 
+bool isTerminal((Sym) `<Sym symbol>  \>\> <Sym match>`) = isTerminal(symbol);
+bool isTerminal((Sym) `<Sym symbol>  !\>\> <Sym match>`) = isTerminal(symbol);
+bool isTerminal((Sym) `<Sym match>  \<\< <Sym symbol>`) = isTerminal(symbol);
+bool isTerminal((Sym) `<Sym match>  !\<\< <Sym symbol>`) = isTerminal(symbol);
+bool isTerminal((Sym) `<Sym match>  \\ <Sym symbol>`) = isTerminal(match);
+
 default bool isTerminal(Sym s)
     = s is literal || s is caseInsensitiveLiteral || s is characterClass;
 
