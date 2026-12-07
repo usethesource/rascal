@@ -402,6 +402,9 @@ ModuleStatus rascalTModelForLocs(
         }
     }
 
+    // Map messages to physical locations
+    ms.messages = (ms.moduleLocs[l]: ms.messages[l] | l <- ms.messages);
+
     jobEnd(jobName);
     return clearTModelCache(ms);
 }
