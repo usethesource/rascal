@@ -1232,6 +1232,7 @@ void collect(current: (Statement) `<Type varType> <{Variable ","}+ variables>;`,
                         c.report(error(initial, "Right-hand side of assignment does not always have a value"));
                     }
                 }
+                storeDisallowUseOfDef(var.name, initial, c);
                 c.enterLubScope(var);
                     c.require("initialization of `<var.name>`", initial, [initial, varType], makeVarInitRequirement(var));
                     collect(initial, c);

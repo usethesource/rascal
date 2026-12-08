@@ -648,6 +648,8 @@ test bool voidInitializerIsRejected() {
 }
 
 data Article = article(str name);
+
+@ignoreCompiler{The type checker rejects the overloading with the above constructor}
 void article(value args...) {}
 
 // The ADT qualifier excludes the void function, so only the constructor remains

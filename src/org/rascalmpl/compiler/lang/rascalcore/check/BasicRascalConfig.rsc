@@ -166,6 +166,15 @@ void storeAllowUseBeforeDef(Tree container, list[Tree] allowedParts, Collector c
     c.push(key_allow_use_before_def, <getLoc(container), cover([getLoc(allowed) | allowed <- allowedParts])>);
 }
 
+public str key_disallow_use_of_def = "disallow_use_of_def";
+
+void storeDisallowUseOfDef(Tree def, Tree disallowedUseTree, Collector c)
+    = storeDisallowUseOfDef(def, getLoc(disallowedUseTree), c);
+
+void storeDisallowUseOfDef(Tree def, loc disallowedUseRange, Collector c) {
+    c.push(key_disallow_use_of_def, <getLoc(def), disallowedUseRange>);
+}
+
 public str key_bom = "bill_of_materials";
 public str key_current_module = "current_module";
 public str key_pathconfig = "pathconfig";

@@ -187,8 +187,14 @@ tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports,
             facts = tm1.facts;
             prodLocs1 = { k | loc k <- facts, aprod(_) := facts[k] };
 
+            //TODO: remove after next typepal release, see analysis::typepal::LocationChecks
+            bool isStrictlyContainedIn(loc inner, loc outer, map[loc,loc] m)
+                = isStrictlyContainedIn(inner in m ? m[inner] : inner, outer in m ? m[outer] : outer);
+
             // filter out productions contained in priority/associativity declarations
-            prodLocs2 = { k | k <- prodLocs1, !any(l <- prodLocs1, k != l, isStrictlyContainedIn(k, l)) };
+            // prodLocs2 = { k | k <- prodLocs1, !any(l <- prodLocs1, k != l, isStrictlyContainedIn(k, l)) };
+            prodLocs2 = { k | k <- prodLocs1, !any(l <- prodLocs1, k != l, isStrictlyContainedIn(k, l, tm1.logical2physical)) };
+
 
             definedProductions += {<p.def, p> | loc k <- prodLocs2, aprod(p) := facts[k] };
 
