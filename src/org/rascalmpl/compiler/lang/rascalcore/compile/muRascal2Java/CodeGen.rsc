@@ -72,12 +72,12 @@ int naux = 0;
 // Generate code and test class for a single Rascal module
 
 tuple[JCode, JCode, JCode, list[value]] muRascal2Java(MuModule m, ModuleStatus ms){
-    map[MODID,TModel] tmodels = ms.tmodels;
+    moduleName = m.name;
+    MODID moduleId = moduleName2moduleId(moduleName);
+    map[MODID,TModel] tmodels = getImportedAndExtendedTModelsForModule(moduleId, ms);
     map[MODID,loc]moduleLocs = ms.moduleLocs;
     PathConfig pcfg = ms.pathConfig;
     naux = 0;
-    moduleName = m.name;
-    MODID moduleId = moduleName2moduleId(moduleName);
     locsModule = invertUnique(moduleLocs);
     module_scope = moduleLocs[moduleId];
     <found, tm, ms> = getTModelForModule(moduleId, ms);
@@ -1107,12 +1107,6 @@ default JCode transMuGetField(AType resultType, AType consType, MuExp cons, str 
         consType = ovl[0];
     }
     qFieldName = "\"<fieldName>\"";
-    
-    if(isStartNonTerminalType(consType) && fieldName == "top"){
-        return castArg(resultType, "org.rascalmpl.values.parsetrees.TreeAdapter.getLabeledField((org.rascalmpl.values.parsetrees.ITree) <trans(cons, jg)>, <qFieldName>).tree");
-    }
-    
-    consType = isStartNonTerminalType(consType) ? getStartNonTerminalType(consType) : consType;
     
     if(isNonTerminalAType(consType)){
         //return castArg(resultType, "org.rascalmpl.values.parsetrees.TreeAdapter.getLabeledField((org.rascalmpl.values.parsetrees.ITree) <trans(cons, jg)>, <qFieldName>).tree");

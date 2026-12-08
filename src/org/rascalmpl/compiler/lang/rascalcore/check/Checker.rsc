@@ -271,7 +271,7 @@ ModuleStatus rascalTModelForLocs(
                                 ms = addProperty(m, ms, tpl_uptodate(), checked(), bom_update_needed());
                             }
                         }
-                    } catch rascalTplVersionError(_,_,_,_): {
+                    } catch RascalTplVersionError(_,_,_,_): {
                          ms = addProperty(m, ms, tpl_version_error());
                         // m_compatible remains false
                     };
@@ -388,7 +388,7 @@ ModuleStatus rascalTModelForLocs(
         for(MODID mid <- topModuleIds){
             ms.messages[mid] = { error("Parse error", src) };
         }
-    } catch rascalTplVersionError(str moduleName, loc tpl, str version, str txt):{
+    } catch RascalTplVersionError(str moduleName, loc tpl, str version, str txt):{
         for(MODID mid <- topModuleIds){
             causes = [ info("Module `<moduleName>` has outdated Rascal TPL version <version>, no source found", tpl) ];
             ms.messages[mid] ? {} += { error("Import/extend of `<moduleName>` has <txt>", 
