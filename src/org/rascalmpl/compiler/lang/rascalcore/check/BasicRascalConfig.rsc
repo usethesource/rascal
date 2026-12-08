@@ -33,6 +33,7 @@ module lang::rascalcore::check::BasicRascalConfig
 */
 
 import lang::rascal::\syntax::Rascal;
+import lang::rascalcore::compile::CompileTimeError;
 import Location;
 import util::SemVer;
 import String;
@@ -190,6 +191,15 @@ str normalizedMD5Hash(value contribs...)
 
 bool isValidRascalTplVersion(str version)
     = equalVersion(version, currentRascalTplVersion);
+
+void validateRascalTplVersion(TModel tm, loc tpl) throws RascalTplVersionError {
+    str version = tm.rascalTplVersion;
+    if (!isValidRascalTplVersion(version)) {
+        str moduleName = tm.modelName;
+        str txt = "outdated Rascal TPL version <version> (required: <getCurrentRascalTplVersion()>; please update the `rascal` dependency in `pom.xml` to version <getMinimumRascalVersion()> or higher, and clear the `target` folder)";
+        throw RascalTplVersionError(moduleName, tpl, version, txt);
+    }
+}
 
 str getCurrentRascalTplVersion() = currentRascalTplVersion;
 str getMinimumRascalVersion() = minimumRascalVersion;
