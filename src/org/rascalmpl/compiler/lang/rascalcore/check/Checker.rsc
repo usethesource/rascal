@@ -433,11 +433,17 @@ tuple[set[MODID], ModuleStatus] loadImportsAndExtends(set[MODID] moduleIds, Modu
             if(hasProperty(imp, ms, tpl_uptodate())){
                 <found, tm, ms> = getTModelForModule(imp, ms);
                 if(pathRole == importPath()){
-                    tm1 = tmodel();
-                    tm1.defines = {d | d <- tm.defines, d.idRole == moduleVariableId() ==> d.defInfo.vis == publicVis() };
-                    tm1.logical2physical = (l : tm.logical2physical[l] | /loc l := tm1.defines, isRascalLogicalLoc(l) );
-                    tm1.store = domainR(tm.store, {key_ADTs, key_grammar}));
-                    tm = tm1;
+                    // tm1 = tmodel();
+                    // tm1.version = tm.version;
+                    // tm1.modelName = tm.modelName;
+                    // tm1.moduleLocs = tm.moduleLocs;
+                    // tm1.paths = tm.path;            // TODO: could be filtered
+                    // tm1.referPaths = tm.referPaths; // TODO: could be filtered
+                    tm.defines = {d | d <- tm.defines, d.idRole == moduleVariableId() ==> d.defInfo.vis == publicVis() };
+                    // tm1.definesMap = (d.id : d | d <- tm1.defines );
+                    // tm1.logical2physical = (l : tm.logical2physical[l] | /loc l := tm1.defines, isRascalLogicalLoc(l) );
+                    // tm1.messages = tm.messages;
+                    // tm = tm1;
                 }
                 tms += (imp: tm);
             }
