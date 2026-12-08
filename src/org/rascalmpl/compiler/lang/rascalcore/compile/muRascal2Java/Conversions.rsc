@@ -431,15 +431,15 @@ private str charrange2IValue1(range(int begin, int end))
     
 // ---- AType extensions for parse trees --------------------------------------
 private str atype2IValue1(alit(str string), map[AType, set[AType]] defs)
-    //= "$lit(<value2IValue(string)>)";
     = "$RVF.constructor(RascalValueFactory.Symbol_Lit, $RVF.string(\"<string>\"))"; // TODO escape
 
 private str atype2IValue1(acilit(str string), map[AType, set[AType]] defs)
-    //= "$cilit(<value2IValue(string)>)";
     = "$RVF.constructor(RascalValueFactory.Symbol_CiLit, $RVF.string(\"<string>\"))";
-/*&*/
-//private str atype2IValue1(\achar-class(list[ACharRange] ranges), map[AType, set[AType]] defs)
-//    = "$char_class(<tree2IValue(ranges, defs)>)";   
+    
+private str atype2IValue1(\achar-class(list[ACharRange] ranges), map[AType, set[AType]] defs){
+    rs = [ "$RVF.constructor(RascalValueFactory.CharRange_Range, $RVF.integer(<arange.begin>), $RVF.integer(<arange.end>))" | arange <- ranges];
+    return "$RVF.constructor(RascalValueFactory.Symbol_CharClass, $RVF.list(<intercalate(", ", rs)>))";   
+}
  
 private str atype2IValue1(\aempty(), map[AType, set[AType]] defs)
     = "$RVF.constructor(RascalValueFactory.Symbol_Empty())";     
