@@ -81,6 +81,10 @@ void addADTs(Solver s){
     s.push(key_ADTs, ADTs);
 }
 
+ //TODO: remove after next typepal release, see analysis::typepal::LocationChecks
+bool isStrictlyContainedIn(loc inner, loc outer, map[loc,loc] m)
+    = isStrictlyContainedIn(inner in m ? m[inner] : inner, outer in m ? m[outer] : outer);
+
 void addCommonKeywordFields(Solver s){
     set[Define] definitions = s.getAllDefines();
     lrel[AType adtType, Keyword defaultType] commonKeywordFields = [];
@@ -187,10 +191,6 @@ tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports,
             facts = tm1.facts;
             prodLocs1 = { k | loc k <- facts, aprod(_) := facts[k] };
 
-            //TODO: remove after next typepal release, see analysis::typepal::LocationChecks
-            bool isStrictlyContainedIn(loc inner, loc outer, map[loc,loc] m)
-                = isStrictlyContainedIn(inner in m ? m[inner] : inner, outer in m ? m[outer] : outer);
-
             // filter out productions contained in priority/associativity declarations
             // prodLocs2 = { k | k <- prodLocs1, !any(l <- prodLocs1, k != l, isStrictlyContainedIn(k, l)) };
             prodLocs2 = { k | k <- prodLocs1, !any(l <- prodLocs1, k != l, isStrictlyContainedIn(k, l, tm1.logical2physical)) };
@@ -198,24 +198,16 @@ tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports,
 
             definedProductions += {<p.def, p> | loc k <- prodLocs2, aprod(p) := facts[k] };
 
-            allStarts += { t | loc k <- facts, \start(t) := facts[k] };
+            allStarts += { t | loc k <- facts, \start(t, _) := facts[k] };
         }
+        
         allStarts = uncloseTypeParams(allStarts);
         rel[AType,AProduction] allProductions = uncloseTypeParams(definedProductions);
-
-        allProductions = visit(allProductions){
-            case p:prod(\start(a:aadt(_,_,_)),defs) => p[def=a]
-            case \start(a:aadt(_,_,_)) => a
-        }
-
         set[AType] allLayouts = {};
         set[AType] allManualLayouts = {};
         map[AType,AProduction] syntaxDefinitions = ();
 
         for(AType adtType <- domain(allProductions)){
-            if(\start(adtType2) := adtType){
-                adtType = adtType2;
-            }
             productions = allProductions[adtType];
             syntaxDefinitions[adtType] = achoice(adtType, productions);
             //println("syntaxDefinitions, for <adtType> add <achoice(adtType, productions)>");
@@ -258,7 +250,7 @@ tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports,
         // Add start symbols
 
         for(AType adtType <- allStarts){
-            syntaxDefinitions[\start(adtType)] = achoice(\start(adtType), { prod(\start(adtType), [definedLayout, adtType[alabel="top"], definedLayout]) });
+            syntaxDefinitions[\start(adtType, contextFreeSyntax())] = achoice(\start(adtType, contextFreeSyntax()), { prod(\start(adtType, contextFreeSyntax()), [definedLayout, adtType[alabel="top"], definedLayout]) });
         }
 
         // Add auxiliary rules for instantiated syntactic ADTs outside the grammar rules
@@ -373,7 +365,8 @@ TModel checkKeywords(rel[AType, AProduction] allProductions, TModel tm){
             }
         }
     }
-    for(AType adtType <- domain(allProductions), ((\start(t) := adtType) ? t.syntaxRole : adtType.syntaxRole) == keywordSyntax()){
+
+    for(AType adtType <- domain(allProductions), adtType.syntaxRole == keywordSyntax()){
         for(p:prod(AType _, list[AType] asymbols) <- allProductions[adtType]){
             if(size(asymbols) != 1){
                 tm.messages += [warning(size(asymbols) == 0 ? "One symbol needed in keyword declaration, found none" : "Keyword declaration should consist of one symbol", p.src)];
