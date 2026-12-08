@@ -433,7 +433,11 @@ tuple[set[MODID], ModuleStatus] loadImportsAndExtends(set[MODID] moduleIds, Modu
             if(hasProperty(imp, ms, tpl_uptodate())){
                 <found, tm, ms> = getTModelForModule(imp, ms);
                 if(pathRole == importPath()){
+                    tm1 = tmodel();
                     tm.defines = {d | d <- tm.defines, d.idRole == moduleVariableId() ==> d.defInfo.vis == publicVis() };
+                    loglocs = { l | /loc l := tm1.defines, isRascalLogicalLoc(l)};
+                    tm1.logical2physical = domainR(tm.logical2physical, loglocs);
+                    tm = tm;
                 }
                 tms += (imp: tm);
             }
