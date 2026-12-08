@@ -446,6 +446,8 @@ tuple[bool, TModel, ModuleStatus] getTModelForModule(MODID moduleId, ModuleStatu
             //do not include errors from tm in ModuleStatus to avoid that they become persistent
             ms.tmodelLIFO = [moduleId, *ms.tmodelLIFO];
             return <true, tm, ms>;
+        } catch e: RascalTplVersionError(_, _, _, _): { 
+            throw e;
         } catch e: {
             return <false, tmodel(modelName=moduleId2moduleName(moduleId), messages=[error("Cannot read TPL for <qualifiedModuleName>: <e>", tplLoc)]), ms>;
         }
