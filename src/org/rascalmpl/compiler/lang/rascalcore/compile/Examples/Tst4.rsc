@@ -26,4 +26,10 @@ POSSIBILITY OF SUCH DAMAGE.
 }
 module lang::rascalcore::compile::Examples::Tst4   
       
-void main() { }  
+import ParseTree;
+
+
+// private default bool isPreferred(Tree _) = false;
+private bool isPreferred(appl(prod(_,_,{\tag("prefer"()),*_}),_)) = true;
+// private bool isPreferred(appl(prod(Symbol _,[Symbol _],set[Attr] _), [Tree arg])) = isPreferred(arg);
+
