@@ -81,10 +81,6 @@ void addADTs(Solver s){
     s.push(key_ADTs, ADTs);
 }
 
- //TODO: remove after next typepal release, see analysis::typepal::LocationChecks
-bool isStrictlyContainedIn(loc inner, loc outer, map[loc,loc] m)
-    = isStrictlyContainedIn(inner in m ? m[inner] : inner, outer in m ? m[outer] : outer);
-
 void addCommonKeywordFields(Solver s){
     set[Define] definitions = s.getAllDefines();
     lrel[AType adtType, Keyword defaultType] commonKeywordFields = [];
@@ -169,12 +165,6 @@ list[&T <: node ] unsetRec(list[&T <: node] args) = [unsetRec(a) | a <- args];
 
 bool isManualLayout(AProduction p) = (p has attributes && atag("manual"()) in p.attributes);
 
-
- //TODO: remove after next typepal release, see analysis::typepal::LocationChecks
-bool isStrictlyContainedIn(loc inner, loc outer, map[loc,loc] m)
-    = isStrictlyContainedIn(inner in m ? m[inner] : inner, outer in m ? m[outer] : outer);
-
-
 tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports, set[MODID] extends, map[MODID,TModel] transient_tms, ModuleStatus ms){
     try {
         rel[AType,AProduction] definedProductions = {};
@@ -199,8 +189,70 @@ tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports,
 
             // filter out productions contained in priority/associativity declarations
             // prodLocs2 = { k | k <- prodLocs1, !any(l <- prodLocs1, k != l, isStrictlyContainedIn(k, l)) };
-            prodLocs2 = { k | k <- prodLocs1, !any(l <- prodLocs1, k != l, isStrictlyContainedIn(k, l, tm1.logical2physical)) };
+            // prodLocs2 = { k | k <- prodLocs1, !any(l <- prodLocs1, k != l, isStrictlyContainedIn(k, l, tm1.logical2physical)) };
+            prodLocs2 = prodLocs1;
 
+            map[loc, loc] logical2physical = tm1.logical2physical;
+            map[loc, loc] physical2logical = invertUnique(logical2physical);
+
+            int lo(loc l) = l.offset;
+            int hi(loc l) = l.offset + l.length - 1;
+
+            list[loc] sorted = [];
+
+            sorted = sort([logical2physical[l] ? l | loc l <- prodLocs1], bool(loc x, loc y) {
+                if (x.uri == y.uri) {
+                    if (lo(x) == lo(y)) {
+                        return hi(x) < hi(y);
+                    } else {
+                        return lo(x) < lo(y);
+                    }
+                } else {
+                    return x.uri < y.uri;
+                }
+            });
+
+            for (int i <- [0..size(sorted)]) {
+                loc x = sorted[i];
+                for (int j <- [i+1..size(sorted)]) {
+                    loc y = sorted[j];
+
+                    if (x.uri != y.uri) {
+                        break;
+                    } else if (hi(x) < lo(y)) {
+                        break;
+                    } else if (hi(x) >= hi(y)) {
+                        prodLocs2 -= physical2logical[y] ? y;
+                    }
+                }
+            }
+
+            sorted = sort([logical2physical[l] ? l | loc l <- prodLocs1], bool(loc x, loc y) {
+                if (x.uri == y.uri) {
+                    if (hi(x) == hi(y)) {
+                        return lo(x) > lo(y);
+                    } else {
+                        return hi(x) > hi(y);
+                    }
+                } else {
+                    return x.uri < y.uri;
+                }
+            });
+
+            for (int i <- [0..size(sorted)]) {
+                loc x = sorted[i];
+                for (int j <- [i+1..size(sorted)]) {
+                    loc y = sorted[j];
+
+                    if (x.uri != y.uri) {
+                        break;
+                    } else if (lo(x) > hi(y)) {
+                        break;
+                    } else if (lo(x) <= lo(y)) {
+                        prodLocs2 -= physical2logical[y] ? y;
+                    }
+                }
+            }
 
             definedProductions += {<p.def, p> | loc k <- prodLocs2, aprod(p) := facts[k] };
 
