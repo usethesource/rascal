@@ -381,7 +381,7 @@ Removes from the provided list each location that is strictly contained in
 another location in the provided list, optionally after applying a provided map
 (e.g., `logical2physical`). Optimized alternative for:
 ```
-{inner | inner <- locs, !any(outer <- locs, inner != outer, isStrictlyContainedIn(inner, outer))}
+{inner | loc inner <- locs, !any(loc outer <- locs, inner != outer, isStrictlyContainedIn(inner, outer))}
 ```
 }
 set[loc] removeStrictlyContained(set[loc] locs, map[loc, loc] m = ()) {
@@ -406,7 +406,7 @@ set[loc] removeStrictlyContained(set[loc] locs, map[loc, loc] m = ()) {
         loc outer = sorted[i];
         for (int j <- [i+1..size(sorted)]) {
             loc inner = sorted[j];
-            if (inner.uri != outer.uri || \start(inner) > \stop(outer)) {
+            if (inner.uri != outer.uri || begin(inner) > end(outer)) {
                 break; // No need to consider the locations after position `j`, because of how the list is sorted
             }
             if (isStrictlyContainedIn(inner, outer)) {
@@ -421,14 +421,14 @@ set[loc] removeStrictlyContained(set[loc] locs, map[loc, loc] m = ()) {
 // Auxiliary functions for `removeStrictlyContained`. See that function for comments.
 private bool lessStrictlyContained(loc x, loc y) {
     if (x.uri == y.uri) {
-        if (\start(x) == \start(y)) {
-            return \stop(x) > \stop(y);
+        if (begin(x) == begin(y)) {
+            return end(x) > end(y);
         } else {
-            return \start(x) < \start(y);
+            return begin(x) < begin(y);
         }
     } else {
         return x.uri < y.uri;
     }
 }
-private int \start(loc l) = l.offset;
-private int \stop(loc l) = l.offset + l.length - 1; // Inclusive
+private int begin(loc l) = l.offset;
+private int end(loc l) = l.offset + l.length - 1; // Inclusive
