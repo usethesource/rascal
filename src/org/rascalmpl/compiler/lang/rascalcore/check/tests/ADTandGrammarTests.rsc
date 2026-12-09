@@ -32,8 +32,8 @@ import Set;
 import lang::rascalcore::check::ADTandGrammar;
 
 test bool removeStrictlyContainedTest() {
-    int n = 5;
-    set[loc] population = {|foo:///|(offset, length) | offset <- [0..n], length <- [1..n-offset]};
+    int n = 4;
+    set[loc] population = {|<scheme>:///|(offset, length) | scheme <- ["foo", "bar"], offset <- [0..n], length <- [1..n-offset]};
 
     for (set[loc] locs <- power(population)) {
         set[loc] actual = removeStrictlyContained(locs);
