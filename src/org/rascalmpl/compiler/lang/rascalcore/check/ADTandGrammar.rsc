@@ -188,71 +188,7 @@ tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports,
             prodLocs1 = { k | loc k <- facts, aprod(_) := facts[k] };
 
             // filter out productions contained in priority/associativity declarations
-            // prodLocs2 = { k | k <- prodLocs1, !any(l <- prodLocs1, k != l, isStrictlyContainedIn(k, l)) };
-            // prodLocs2 = { k | k <- prodLocs1, !any(l <- prodLocs1, k != l, isStrictlyContainedIn(k, l, tm1.logical2physical)) };
-            prodLocs2 = prodLocs1;
-
-            map[loc, loc] logical2physical = tm1.logical2physical;
-            map[loc, loc] physical2logical = invertUnique(logical2physical);
-
-            int lo(loc l) = l.offset;
-            int hi(loc l) = l.offset + l.length - 1;
-
-            list[loc] sorted = [];
-
-            sorted = sort([logical2physical[l] ? l | loc l <- prodLocs1], bool(loc x, loc y) {
-                if (x.uri == y.uri) {
-                    if (lo(x) == lo(y)) {
-                        return hi(x) < hi(y);
-                    } else {
-                        return lo(x) < lo(y);
-                    }
-                } else {
-                    return x.uri < y.uri;
-                }
-            });
-
-            for (int i <- [0..size(sorted)]) {
-                loc x = sorted[i];
-                for (int j <- [i+1..size(sorted)]) {
-                    loc y = sorted[j];
-
-                    if (x.uri != y.uri) {
-                        break;
-                    } else if (hi(x) < lo(y)) {
-                        break;
-                    } else if (hi(x) >= hi(y)) {
-                        prodLocs2 -= physical2logical[y] ? y;
-                    }
-                }
-            }
-
-            sorted = sort([logical2physical[l] ? l | loc l <- prodLocs1], bool(loc x, loc y) {
-                if (x.uri == y.uri) {
-                    if (hi(x) == hi(y)) {
-                        return lo(x) > lo(y);
-                    } else {
-                        return hi(x) > hi(y);
-                    }
-                } else {
-                    return x.uri < y.uri;
-                }
-            });
-
-            for (int i <- [0..size(sorted)]) {
-                loc x = sorted[i];
-                for (int j <- [i+1..size(sorted)]) {
-                    loc y = sorted[j];
-
-                    if (x.uri != y.uri) {
-                        break;
-                    } else if (lo(x) > hi(y)) {
-                        break;
-                    } else if (lo(x) <= lo(y)) {
-                        prodLocs2 -= physical2logical[y] ? y;
-                    }
-                }
-            }
+            prodLocs2 = removeStrictlyContained(prodLocs1, m = tm1.logical2physical);
 
             definedProductions += {<p.def, p> | loc k <- prodLocs2, aprod(p) := facts[k] };
 
@@ -439,3 +375,60 @@ TModel checkKeywords(rel[AType, AProduction] allProductions, TModel tm){
     }
     return tm;
 }
+
+@synopsis{
+Removes from the provided list each location that is strictly contained in 
+another location in the provided list, optionally after applying a provided map
+(e.g., `logical2physical`). Optimized alternative for:
+```
+{inner | inner <- locs, !any(outer <- locs, inner != outer, isStrictlyContainedIn(inner, outer))}
+```
+}
+set[loc] removeStrictlyContained(set[loc] locs, map[loc, loc] m = ()) {
+    map[loc, loc] mInverted = invertUnique(m);
+
+    // Sort the locations such that `x` precedes `y` when one of the following is true:
+    //   - The URI of `x` is less than the URI of `y`.
+    //   - The URIs are equal, but the start offset of `x` is less than the start offset of `y`.
+    //   - The URIs and start offsets are equal, but the stop offset of `x` is **greater than** the stop offset of `y`.
+    //
+    // For instance, the following list is sorted according to these rules:
+    // ```
+    // [|bar:///|(0,10), |foo:///|(0,10), |foo:///(0,5)|, |foo:///|(1,11), |foo:///|(1,6), |foo:///|(11,3)]
+    // ```
+    // 
+    // In this way, if some location `outer` at position `i` in the sorted list strictly contains some location `inner`
+    // at position `j` in the sorted list, then it must be the case that `i < j < k`, where `k` is the first position in
+    // the sorted list such that the location at position `k` is completely after `outer`.
+    list[loc] sorted = sort([m[l] ? l | loc l <- locs], lessStrictlyContained);
+
+    for (int i <- [0..size(sorted)]) {
+        loc outer = sorted[i];
+        for (int j <- [i+1..size(sorted)]) {
+            loc inner = sorted[j];
+            if (inner.uri != outer.uri || \start(inner) > \stop(outer)) {
+                break; // No need to consider the locations after position `j`, because of how the list is sorted
+            }
+            if (isStrictlyContainedIn(inner, outer)) {
+                locs -= mInverted[inner] ? inner;
+            }
+        }
+    }
+
+    return locs;
+}
+
+// Auxiliary functions for `removeStrictlyContained`. See that function for comments.
+private bool lessStrictlyContained(loc x, loc y) {
+    if (x.uri == y.uri) {
+        if (\start(x) == \start(y)) {
+            return \stop(x) > \stop(y);
+        } else {
+            return \start(x) < \start(y);
+        }
+    } else {
+        return x.uri < y.uri;
+    }
+}
+private int \start(loc l) = l.offset;
+private int \stop(loc l) = l.offset + l.length - 1; // Inclusive
