@@ -33,6 +33,7 @@ module lang::rascalcore::check::BasicRascalConfig
 */
 
 import lang::rascal::\syntax::Rascal;
+import lang::rascalcore::compile::CompileTimeError;
 import Location;
 import util::SemVer;
 import String;
@@ -165,6 +166,15 @@ void storeAllowUseBeforeDef(Tree container, list[Tree] allowedParts, Collector c
     c.push(key_allow_use_before_def, <getLoc(container), cover([getLoc(allowed) | allowed <- allowedParts])>);
 }
 
+public str key_disallow_use_of_def = "disallow_use_of_def";
+
+void storeDisallowUseOfDef(Tree def, Tree disallowedUseTree, Collector c)
+    = storeDisallowUseOfDef(def, getLoc(disallowedUseTree), c);
+
+void storeDisallowUseOfDef(Tree def, loc disallowedUseRange, Collector c) {
+    c.push(key_disallow_use_of_def, <getLoc(def), disallowedUseRange>);
+}
+
 public str key_bom = "bill_of_materials";
 public str key_current_module = "current_module";
 public str key_pathconfig = "pathconfig";
@@ -181,6 +191,15 @@ str normalizedMD5Hash(value contribs...)
 
 bool isValidRascalTplVersion(str version)
     = equalVersion(version, currentRascalTplVersion);
+
+void validateRascalTplVersion(TModel tm, loc tpl) throws RascalTplVersionError {
+    str version = tm.rascalTplVersion;
+    if (!isValidRascalTplVersion(version)) {
+        str moduleName = tm.modelName;
+        str txt = "outdated Rascal TPL version <version> (required: <getCurrentRascalTplVersion()>; please update the `rascal` dependency in `pom.xml` to version <getMinimumRascalVersion()> or higher, and clear the `target` folder)";
+        throw RascalTplVersionError(moduleName, tpl, version, txt);
+    }
+}
 
 str getCurrentRascalTplVersion() = currentRascalTplVersion;
 str getMinimumRascalVersion() = minimumRascalVersion;

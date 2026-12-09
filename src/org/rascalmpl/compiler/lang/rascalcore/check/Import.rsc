@@ -133,6 +133,23 @@ ModuleStatus getImportAndExtendGraph(MODID moduleId, ModuleStatus ms){
     }
     ms = addProperty(moduleId, ms, module_dependencies_extracted());
 
+    bool isModified(str m, datetime timestampInBom, PathRole pathRole) {
+        mid = moduleName2moduleId(m);
+        try {
+            srcsFile(m, pcfg, fileConfig());
+            return mid in ms.changedModules; // We already know about all changed source files
+        } catch _: {
+            try {
+                libsFile(m, pcfg, fileConfig());
+                <mchanged, ms> = isModuleModified(mid, timestampInBom, pathRole, ms);
+                return mchanged;
+            } catch _: {
+                println("Cannot find location of module <m>. Assuming it changed.");
+                return true;
+            }
+        }
+    }
+
     try {
       <found, tm, ms> = getTModelForModule(moduleId, ms);
       if(found){
@@ -149,10 +166,11 @@ ModuleStatus getImportAndExtendGraph(MODID moduleId, ModuleStatus ms){
                if(mid != moduleId){
                     localImportsAndExtends += <mid, pathRole>;
                }
-                    
+
+               mchanged = isModified(m, timestampInBom, pathRole);
                dependencyChanged = (mid != moduleId) && !isEmpty(ms.changedModules & range(ms.paths[mid]));
                //if(dependencyChanged) println("processing BOM of <qualifiedModuleName> and consider <m>, dependencyChanged: <dependencyChanged>");
-               <mchanged, ms> = isModuleModified(mid, timestampInBom, pathRole, ms);
+
                if(dependencyChanged || mchanged){
                     allImportsAndExtendsValid = false;
                     ms = addProperty(mid, ms, rsc_changed());
@@ -226,7 +244,7 @@ ModuleStatus getImportAndExtendGraph(MODID moduleId, ModuleStatus ms){
             return completeModuleStatus(ms);
          }
       }
-    } catch rascalTplVersionError(str moduleName, loc tplLoc, str version, str txt):{
+    } catch RascalTplVersionError(str moduleName, loc tplLoc, str version, str txt):{
         ms = addProperty(moduleName2moduleId(moduleName), ms, tpl_version_error());
         // Need to recheck since TModel uses incompatible TPL version
     }
@@ -371,7 +389,6 @@ map[str, loc] getModuleScopes(TModel tm)
 // }
 
 tuple[map[MODID,TModel], ModuleStatus] prepareForCompilation(set[MODID] component, map[MODID,set[MODID]] m_imports, map[MODID,set[MODID]] m_extends, ModuleStatus ms, TModel tm){
-   //map[str,TModel] tmodels = (); //ms.tmodels;
     pcfg = ms.pathConfig;
 
     dependencies_ok = true;

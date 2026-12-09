@@ -1022,9 +1022,6 @@ private void requireAssignmentSubType(Tree current, AType a, AType b, FailMessag
 private AType computeFieldAssignableType(Statement current, AType receiverType, Tree field, str operator, AType rhs, loc scope, Solver s){
     //println("computeFieldAssignableType: <current>");
     fieldName = unescape("<field>");
-    if(isNonTerminalAType(receiverType) && fieldName == "top"){
-        return isStartNonTerminalType(receiverType) ? getStartNonTerminalType(receiverType) : receiverType;
-    }
     fieldType = s.getTypeInType(receiverType, field, {fieldId(), keywordFieldId()}, scope);
     updatedFieldType = computeAssignmentRhsType(current, fieldType, operator, rhs, s);
     requireAssignmentSubType(current, updatedFieldType, fieldType, error(current, "Field %q requires %t, found %t", fieldName, fieldType, updatedFieldType), s);
@@ -1173,7 +1170,7 @@ private AType computeAnnoAssignableType(Statement current, AType receiverType, N
     if (isNodeAType(receiverType) || isADTAType(receiverType) || isNonTerminalAType(receiverType)) {
         if(overloadedAType(rel[loc, IdRole, AType] overloads) := annoNameType){
             anno_overloads = {};
-            for(<key, annoId(), tp1> <- overloads, aanno(_, onType, tp2) := tp1, asubtype(receiverType, onType)){
+            for(<key, annoId(), tp1> <- overloads, aanno(_, onType, _) := tp1, asubtype(receiverType, onType)){
                anno_overloads += <key, annoId(), tp1>;
            }
             if(isEmpty(anno_overloads)) s.report(error(current, "Annotation on %t cannot be resolved from %t", receiverType, annoNameType));
@@ -1235,6 +1232,7 @@ void collect(current: (Statement) `<Type varType> <{Variable ","}+ variables>;`,
                         c.report(error(initial, "Right-hand side of assignment does not always have a value"));
                     }
                 }
+                storeDisallowUseOfDef(var.name, initial, c);
                 c.enterLubScope(var);
                     c.require("initialization of `<var.name>`", initial, [initial, varType], makeVarInitRequirement(var));
                     collect(initial, c);

@@ -91,7 +91,7 @@ private str syntaxLocToModuleName(loc syntaxFile) {
 }
 
 
-private void benchmark(ParseBenchmarkConfig config) {
+private void parserBenchmark(ParseBenchmarkConfig config) {
     writeFile(config.statFile, "input,size,duration\n");
     Module \module = parse(#start[Module], config.syntaxFile).top;
     str modName = syntaxLocToModuleName(config.syntaxFile);
@@ -128,7 +128,7 @@ int main(list[str] args) {
         }
     }
 
-    benchmark(config);
+    parserBenchmark(config);
 
     return 0;
 }

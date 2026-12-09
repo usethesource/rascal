@@ -504,7 +504,7 @@ test bool Param3() = checkModuleOK("
                     \> add: EXP[&T] lhs \"+\" EXP[&T] rhs !\>\> [0-9]
                     );
     EXP[INT] exp1;
-    EXP[INT] exp2 = add(exp1, exp2);
+    EXP[INT] exp2 = add(exp1, exp1);
 ");
 
 @ignore{Does not generate error}
@@ -553,6 +553,52 @@ test bool WrongNonterminal2() = unexpectedTypeInModule("
                     \> add: EXP[&T] lhs \"+\" EXP[&T] rhs !\>\> [0-9]
                     );
     alias ZZZ = int;
+");
+
+test bool StartSymbolTop() = checkModuleOK("
+    module StartSymbolTop
+    
+    start syntax A = \"A\";
+
+    void main() {
+        start[A] sa = [start[A]] \"A\";
+        A a = sa.top;
+    }
+");
+
+test bool TwoStartSymbolsTop() = checkModuleOK("
+    module StartSymbolTop
+    
+    start syntax A = \"A\";
+    start syntax B = \"B\";
+
+    void main() {
+        start[A] sa = [start[A]] \"A\";
+        start[B] sb = [start[B]] \"B\";
+        A a = sa.top;
+        B b = sb.top;
+    }
+");
+
+test bool StartNotSuperType() = unexpectedDeclarationInModule("
+    module StartNotSuperType
+
+    start syntax A = \"A\";
+
+    void main() {
+        A x = [A] \"A\";
+        start[A] a = x;
+    }
+");
+
+test bool StartNotSubType() = unexpectedDeclarationInModule("
+    module StartNotSubType
+
+    start syntax A = \"A\";
+
+    void main() {
+        A a = [start[A]] \"A\";
+    }
 ");
 
 // https://github.com/cwi-swat/rascal/issues/442
