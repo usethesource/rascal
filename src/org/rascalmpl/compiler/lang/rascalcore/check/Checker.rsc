@@ -402,9 +402,6 @@ ModuleStatus rascalTModelForLocs(
         }
     }
 
-    // Map messages to physical locations
-    ms.messages = (getRascalModuleLocation(l, ms, ifThrows = l): ms.messages[l] | l <- ms.messages);
-
     jobEnd(jobName);
     return clearTModelCache(ms);
 }
