@@ -27,7 +27,6 @@ import java.util.Map;
 
 import org.rascalmpl.ast.Expression;
 import org.rascalmpl.ast.FunctionDeclaration;
-import org.rascalmpl.ast.Tag;
 import org.rascalmpl.exceptions.ImplementationError;
 import org.rascalmpl.exceptions.RuntimeExceptionFactory;
 import org.rascalmpl.exceptions.StackTrace;
@@ -40,6 +39,7 @@ import org.rascalmpl.interpreter.staticErrors.UnexpectedType;
 import org.rascalmpl.interpreter.utils.JavaBridge;
 import org.rascalmpl.interpreter.utils.Names;
 import org.rascalmpl.uri.URIUtil;
+
 import io.usethesource.vallang.ISourceLocation;
 import io.usethesource.vallang.IValue;
 import io.usethesource.vallang.exceptions.FactTypeUseException;
@@ -48,7 +48,6 @@ import io.usethesource.vallang.type.Type;
 public class JavaMethod extends NamedFunction {
 	private final Object instance;
 	private final Method method;
-	private final boolean hasReflectiveAccess;
 	private final JavaBridge javaBridge;
 	private final Type formals;
 	
@@ -80,9 +79,8 @@ public class JavaMethod extends NamedFunction {
 	private JavaMethod(IEvaluator<Result<IValue>> eval, Type staticType, Type dynamicType, FunctionDeclaration func, boolean varargs, boolean isTest, boolean isDefault, Environment env, JavaBridge javaBridge){
 		super(func, eval, staticType, dynamicType, getFormals(func), Names.name(func.getSignature().getName()), isDefault, isTest,  varargs, env);
 		this.javaBridge = javaBridge;
-		this.hasReflectiveAccess = hasReflectiveAccess(func);
 		this.instance = javaBridge.getJavaClassInstance(func, eval.getMonitor(), env.getStore(), eval.getOutPrinter(), eval.getErrorPrinter(), eval.getInput(), eval);
-		this.method = javaBridge.lookupJavaMethod(eval, func, env, hasReflectiveAccess);
+		this.method = javaBridge.lookupJavaMethod(eval, func, env);
 		this.formals = calculateFormals(func, staticType);
 	}
 
@@ -110,15 +108,6 @@ public class JavaMethod extends NamedFunction {
 	public boolean isStatic() {
 		return true;
 	}
-	
-	private boolean hasReflectiveAccess(FunctionDeclaration func) {
-		for (Tag tag : func.getTags().getTags()) {
-			if (Names.name(tag.getName()).equals("reflect")) {
-				return true;
-			}
-		}
-		return false;
-	}
 
 	@Override
 	public Result<IValue> call(Type[] actualStaticTypes, IValue[] actuals, Map<String, IValue> keyArgValues) {
@@ -143,10 +132,6 @@ public class JavaMethod extends NamedFunction {
 		}
 
 		Object[] oActuals = addKeywordActuals(actuals, formals, keyArgValues);
-
-		if (hasReflectiveAccess) {
-			oActuals = addCtxActual(oActuals);
-		}
 
 		if (eval.getCallTracing()) {
 			printStartTrace(actuals);
@@ -268,13 +253,6 @@ public class JavaMethod extends NamedFunction {
 		return result;
 	}
 
-	private Object[] addCtxActual(Object[] oActuals) {
-		Object[] newActuals = new Object[oActuals.length + 1];
-		System.arraycopy(oActuals, 0, newActuals, 0, oActuals.length);
-		newActuals[oActuals.length] = ctx;
-		return newActuals;
-	}
-	
 	protected Object[] addKeywordActuals(Object[] oldActuals, Type formals, Map<String, IValue> keyArgValues) {
 		if (!getFunctionType().hasKeywordParameters()) {
 			return oldActuals;
