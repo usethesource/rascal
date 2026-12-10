@@ -1915,6 +1915,9 @@ public class Prelude {
 	public IValue upTill(IInteger ni) {
 		//@doc{Returns the list 0..n, this is slightly faster than [0,1..n], since the returned values are shared}
 		int n = ni.intValue();
+		if (n <= 0) {
+			return values.list();
+		}
 		if(indexes == null || indexes.get() == null) {
 			IList l = makeUpTill(0, n);
 			indexes = new WeakReference<IList>(l);
