@@ -407,10 +407,6 @@ public class JavaBridge {
 					    if (formals[i].isAssignableFrom(IValueFactory.class)) {
 					        args[i] = vf;
 					    }
-						// TODO this is for interpreter debugging purposes. The compiled runtime can produce `null` for this.
-						else if (formals[i].isAssignableFrom(RascalSearchPath.class)) {
-							args[i] = ctx.getEvaluator().getRascalResolver();
-						}
 					    else if (formals[i].isAssignableFrom(TypeStore.class)) {
 					        args[i] = store;
 					    }
