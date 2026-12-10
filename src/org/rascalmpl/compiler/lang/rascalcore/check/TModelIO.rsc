@@ -134,7 +134,7 @@ private TplFiles tplFiles = TplFiles() {
         return access(l, toStamp(l));
     }
 
-    @memo={expireAfter(minutes=10), maximumSize(1000)}
+    @memo={maximumSize(1000)}
     private TModel access(loc l, value stamp) {
         return accessIfNotMemoized(l, stamp);
     }
