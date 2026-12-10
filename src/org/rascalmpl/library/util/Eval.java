@@ -20,17 +20,22 @@ import java.io.Reader;
 import java.net.URISyntaxException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
+
 import org.rascalmpl.debug.IRascalMonitor;
 import org.rascalmpl.exceptions.RuntimeExceptionFactory;
 import org.rascalmpl.exceptions.Throw;
 import org.rascalmpl.ideservices.IDEServices;
 import org.rascalmpl.interpreter.Evaluator;
+import org.rascalmpl.interpreter.ITestResultListener;
 import org.rascalmpl.interpreter.control_exceptions.InterruptException;
 import org.rascalmpl.interpreter.control_exceptions.MatchFailed;
+import org.rascalmpl.interpreter.env.ModuleEnvironment;
 import org.rascalmpl.interpreter.result.Result;
 import org.rascalmpl.interpreter.staticErrors.StaticError;
 import org.rascalmpl.interpreter.staticErrors.UnexpectedType;
 import org.rascalmpl.library.Messages;
+import org.rascalmpl.parser.gtd.exception.ParseError;
 import org.rascalmpl.shell.ShellEvaluatorFactory;
 import org.rascalmpl.types.RascalTypeFactory;
 import org.rascalmpl.types.TypeReifier;
@@ -41,6 +46,7 @@ import org.rascalmpl.values.functions.IFunction;
 import io.usethesource.vallang.IConstructor;
 import io.usethesource.vallang.IInteger;
 import io.usethesource.vallang.IList;
+import io.usethesource.vallang.ISourceLocation;
 import io.usethesource.vallang.IString;
 import io.usethesource.vallang.IValue;
 import io.usethesource.vallang.type.Type;
@@ -65,6 +71,9 @@ public class Eval {
 	private final Type setTimeoutType = tf.functionType(tf.voidType(), tf.tupleType(tf.integerType()), tf.tupleEmpty());
 	private final Type evalType = tf.functionType(Result_value, tf.tupleType(TypeTyp, tf.stringType()), tf.tupleEmpty());
 	private final Type staticTypeOfType = tf.functionType(TypeTyp.instantiate(Map.of(param, tf.valueType())), tf.tupleType(tf.stringType()), tf.tupleEmpty());
+	private final Type TestResult = tf.abstractDataType(store, "TestResult");
+	private final Type TestResult_testResult = tf.constructor(store, TestResult, "testResult", tf.stringType(), "name", tf.boolType(), "success", tf.sourceLocationType(), "src");
+	private final Type runTestsType = tf.functionType(tf.listType(TestResult), tf.tupleType(tf.stringType()), tf.tupleEmpty());
 	private final Type execConstructor;
 
 	/* the following four fields are inherited by the configuration of nested evaluators */
@@ -82,6 +91,8 @@ public class Eval {
 		this.input = in;
 		this.services = services;
 		execConstructor = ts.lookupConstructor(ts.lookupAbstractDataType("RascalRuntime"), "evaluator").iterator().next();
+		store.declareKeywordParameter(TestResult_testResult, "message", tf.stringType());
+		store.declareKeywordParameter(TestResult_testResult, "exceptions", tf.listType(tf.valueType()));
 	}
 	
 	public IConstructor createRascalRuntime(IConstructor pathConfigCons) {
@@ -94,7 +105,8 @@ public class Eval {
 				buildResetFunction(runtime),
 				buildEvalFunction(runtime),
 				buildStaticTypeOfFunction(runtime),
-				buildSetTimeOutFunction(runtime)
+				buildSetTimeOutFunction(runtime),
+				buildRunTestsFunction(runtime)
 			);
 		}
 		catch (IOException e) {
@@ -205,6 +217,82 @@ public class Eval {
 				timer.cancel();
 				// necessary to make sure only new messages are reported.
 				exec.clearLoadMessages();
+			}
+		});
+	}
+
+	private IFunction buildRunTestsFunction(RascalRuntime exec) {
+		return values.function(runTestsType, (args, kwargs) -> {
+			var duration = exec.getTimeoutDuration();
+			var timer = new EvaluatorInterruptTimer(exec.eval, duration);
+			
+			if (!args[0].getType().isString()) {
+				throw new MatchFailed();
+			}
+			
+			var eval = exec.eval;
+			var old = eval.getCurrentEnvt();
+			var vf = eval.getValueFactory();
+			var imodule = ((IString) args[0]);
+			var module = imodule.getValue();
+			
+			try {
+				if (duration > 0) {
+					timer.start();
+				}
+
+				var root = new ModuleEnvironment("***testroot***", eval.getHeap());
+				var results = vf.listWriter();
+
+				eval.setCurrentEnvt(root);
+
+				// make sure to have an absolutely up-to-date version of the module
+				var testModuleEnv = eval.getHeap().getModule(module);
+				if (testModuleEnv != null) {
+					eval.getHeap().removeModule(testModuleEnv);
+				}
+				eval.doImport(eval.getMonitor(), module);
+				eval.setTestResultListener(new ITestResultListener() {
+					@Override
+					public void start(String context, int count) { }
+
+					@Override
+					public void report(boolean successful, String test, ISourceLocation loc, String message, Throwable exception) {
+						var tr = vf.constructor(TestResult_testResult, vf.string(test), vf.bool(successful), loc);
+
+						if (exception != null) {
+							if (exception instanceof Throw) {
+								tr.asWithKeywordParameters().setParameter("message", vf.string(message));
+							} else {
+								var ex = vf.constructor(tf.constructor(store, Exception, exception.getClass().getSimpleName()));
+								var msg = exception.getMessage();
+								if (msg != null && !msg.isEmpty()) {
+									ex = ex.asWithKeywordParameters().setParameter("message", vf.string(msg));
+								}
+								tr = tr.asWithKeywordParameters().setParameter("exceptions", vf.list(ex));
+							}
+						}
+						// TODO: create messages from exceptions and also capture the IO somehow.
+						results.append(tr);
+					}
+
+					@Override
+					public void ignored(String test, ISourceLocation loc) { }
+
+					@Override
+					public void done() { }
+				});
+
+				eval.runTests(eval.getMonitor(), Optional.empty());
+				return results.done();
+			} catch (ParseError | StaticError e) {
+				throw e;
+			} catch (Throwable e) {
+				throw RuntimeExceptionFactory.illegalArgument(vf.string(module), e.getMessage());
+			} finally {
+				eval.setCurrentEnvt(old);
+				eval.setTestResultListener(null);
+				timer.cancel();
 			}
 		});
 	}

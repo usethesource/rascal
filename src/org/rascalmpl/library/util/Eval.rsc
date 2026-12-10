@@ -86,10 +86,11 @@ data RascalRuntime
       void () reset,
       Result[&T] (type[&T] typ, str command) eval,
       type[value] (str command) staticTypeOf,
-      void (int duration) setTimeout 
+      void (int duration) setTimeout,
+      list[TestResult] (str moduleName) runTests
   );
 
-@synopsis{Workhorse to instantiate a working ((RascalRuntime))/}
+@synopsis{Workhorse to instantiate a working ((RascalRuntime)).}
 @javaClass{org.rascalmpl.library.util.Eval}
 @description{
 See ((RascalRuntime)) on how to use a configured and stateful runtime
@@ -184,6 +185,8 @@ str evalType(str command, int duration, PathConfig pcfg=pathConfig()) throws Tim
 @deprecated{Use ((createRascalRuntime)) for better efficiency/configurability.} 
 str evalType(list[str] commands, int duration, PathConfig pcfg=pathConfig()) throws Timeout, StaticError, ParseError
   = evalType(commands, pcfg=pcfg, duration=duration);
+
+data TestResult = testResult(str name, bool success, loc src, str message = "", list[value] exceptions = []);
 
 @synopsis{Tests and demonstrates how to work with an encapsulated stateful Rascal runtime.}
 test bool stateFulEvalCanReset() {
