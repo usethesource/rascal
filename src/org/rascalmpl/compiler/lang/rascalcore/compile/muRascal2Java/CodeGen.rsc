@@ -81,6 +81,7 @@ tuple[JCode, JCode, JCode, list[value]] muRascal2Java(MuModule m, ModuleStatus m
     locsModule = invertUnique(moduleLocs);
     module_scope = moduleLocs[moduleId];
     <found, tm, ms> = getTModelForModule(moduleId, ms);
+    tmodels += (moduleId: tm);
 
     extends = { mid | <moduleId, extendPath(), mid> <- tm.paths };
     imports = { mid | <moduleId, importPath(), mid> <- tm.paths };
