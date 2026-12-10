@@ -12,7 +12,7 @@ with tests, but also to query larger volumes of failing tests.
 }
 module util::Test
 
-extend util::Eval;
+import util::Eval;
 
 @synopsis{Run all tests for the given module name}
 @description{
