@@ -74,14 +74,14 @@ int naux = 0;
 tuple[JCode, JCode, JCode, list[value]] muRascal2Java(MuModule m, ModuleStatus ms){
     moduleName = m.name;
     MODID moduleId = moduleName2moduleId(moduleName);
-    map[MODID,TModel] tmodels = getImportedAndExtendedTModelsForModule(moduleId, ms);
+    <found, tm, ms> = getTModelForModule(moduleId, ms);
+    map[MODID,TModel] tmodels = (moduleId: tm) + getImportedAndExtendedTModelsForModule(moduleId, ms);
+
     map[MODID,loc]moduleLocs = ms.moduleLocs;
     PathConfig pcfg = ms.pathConfig;
     naux = 0;
     locsModule = invertUnique(moduleLocs);
     module_scope = moduleLocs[moduleId];
-    <found, tm, ms> = getTModelForModule(moduleId, ms);
-    tmodels += (moduleId: tm);
 
     extends = { mid | <moduleId, extendPath(), mid> <- tm.paths };
     imports = { mid | <moduleId, importPath(), mid> <- tm.paths };
