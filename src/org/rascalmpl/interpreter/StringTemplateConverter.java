@@ -40,7 +40,9 @@ import org.rascalmpl.ast.StringTemplate.IfThenElse;
 import org.rascalmpl.ast.StringTemplate.While;
 import org.rascalmpl.interpreter.result.Result;
 import org.rascalmpl.interpreter.result.ResultFactory;
+import org.rascalmpl.interpreter.staticErrors.NonVoidTypeRequired;
 import org.rascalmpl.parser.ASTBuilder;
+import org.rascalmpl.types.ReifiedType;
 import org.rascalmpl.values.RascalValueFactory;
 import org.rascalmpl.values.ValueFactoryFactory;
 import org.rascalmpl.values.parsetrees.SymbolAdapter;
@@ -106,6 +108,9 @@ public class StringTemplateConverter {
 				
 				// TODO refactor this: pull up to Append
 				Result<IValue> result = this.getStatement().interpret(__eval);
+				if (result.getStaticType().isBottom()) {
+					throw new NonVoidTypeRequired(this.getStatement());
+				}
 				IValueFactory vf = ValueFactoryFactory.getValueFactory();
 				IValue v = result.getValue();
 				if (!(v instanceof IString)) {
@@ -129,7 +134,7 @@ public class StringTemplateConverter {
 					b.append(org.rascalmpl.values.parsetrees.TreeAdapter.yield((IConstructor) value));
 				}
 				else if (value.getType().isSubtypeOf(RascalValueFactory.Type)) {
-					b.append(SymbolAdapter.toString((IConstructor) ((IConstructor) value).get("symbol"), false));
+					b.append(((ReifiedType) value.getType()).getTypeParameters().getFieldType(0).toString());
 				}
 				else if (value.getType().isString()) {
 					b.append((IString) value);

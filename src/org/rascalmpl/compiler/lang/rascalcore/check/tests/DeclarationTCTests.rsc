@@ -47,6 +47,32 @@ test bool shadowingDeclaration2() = checkOK("N = 1; {int N = 2; N == 2;}; N == 1
 
 test bool shadowingDeclaration3() = checkOK("int N = 3; int N := 3;");
 
+// Module name in module declaration
+test bool moduleNameAndPlaceOK1(){
+	loc mloc = writeModule("module MMM");
+	return checkModuleOK(mloc);
+}
+
+test bool moduleNameAndPlaceOK2(){
+	loc mloc = writeModule("module testing::MMM");
+	return checkModuleOK(mloc);
+}
+
+test bool moduleNameNotOK1(){
+	loc mloc = writeModule("module MMM", altName="M");
+	return unexpectedDeclarationInModule(mloc);
+}
+
+test bool moduleNameNotOK2(){
+	loc mloc = writeModule("module MMM", altPath="a/b/c");
+	return unexpectedDeclarationInModule(mloc);
+}
+
+test bool moduleNameNotOK3(){
+	loc mloc = writeModule("module MMM", altName="M", altPath="a/b/c");
+	return unexpectedDeclarationInModule(mloc);
+}
+
 // Variable declaration in imported module
 
 test bool PrivateVarDeclarationNotVisible(){ 
@@ -483,6 +509,135 @@ test bool O2() = checkModuleOK("
 		void main(){ int x = f(1, k=1); str y = f(\"a\"); z = f(true, \"a\"); z = f(\"a\", false); }
 	");
 	
+test bool voidFunctionInitializerIsRejected() = checkModuleAndFilter("
+    module VoidFunctionInitializerIsRejected
+        void f() {}
+        void main() { int a = f(); }
+    ", ["Variable initialization should not have type `void`"]);
+
+test bool overloadedVoidFunctionInitializerIsRejected() = checkModuleAndFilter("
+    module OverloadedVoidFunctionInitializerIsRejected
+        int f(int x) = x;
+        void f(value x) {}
+        void main() { int a = f(1); }
+    ", ["Variable initialization should not have type `void`"]);
+
+test bool nonMatchingVoidOverloadInitializerIsNotAccepted() = checkModuleAndFilter("
+    module NonMatchingVoidOverloadInitializerIsNotAccepted
+        int f(int x) = x;
+        void f(str x) {}
+        void main() { int a = f(1); }
+    ", ["Declaration clashes with other declaration of function _ with non-`void` result type"]);
+
+test bool voidKeywordParameterDefaultIsRejected() = checkModuleAndFilter("
+    module VoidKeywordParameterDefaultIsRejected
+        void v() {}
+        int f(int k = v()) = k;
+    ", ["Default expression should not have type `void`"]);
+
+test bool voidKeywordFieldDefaultIsRejected() = checkModuleAndFilter("
+    module VoidKeywordFieldDefaultIsRejected
+        void v() {}
+        data D(int k = v()) = d();
+    ", ["Default expression should not have type `void`"]);
+
+test bool voidStringInterpolationIsRejected() = checkModuleAndFilter("
+    module VoidStringInterpolationIsRejected
+        void v() {}
+        str f() = \"\<v()\>\";
+    ", ["Interpolated expression should not have type `void`"]);
+
+test bool voidLocationInterpolationIsRejected() = checkModuleAndFilter("
+    module VoidLocationInterpolationIsRejected
+        void v() {}
+        loc f() = |file:///\<v()\>|;
+    ", ["Interpolated expression should not have type `void`"]);
+
+test bool voidConditionIsRejected() = checkModuleAndFilter("
+    module VoidConditionIsRejected
+        void v() {}
+        void f() { if (v()) { ; } }
+    ", ["Condition should not have type `void`"]);
+
+test bool voidWhenConditionIsRejected() = checkModuleAndFilter("
+    module VoidWhenConditionIsRejected
+        void v() {}
+        int f() = 1 when v();
+    ", ["Condition should not have type `void`"]);
+
+test bool voidTernaryConditionIsRejected() = checkModuleAndFilter("
+    module VoidTernaryConditionIsRejected
+        void v() {}
+        value f() = v() ? 1 : 2;
+    ", ["Condition in conditional expression should not have type `void`"]);
+
+test bool voidThrowIsRejected() = checkModuleAndFilter("
+    module VoidThrowIsRejected
+        void v() {}
+        void f() { throw v(); }
+    ", ["Thrown value should not have type `void`"]);
+
+test bool voidInsertIsRejected() = checkModuleAndFilter("
+    module VoidInsertIsRejected
+        void v() {}
+        int f(int n) = visit(n) { case int _: insert v(); };
+    ", ["Inserted value should not have type `void`"]);
+
+test bool voidAppendIsRejected() = checkModuleAndFilter("
+    module VoidAppendIsRejected
+        void v() {}
+        void f() { for (_ \<- [1]) append v(); }
+    ", ["Appended value should not have type `void`"]);
+
+test bool voidParseExpressionIsRejected() = checkModuleAndFilter("
+    module VoidParseExpressionIsRejected
+        void v() {}
+        value f() = [int] v();
+    ", ["Argument of parse expression `[_] _` should not have type `void`"]);
+
+test bool overloadedVoidBinaryOperandIsRejected() = checkModuleAndFilter("
+    module OverloadedVoidBinaryOperandIsRejected
+        int g(int x) = x;
+        void g(value x) {}
+        value f() = g(1) + 1;
+    ", ["`addition` cannot be applied to argument of type `void`"]);
+
+test bool overloadedVoidUnaryOperandIsRejected() = checkModuleAndFilter("
+    module OverloadedVoidUnaryOperandIsRejected
+        int g(int x) = x;
+        void g(value x) {}
+        value f() = -g(1);
+    ", ["`negative` cannot be applied to argument of type `void`"]);
+
+test bool overloadedVoidSpliceIsRejected() = checkModuleAndFilter("
+    module OverloadedVoidSpliceIsRejected
+        list[int] h(int x) = [x];
+        void h(value x) {}
+        value f() = [*h(1)];
+    ", ["`splice` cannot be applied to argument of type `void`"]);
+
+test bool overloadedVoidEnumerationIsRejected() = checkModuleAndFilter("
+    module OverloadedVoidEnumerationIsRejected
+        list[int] h(int x) = [x];
+        void h(value x) {}
+        value f() = [x | x \<- h(1)];
+    ", ["Enumerated expression should not have type `void`"]);
+
+// The ADT qualifier excludes the void function, so only the constructor remains
+test bool qualifiedConstructorFieldSelectionIsAccepted() = checkModuleOK("
+    module QualifiedConstructorFieldSelectionIsAccepted
+        data Article = article(str name);
+        void article(value _...) {}
+        value f() = Article::article(\"a\").name;
+    ");
+
+test bool overloadedVoidFieldSelectionIsRejected() = checkModuleAndFilter("
+    module OverloadedVoidFieldSelectionIsRejected
+        data Article = article(str name);
+        void article(value _...) {}
+        value f() = article(\"a\").name;
+    ", ["Base expression of field selection should not have type `void`"]);
+
 test bool K1() = checkModuleOK("
 	module K1
 		data D(int n = 0) = d1();
@@ -675,7 +830,7 @@ test bool LU2(){
 
 test bool LU3() {
 	writeModule("module A int twice(int n) = 2 * n;");
-    writeModule("module B import A");
+    writeModule("module B import A;");
             
 	return checkModuleOK("
         module LU3
@@ -817,7 +972,7 @@ test bool I8(){
 	writeModule("module A public int N = 0;");
 	writeModule("module B import A;");
 
-	return unexpectedTypeInModule("
+	return checkModuleOK("
         module I8
            	extend B;
            	int X = N;
@@ -902,4 +1057,100 @@ test bool Issue435() {
 		module 	Issue435
 			import MMM;
 		");
+}
+
+// Ignore
+
+test bool ignoreModule1() =
+	ignoredInModule("
+		@ignore{}
+		module Ignore1
+	");
+
+test bool ignoreModule2() =
+	ignoredInModule("
+		@Ignore{}
+		module Ignore1
+	");
+
+test bool ignoreCompilerModule1() =
+	ignoredInModule("
+		@ignoreCompiler{}
+		module Ignore
+	");
+
+test bool ignoreCompilerModule2() =
+	ignoredInModule("
+		@IgnoreCompiler{}
+		module Ignore
+	");
+
+test bool ignoreVarDecl() =
+	ignoredInModule("
+		module Ignore
+		@ignore{} int N = 0;
+	");
+
+test bool ignoreCompilerVarDecl() =
+	ignoredInModule("
+		module Ignore
+		@ignoreCompiler{} int N = 0;
+	");
+
+
+test bool ignoreDataDecl() =
+	ignoredInModule("
+		module Ignore
+		@ignore{} data D = d();
+	");
+
+test bool ignoreCompilerDataDecl() =
+	ignoredInModule("
+		module Ignore
+		@ignoreCompiler{} data D = d();
+	");
+
+test bool ignoreAliasDecl() =
+	ignoredInModule("
+		module Ignore
+		@ignore{} alias N = int;
+	");
+
+test bool ignoreCompilerAliasDecl() =
+	ignoredInModule("
+		module Ignore
+		@ignoreCompiler{} alias N = int;
+	");
+
+test bool ignoreFunctionDecl() =
+	ignoredInModule("
+		module Ignore
+		@ignore{} int f(int n) = n;
+	");
+
+test bool ignoreCompilerFunctionDecl() =
+	ignoredInModule("
+		module Ignore
+		@ignoreCompiler{} int f(int n) = n;
+	");
+
+test bool deprecatedFunction() =
+	deprecationInModule("
+		module DeprecatedFunc
+		@deprecated{Deprecated} int f() = 1;
+		int g() = f();
+	");
+
+test bool deprecatedModule() {
+	if (!checkModuleOK(
+		"@deprecated{Deprecated}
+		'module Deprecated
+	")) {
+		return false;
+	}
+
+	return deprecationInModule(
+		"module ImportsDeprecated
+		'import Deprecated;"
+	);
 }

@@ -8,7 +8,7 @@ data B = and(B lhs, B rhs) | or(B lhs, B rhs) | t() | f();
 
 B and(B b1, and(B b2, B b3)) = and(and(b1,b2),b3);
 
-value callDelAnnotations() = delAnnotations("f"(1,2,3));
+value callDelAnnotations() = unset("f"(1,2,3));
 
 test bool testCallWithTypeParameterBound() = callDelAnnotations() == "f"(1,2,3);
 
@@ -636,5 +636,79 @@ test bool functionParameterNameEqualToFunctionName() {
     // it becomes a cached prefix in `testFunction` and always produce the 
     // result when it was called with `aFunction` for the last time.
     assert testFunction(bFunction) == 84; /* expect 42 when buggy */
+    return true;
+}
+
+@ignoreCompiler{The type checker rejects a void initializer.}
+@expected{UnexpectedType}
+test bool voidInitializerIsRejected() {
+    void f() {}
+    int a = f();
+    return true;
+}
+
+data Article = article(str name);
+
+@ignoreCompiler{The type checker rejects the overloading with the above constructor}
+void article(value args...) {}
+
+// The ADT qualifier excludes the void function, so only the constructor remains
+test bool qualifiedConstructorInitializerIsAccepted() {
+    Article a = Article::article("Test");
+    return a.name == "Test";
+}
+
+@ignoreCompiler{The type checker rejects a void initializer.}
+@expected{UnexpectedType}
+test bool overloadedVoidInitializerIsRejected() {
+    Article a = article("Test");
+    return true;
+}
+
+@ignoreCompiler{The type checker rejects a void right-hand side.}
+@expected{NonVoidTypeRequired}
+test bool voidAssignmentIsRejected() {
+    void f() {}
+    a = f();
+    return true;
+}
+
+@ignoreCompiler{The type checker rejects a void interpolation.}
+@expected{NonVoidTypeRequired}
+test bool voidStringInterpolationIsRejected() {
+    void f() {}
+    str s = "a<f()>";
+    return true;
+}
+
+@ignoreCompiler{The type checker rejects a void append.}
+@expected{NonVoidTypeRequired}
+test bool voidAppendIsRejected() {
+    void f() {}
+    xs = for (_ <- [1]) append f();
+    return true;
+}
+
+@ignoreCompiler{The type checker rejects a void insert.}
+@expected{NonVoidTypeRequired}
+test bool voidInsertIsRejected() {
+    void f() {}
+    int n = visit(1) { case int _: insert f(); };
+    return true;
+}
+
+@ignoreCompiler{The type checker rejects a void throw.}
+@expected{NonVoidTypeRequired}
+test bool voidThrowIsRejected() {
+    void f() {}
+    throw f();
+}
+
+@ignoreCompiler{The type checker rejects a void keyword parameter default.}
+@expected{NonVoidTypeRequired}
+test bool voidKeywordParameterDefaultIsRejected() {
+    void f() {}
+    int g(int k = f()) = k;
+    g();
     return true;
 }

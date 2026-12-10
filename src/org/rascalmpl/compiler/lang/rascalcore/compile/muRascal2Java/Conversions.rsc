@@ -84,7 +84,7 @@ str atype2javatype(avoid())                 = "void";
 
 str atype2javatype(tvar(_))                 = "IValue";
 
-str atype2javatype(\start(AType t))         = atype2javatype(t);
+str atype2javatype(\start(AType t, _))      = "ITree";
 
 str atype2javatype(overloadedAType(rel[loc, IdRole, AType] overloads))
     = atype2javatype(lubList(toList(overloads<2>)));
@@ -138,7 +138,7 @@ str atype2idpart(t:acons(AType adt, list[AType] fields, list[Keyword] kwFields))
 str atype2idpart(overloadedAType(rel[loc, IdRole, AType] overloads)){
     resType = avoid();
     formalsType = avoid();
-    for(<_, _, tp> <- overloads){
+    for(tp <- overloads<2>){
         resType = alub(resType, getResult(tp));
         formalsType = alub(formalsType, atypeList(getFormals(tp)));
     }
@@ -166,7 +166,7 @@ str atype2idpart(\iter-star-seps(AType atype, list[AType] separators))
                                                      = "iter_star_seps_<atype2idpart(atype)>"; 
 str atype2idpart(\alt(set[AType] alternatives))      = "alt_"; //TODO
 str atype2idpart(\seq(list[AType] atypes))           = "seq_";  //TODO
-str atype2idpart(\start(AType atype))                = "start_<atype2idpart(atype)>";
+str atype2idpart(\start(AType atype, _))             = "start_<atype2idpart(atype)>";
 str atype2idpart(\conditional(AType atype, set[ACondition] conditions))
                                                      = atype2idpart(atype);
 
@@ -264,7 +264,7 @@ str atype2IValue1(at:acons(AType adt, list[AType] fields, list[Keyword] kwFields
 str atype2IValue1(overloadedAType(rel[loc, IdRole, AType] overloads), map[AType, set[AType]] defs){
     resType = avoid();
     formalsType = avoid();
-    for(<_, _, tp> <- overloads){
+    for(tp <- overloads<2>){
         resType = alub(resType, getResult(tp));
         formalsType = alub(formalsType, atypeList(getFormals(tp)));
     }
@@ -374,7 +374,7 @@ private str attr2IValue1(\bracket())
 
 /*&*/
 private str tree2IValue1(tr:appl(Production prod, list[Tree] args), map[AType, set[AType]] defs)
-    = tr@\loc? ? "appl(<prod2IValue(prod, defs)>, <tree2IValue(args, defs)>, <value2IValue(tr@\loc)>)" //<<
+    = tr.src? ? "appl(<prod2IValue(prod, defs)>, <tree2IValue(args, defs)>, <value2IValue(tr.src)>)" //<<
                : "appl(<prod2IValue(prod, defs)>, <tree2IValue(args, defs)>)";                         //<<
 
 private str tree2IValue1(cycle(Symbol asymbol, int cycleLength), map[AType, set[AType]] defs)
@@ -431,15 +431,15 @@ private str charrange2IValue1(range(int begin, int end))
     
 // ---- AType extensions for parse trees --------------------------------------
 private str atype2IValue1(alit(str string), map[AType, set[AType]] defs)
-    //= "$lit(<value2IValue(string)>)";
     = "$RVF.constructor(RascalValueFactory.Symbol_Lit, $RVF.string(\"<string>\"))"; // TODO escape
 
 private str atype2IValue1(acilit(str string), map[AType, set[AType]] defs)
-    //= "$cilit(<value2IValue(string)>)";
     = "$RVF.constructor(RascalValueFactory.Symbol_CiLit, $RVF.string(\"<string>\"))";
-/*&*/
-//private str atype2IValue1(\achar-class(list[ACharRange] ranges), map[AType, set[AType]] defs)
-//    = "$char_class(<tree2IValue(ranges, defs)>)";   
+    
+private str atype2IValue1(\achar-class(list[ACharRange] ranges), map[AType, set[AType]] defs){
+    rs = [ "$RVF.constructor(RascalValueFactory.CharRange_Range, $RVF.integer(<arange.begin>), $RVF.integer(<arange.end>))" | arange <- ranges];
+    return "$RVF.constructor(RascalValueFactory.Symbol_CharClass, $RVF.list(<intercalate(", ", rs)>))";   
+}
  
 private str atype2IValue1(\aempty(), map[AType, set[AType]] defs)
     = "$RVF.constructor(RascalValueFactory.Symbol_Empty())";     
@@ -465,7 +465,7 @@ private str atype2IValue1(AType::\alt(set[AType] alternatives) , map[AType, set[
 private str atype2IValue1(AType::\seq(list[AType] symbols) , map[AType, set[AType]] defs)   
     = "$RVF.constructor(RascalValueFactory.Symbol_Seq, <atype2IValue(symbols, defs)>)";
  
-private str atype2IValue1(AType::\start(AType symbol), map[AType, set[AType]] defs)
+private str atype2IValue1(AType::\start(AType symbol, _), map[AType, set[AType]] defs)
     = "$RVF.constructor(RascalValueFactory.Symbol_Start, <atype2IValue(symbol, defs)>)";   
 
 //private str atype2IValue1(AType::\conditional(AType symbol, set[ACondition] conditions), map[AType, set[AType]] defs)
@@ -644,8 +644,14 @@ str escapeForJRegExp(str s){
 
 str inlineComment(value v){
     s = "<v>";
-    if(size(s) > 100){
-        s = s[..100] + " ...";
+    n = size(s);
+    if(n > 100){
+        // Try to cutoff at plausible points
+        int i = 80;
+        while(i < n && s[i] notin {" ", "\n", ",", ".", ";"}){
+            i += 1;
+        }
+        s = s[..i] + " ...";
     }
     q = str _ := v ? "\"" : "";
     return "/*<q><replaceAll(s, "*/", "*\\/")><q>*/";
@@ -909,7 +915,7 @@ str atype2vtype(a:aadt(str adtName, list[AType] parameters, lexicalSyntax()), JG
     }
 }
 
-str atype2vtype(\start(AType atype), JGenie jg, bool inTest=false)
+str atype2vtype(\start(AType atype, _), JGenie jg, bool inTest=false)
     = atype2vtype(atype, jg, inTest=inTest);
     
 str atype2vtype(aadt(str adtName, list[AType] parameters, keywordSyntax()), JGenie jg, bool inTest=false)    

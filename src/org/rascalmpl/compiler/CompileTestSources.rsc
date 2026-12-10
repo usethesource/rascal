@@ -54,7 +54,7 @@ void compileTestSources(PathConfig pcfg) {
    testCompilerConfig = getAllSrcCompilerConfig()[logPathConfig=false];
    total = 0;
 
-   println(readFile(|lib://rascal/META-INF/MANIFEST.MF|));
+   println(readFile(|project://rascal/META-INF/MANIFEST.MF|));
 
    libraryModules = ["Boolean", 
                      "DateTime", 
@@ -145,7 +145,7 @@ void compileTestSources(PathConfig pcfg) {
    //  total += d;
    //}
      
-   testFolder = |std:///lang/rascal/|;
+   testFolder = |project://rascal/src/org/rascalmpl/library/lang/rascal/|;
    
    testModules = [ replaceAll(file[extension=""].path[1..], "/", "::") 
                  | loc file <- find(testFolder, "rsc")     // all Rascal source files

@@ -54,7 +54,12 @@ void collect(current: (StringLiteral) `<PreStringChars pre><StringTemplate templ
 
 void collect(current: (StringLiteral) `<PreStringChars pre><Expression expression><StringTail tail>`, Collector c){
     c.fact(current, astr());
+    requireNonVoidInterpolation(expression, c);
     collect(expression, tail, c);
+}
+
+private void requireNonVoidInterpolation(Expression expression, Collector c){
+    c.require("non-void interpolation", expression, [expression], makeNonVoidRequirement(expression, "Interpolated expression"));
 }
 
 void collect(current: (StringConstant) `"<StringCharacter* chars>"`, Collector c){
@@ -66,6 +71,7 @@ void collect(current: (StringMiddle) `<MidStringChars mid><StringTemplate templa
 }
 
 void collect(current: (StringMiddle) `<MidStringChars mi><Expression expression><StringMiddle tail>`, Collector c){
+    requireNonVoidInterpolation(expression, c);
     collect(expression, tail, c);
 }
 
@@ -73,6 +79,7 @@ void collect(current: (MidStringChars) `\><StringCharacter* chars>\<`, Collector
 
 }
 void collect(current: (StringTail) `<MidStringChars mid> <Expression expression> <StringTail tail>`, Collector c){
+    requireNonVoidInterpolation(expression, c);
     collect(expression, tail, c);
 }
 
@@ -174,6 +181,7 @@ void collect(current: (ProtocolPart) `<ProtocolChars protocolChars>`, Collector 
 }
 
 void collect(current: (ProtocolPart) `<PreProtocolChars pre> <Expression expression> <ProtocolTail tail>`, Collector c){
+    requireNonVoidInterpolation(expression, c);
     collect(expression, c);
 }
 
@@ -182,10 +190,12 @@ void collect(current: (PathPart) `<PathChars pathChars >`, Collector c){
 }
 
 void collect(current: (PathPart) `<PrePathChars pre> <Expression expression> <PathTail tail>`, Collector c){
+    requireNonVoidInterpolation(expression, c);
     collect(expression, tail, c);
 }
 
 void collect(current: (PathTail) `<MidPathChars mid> <Expression expression> <PathTail tail>`, Collector c){
+    requireNonVoidInterpolation(expression, c);
     collect(expression, tail, c);
 }
 
@@ -213,11 +223,6 @@ void collect(current: (Expression) `( <Expression expression> )`, Collector c){
 
 // ---- closure
 
-str closureName(Expression closure){
-    //l = getLoc(closure);
-    return "$CLOSURE_<nextClosure()>"; //"$CLOSURE_<l.begin.line>A<l.offset>";
-}
-
 void collect(current: (Expression) `<Type returnType> <Parameters parameters> { <Statement+ statements> }`, Collector c){
     // TODO: experimental check
     //if(!isEmpty(c.getScopeInfo(loopScope())) || inPatternScope(c)){
@@ -230,7 +235,8 @@ void collectClosure(Expression current, Type returnType, Parameters parameters, 
     parentScope = c.getScope();
     c.enterLubScope(current);
         scope = c.getScope();
-        c.setScopeInfo(scope, functionScope(), signatureInfo(returnType));
+        clos_name = generateClosureName();
+        c.setScopeInfo(scope, functionScope(), signatureInfo(returnType, parameters));
 
         beginUseTypeParameters(c, closed=true);
             collect(returnType, c); // any type parameters in return type remain closed (closed=true);
@@ -242,7 +248,7 @@ void collectClosure(Expression current, Type returnType, Parameters parameters, 
 
         collect(stats, c); // TODO take parameter bounds into account!
 
-        clos_name = closureName(current);
+        
         bool returnsViaAll = returnsViaAllPath(stats, clos_name, c);
         formals = getFormals(parameters);
         kwFormals = getKwFormals(parameters);
@@ -254,7 +260,6 @@ void collectClosure(Expression current, Type returnType, Parameters parameters, 
 
         alwaysSucceeds = all(pat <- formals, pat is typedVariable && /(Statement) `fail <Target _>;` := stats);
         if(!alwaysSucceeds) dt.canFail = true;
-
         c.defineInScope(parentScope, clos_name, functionId(), current, dt);
 
         if(!returnsViaAll && "<returnType>" != "void"){
@@ -523,8 +528,8 @@ void collect(current: (Expression) `it`, Collector c){
 // ---- set
 
 void checkNonVoidOrSplice(Expression e, Solver s, str msg){
-    if(isVoidAType(s.getType(e)) && !e is splice){
-        s.report(error(e, msg + " should not have type `void`"));
+    if(!e is splice){
+        checkNonVoid(e, s, msg);
     }
 }
 
@@ -606,53 +611,52 @@ void collect(current: (Expression) `<Expression expression> ( <{Expression ","}*
                 }
             }
 
-            if(overloadedAType(rel[loc, IdRole, AType] overloads) := texp){
-              <filteredOverloads, identicalFormals> = filterOverloads(overloads, size(actuals));
+            if(overloadedAType(rel[loc def, IdRole role, AType atype] overloads) := texp){
+              <filteredOverloads, identicalFormals> = filterOverloadsByArity(overloads, size(actuals));
               if({<_, _, tp>} := filteredOverloads){
                 texp = tp;
                 s.specializedFact(expression, tp);
               } else {
                 overloads = filteredOverloads;
-                validReturnTypeOverloads = {};
-                validOverloads = {};
-                next_fun:
-                for(ovl: <key, idRole, tp> <- overloads){
-                    if(ft:afunc(AType ret, list[AType] formals, list[Keyword] kwFormals) := tp){
-                       try {
-                            validReturnTypeOverloads += <key, idRole, checkArgsAndComputeReturnType(expression, scope, ret, formals, kwFormals, ft.varArgs ? false, actuals, keywordArguments, identicalFormals, s)>;
-                            validOverloads += ovl;
-                            // TODO: turn this on after review of all @deprecated uses in the Rascal library library
-                            if(ft.deprecationMessage?){
-                                s.report(warning(expression, "Deprecated function%v", isEmpty(ft.deprecationMessage) ? "" : ": " + ft.deprecationMessage));
-                            }
-                       } catch checkFailed(list[FailMessage] _):
-                            continue next_fun;
-                         catch NoBinding():
-                            continue next_fun;
-                    }
+
+                rel[AType, AType] validReturnTypeOverloadTypes = {};
+                set[AType] validOverloadTypes = {};
+
+                for (tp:afunc(AType ret, list[AType] formals, list[Keyword] kwFormals) <- overloads.atype) {
+                    try {
+                        validReturnTypeOverloadTypes += <tp, checkArgsAndComputeReturnType(expression, scope, ret, formals, kwFormals, tp.varArgs ? false, actuals, keywordArguments, identicalFormals, s)>;
+                        validOverloadTypes += tp;
+                        if(tp.deprecationMessage?){
+                            s.report(warning(expression, "Deprecated function%v", isEmpty(tp.deprecationMessage) ? "" : ": " + tp.deprecationMessage));
+                        }
+                    } catch checkFailed(list[FailMessage] _):
+                        continue;
+                    catch NoBinding():
+                        continue;
                  }
-                 reportMissingNonTerminalCases(current, overloads, validOverloads, actuals, s);
-                 next_cons:
-                 for(ovl: <key,idRole, tp> <- overloads){
-                    if(acons(ret:aadt(adtName, list[AType] _, _),  list[AType] fields, list[Keyword] kwFields) := tp){
-                       try {
-                            validReturnTypeOverloads += <key, idRole, computeADTType(expression, adtName, scope, ret, fields, kwFields, actuals, keywordArguments, identicalFormals, s)>;
-                            validOverloads += ovl;
-                       } catch checkFailed(list[FailMessage] _):
-                             continue next_cons;
-                         catch NoBinding():
-                             continue next_cons;
-                    }
+                 reportMissingNonTerminalCases(current, overloads.atype, validOverloadTypes, actuals, s);
+
+                 for (tp:acons(ret:aadt(adtName, list[AType] _, _),  list[AType] fields, list[Keyword] kwFields) <- overloads.atype) {
+                    try {
+                        validReturnTypeOverloadTypes += <tp, computeADTType(expression, adtName, scope, ret, fields, kwFields, actuals, keywordArguments, identicalFormals, s)>;
+                        validOverloadTypes += tp;
+                    } catch checkFailed(list[FailMessage] _):
+                        continue;
+                    catch NoBinding():
+                        continue;
                  }
+
+                 validOverloads = filterOverloadsByAType(overloads, validOverloadTypes);
                  if({<_, _, tp>} := validOverloads){
                     texp = tp;
                     s.specializedFact(expression, tp);
                     // TODO check identicalFields to see whether this can make sense
                     // unique overload, fall through to non-overloaded case to potentially bind more type variables
-                 } else if(isEmpty(validReturnTypeOverloads)) {
+                 } else if(isEmpty(validReturnTypeOverloadTypes)) {
                         reportCallError(current, expression, actuals, keywordArguments, s);
                         return avalue();
                  } else {
+                    validReturnTypeOverloads = filterAndRetypeOverloads(overloads, validReturnTypeOverloadTypes);
                     //checkOverloadedConstructors(expression, validOverloads, s);
                     stexp = overloadedAType(validOverloads);
                     if(texp != stexp) s.specializedFact(expression, stexp);
@@ -671,8 +675,7 @@ void collect(current: (Expression) `<Expression expression> ( <{Expression ","}*
                return res;
             }
             if(acons(ret:aadt(adtName, list[AType] _,_), list[AType] fields, list[Keyword] kwFields) := texp){
-               res =  computeADTType(expression, adtName, scope, ret, fields, kwFields, actuals, keywordArguments, [true | int _ <- index(fields)], s);
-               return res;
+               return computeADTType(expression, adtName, scope, ret, fields, kwFields, actuals, keywordArguments, [true | int _ <- index(fields)], s);
             }
             reportCallError(current, expression, actuals, keywordArguments, s);
             return avalue();
@@ -715,14 +718,14 @@ void reportCallError(Expression current, Expression callee, list[Expression] act
     }
 }
 
-void reportMissingNonTerminalCases(Expression current, rel[loc def, IdRole idRole, AType atype] overloads, rel[loc def, IdRole idRole, AType atype] validOverloads, list[Expression] actuals, Solver s){
+void reportMissingNonTerminalCases(Expression current, set[AType] overloadTypes, set[AType] validOverloadTypes, list[Expression] actuals, Solver s){
     for(int i <- index(actuals)){
         actual_type = s.getType(actuals[i]);
         if(isNonTerminalAType(actual_type)){
-            if(!isEmpty(validOverloads) && all(ovl <- validOverloads,
-                                               arg_types := getFunctionOrConstructorArgumentTypes(ovl.atype),
+            if(!isEmpty(validOverloadTypes) && all(atype <- validOverloadTypes,
+                                               arg_types := getFunctionOrConstructorArgumentTypes(atype),
                                                size(arg_types) == size(actuals), isADTAType(arg_types[i]), getADTName(arg_types[i]) == "Tree")){
-                nont = [ovl.atype | ovl <- overloads, arg_types := getFunctionOrConstructorArgumentTypes(ovl.atype), size(arg_types) == size(actuals), isNonTerminalAType(arg_types[i]) ];
+                nont = [atype | atype <- overloadTypes, arg_types := getFunctionOrConstructorArgumentTypes(atype), size(arg_types) == size(actuals), isNonTerminalAType(arg_types[i]) ];
                 if(!isEmpty(nont)){
                     s.report(info(current, "Actual #%v has nonterminal type %t, but only comparable overloads with `Tree` argument exist, maybe missing import/extend?", i, actual_type));
                 }
@@ -731,64 +734,44 @@ void reportMissingNonTerminalCases(Expression current, rel[loc def, IdRole idRol
     }
 }
 
-// private void checkOverloadedConstructors(Expression current, rel[loc defined, IdRole role, AType atype] overloads, Solver s){
-//     return;
-//     if((Expression) `<QualifiedName qn>` := current, size([nm | nm <- qn.names]) > 1){
-//         return;
-//     }
-//     coverloads = [  ovl  | ovl <- overloads, isConstructorAType(ovl.atype) ];
-//     if(size(coverloads) > 1){
-//         ovl1 = coverloads[0];
-//         adtNames = { adtName | <key, idRole, tp>  <- overloads, acons(ret:aadt(adtName, list[AType] _, _),  list[AType] fields, list[Keyword] kwFields) := tp };
-//         qualifyHint = size(adtNames) > 1 ? "you may use <intercalateOr(sort(adtNames))> as qualifier" : "";
-//         argHint = "<isEmpty(qualifyHint) ? "" : " or ">make argument type(s) more precise";
-//         s.report(error(current, "Constructor %q is overloaded, to resolve it %v%v",
-//                              ovl1.atype.alabel,
-//                              qualifyHint,
-//                              argHint));
-//                              }
-// }
-
-private tuple[rel[loc, IdRole, AType], list[bool]] filterOverloads(rel[loc, IdRole, AType] overloads, int arity){
-    // println("filterOverloads: <overloads>, <arity>");
-    rel[loc, IdRole, AType] filteredOverloads = {};
+private tuple[rel[loc, IdRole, AType], list[bool]] filterOverloadsByArity(rel[loc, IdRole, AType] overloads, int arity){
+    // println("filterOverloadsByArity: <overloads>, <arity>");
+    set[AType] filteredOverloadTypes = {};
     list[AType] prevFormals = [];
     list[bool] identicalFormals = [true | int _ <- [0 .. arity]];
 
     // Filter constructors first to avoid issues with vararg functions
-    for(ovl:<_, _, tp> <- overloads){
-        if(acons(aadt(_, list[AType] _,_), list[AType] fields, list[Keyword] _) := tp){
-           if(size(fields) == arity){
-              filteredOverloads += ovl;
-              if(isEmpty(prevFormals)){
-                 prevFormals = fields; //<1>;
-              } else {
-                 for(int i <- index(fields)) {
-                   identicalFormals[i] = identicalFormals[i] && (comparable(prevFormals[i], fields[i]/*.fieldType*/));
-                 }
-              }
+    for(tp:acons(aadt(_, list[AType] _,_), list[AType] fields, list[Keyword] _) <- overloads<2>){
+        if(size(fields) == arity){
+            filteredOverloadTypes += tp;
+            if(isEmpty(prevFormals)){
+                prevFormals = fields; //<1>;
+            } else {
+                for(int i <- index(fields)) {
+                    identicalFormals[i] = identicalFormals[i] && (comparable(prevFormals[i], fields[i]/*.fieldType*/));
+                }
             }
         }
     }
 
-    for(ovl:<_, _, tp> <- overloads){
-        if(ft:afunc(AType _, list[AType] formals, list[Keyword] _) := tp){
-           if(ft.varArgs ? (arity >= size(formals) - 1) : (arity == size(formals))) {
-              filteredOverloads += ovl;
-              if(isEmpty(prevFormals)){
-                 prevFormals = formals;
-              } else {
-                 nRelevantFormals = size(formals) - (ft.varArgs ? 1 : 0);
-                 nPrevFormals =  size(prevFormals);
-                 for(int i <- [0 .. min(nRelevantFormals, nPrevFormals)]) {
-                   identicalFormals[i] = identicalFormals[i] && (comparable(prevFormals[i], formals[i]));
-                 }
-              }
-           }
+    for(ft:afunc(AType _, list[AType] formals, list[Keyword] _, varArgs=varArgs) <- overloads<2>) {
+        nFormals = size(formals);
+        if(varArgs ? (arity >= nFormals - 1) : (arity == nFormals)) {
+            filteredOverloadTypes += ft;
+            nPrevFormals = size(prevFormals);
+            if(nPrevFormals == 0){
+                prevFormals = formals;
+            } else {
+                nRelevantFormals = nFormals - (varArgs ? 1 : 0);
+                for(int i <- [0 .. min(nRelevantFormals, nPrevFormals)]) {
+                    identicalFormals[i] = identicalFormals[i] && (comparable(prevFormals[i], formals[i]));
+                }
+            }
         }
         
     }
-    return <filteredOverloads, identicalFormals>;
+
+    return <filterOverloadsByAType(overloads, filteredOverloadTypes), identicalFormals>;
 }
 
 // TODO: in order to reuse the function below `keywordArguments` is passed as where `keywordArguments[&T] keywordArguments` would make more sense.
@@ -818,24 +801,24 @@ private AType checkArgsAndComputeReturnType(Expression current, loc scope, AType
 
     int noverloaded = 0;
     for(int i <- index_formals){
-        if(overloadedAType(rel[loc, IdRole, AType] overloads) := actualTypes[i]){   // TODO only handles a single overloaded actual
+        if(overloadedAType(rel[loc def, IdRole role, AType atype] overloads) := actualTypes[i]){   // TODO only handles a single overloaded actual
             noverloaded += 1;
             if(noverloaded > 1){
                 s.report(error(current, "Cannot yet handle calls with multiple overloaded arguments"));
             }
             //println("checkArgsAndComputeReturnType: <current>");
             //iprintln(overloads);
-            returnTypeForOverloadedActuals = {};
-            for(<key, idr, tp> <- overloads){
+            rel[AType, AType] returnTypeForOverloadedActuals = {};
+            for(tp <- overloads.atype){
                 try {
                     actualTypes[i] = tp;
-                    returnTypeForOverloadedActuals += <key, idr, computeReturnType(current, scope, retType, formalTypes, actuals, actualTypes, kwFormals, keywordArguments, identicalFormals, s)>;
+                    returnTypeForOverloadedActuals += <tp, computeReturnType(current, scope, retType, formalTypes, actuals, actualTypes, kwFormals, keywordArguments, identicalFormals, s)>;
                     //println("succeeds: <ovl>");
                 } catch checkFailed(list[FailMessage] _): /* continue with next overload */;
                   catch NoBinding():/* continue with next overload */;
              }
              if(isEmpty(returnTypeForOverloadedActuals)) { s.report(error(current, "Call with %v arguments cannot be resolved", size(actuals)));}
-             else /*retType = */ return overloadedAType(returnTypeForOverloadedActuals);
+             else /*retType = */ return overloadedAType(filterAndRetypeOverloads(overloads, returnTypeForOverloadedActuals));
         }
     }
     //No overloaded actual
@@ -1075,9 +1058,23 @@ void collect(current: (Expression) `<Expression e> [ <OptionalExpression ofirst>
 // ---- fieldAccess
 
 void collect(current: (Expression) `<Expression expression> . <Name field>`, Collector c){
-    c.useViaType(expression, field, {fieldId(), keywordFieldId(), annoId()}); // DURING TRANSITION: allow annoIds
-    c.require("non void or overloaded", expression, [], makeNonVoidNonOverloadedRequirement(expression, "Base expression of field selection"));
-    c.fact(current, field);
+    c.useViaType(expression, field, {fieldId(), keywordFieldId()});
+    c.calculate("field access", current, [expression, field],
+        AType(Solver s){
+            expType = s.getType(expression);
+            fieldType = s.getType(field);
+
+            checkNonVoid(expression, expType, s, "Base expression of field selection");
+            if(overloadedAType(rel[loc, IdRole, AType] overloads) := expType){
+                ovls  = overloads<2>;
+                if(any(ov1 <- ovls, ov2 <- ovls, ov1 != ov2, !comparable(ov1, ov2))){
+                    s.report(error(expression, "Base expression `%s` of field selection should have a unique type, found %v", expression, ovls));
+                }
+            }
+            
+            return fieldType;
+        });
+
     collect(expression, c);
 }
 
@@ -1088,7 +1085,8 @@ void collect(current:(Expression) `<Expression expression> [ <Name field> = <Exp
     //c.use(field, {fieldId(), keywordFieldId()});
     c.calculate("field update of `<field>`", current, [expression, repl],
         AType(Solver s){
-                fieldType = computeFieldTypeWithADT(s.getType(expression), field, scope, s);
+                expType = s.getType(expression);
+                fieldType = computeFieldTypeWithADT(expType, field, scope, s);
                 replType = s.getType(repl);
 
                 bindings = ();
@@ -1111,7 +1109,7 @@ void collect(current:(Expression) `<Expression expression> [ <Name field> = <Exp
                  checkNonVoid(expression, s, "Base expression of field update`");
                  checkNonVoid(repl, s, "Replacement expression of field update`");
                  s.requireSubType(replType, fieldType, error(current, "Cannot assign value of type %t to field %q of type %t", replType, field, fieldType));
-                 return s.getType(expression);
+                 return expType;
         });
     collect(expression, repl, c);
 }
@@ -1148,7 +1146,6 @@ private AType computeFieldProjectionType(Expression current, AType base, list[la
                 projection_overloads += <key, role, computeFieldProjectionType(current, tp, fields, s)>;
             } catch checkFailed(list[FailMessage] _): /* continue with next overload */;
               catch NoBinding(): /* continue with next overload */;
-//>>>         catch e: /* continue with next overload */;
         }
         if(isEmpty(projection_overloads))  s.report(error(current, "Illegal projection %t", base));
         return overloadedAType(projection_overloads);
@@ -1241,12 +1238,15 @@ private AType do_computeSetAnnotationType(Tree current, AType t1, AType tn, ATyp
     return avalue();
 }
 
-// TODO: Deprecated
 void collect(current:(Expression) `<Expression expression> [ @ <Name name> = <Expression repl> ]`, Collector c) {
     pname = prettyPrintName(name);
-    if(pname != "loc"){
+    if (pname == "loc") {
+        c.report(error(current, "The Tree@\\loc annotation has been replaced by the Tree.src keyword field."));
+    }
+    else {
         c.report(warning(current, "Annotations are deprecated, use keyword parameters instead"));
     }
+
     c.use(name, {annoId()});
     c.calculate("set annotation", current, [expression, name, repl],
         AType(Solver s){
@@ -1278,9 +1278,14 @@ private AType do_computeGetAnnotationType(Tree current, AType t1, AType tn, Solv
 // TODO: Deprecated
 void collect(current:(Expression) `<Expression expression>@<Name name>`, Collector c) {
     pname = prettyPrintName(name);
-    if(pname != "loc"){
+    
+    if (pname == "loc") {
+        c.report(error(current, "The Tree@\\loc annotation has been replaced by the Tree.src keyword field."));
+    }
+    else {
         c.report(warning(current, "Annotations are deprecated, use keyword parameters instead"));
     }
+
     c.use(name, {annoId()});
     c.calculate("get annotation", current, [expression, name],
         AType(Solver s){

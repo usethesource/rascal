@@ -12,11 +12,11 @@ void editLibrary(loc root) {
     }
 }
 
-void editModule(loc example) = editModule(parse(#start[Module], example).top);
+void editModule(loc example) = editModule(parse(#start[Module], example));
 
 void editModule(start[Module] m) {
     n = rewriteDocTags(m);
-    writeFile(m@\loc.top, "<n>");
+    writeFile(m.src.top, "<n>");
     return;
 }
 

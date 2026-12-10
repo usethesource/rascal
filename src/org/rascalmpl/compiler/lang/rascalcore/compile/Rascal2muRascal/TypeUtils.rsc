@@ -54,6 +54,7 @@ import lang::rascalcore::check::ATypeUtils;
 
 import lang::rascalcore::check::ATypeInstantiation;
 import analysis::typepal::LocationChecks;
+import lang::rascalcore::check::LogicalLocations;
 
 /*
  * This module provides a bridge to the "TModel" delivered by the type checker
@@ -228,9 +229,8 @@ AType getTypeFromDef(Define def){ // Move to Solver
     throw "getTypeFromDef: <def>";
 }
 
-
-private str getScope(UID uid){
-    return convert2fuid(declaredIn[uid]);
+private loc getScope(UID uid){
+    return declaredIn[uid];
 }
 
 bool is_formal(Define d) = d.idRole in formalRoles;
@@ -291,6 +291,11 @@ list[AType] dummyFormalsInType(AType t){
     return result;
 }
 
+rel[loc, loc] getUseDef(TModel tm) {
+    map[loc, loc] id2define = invertUnique(tm.define2id);
+    return { <u, getLogicalLocIfPossible(id2define[d] ? d)> | <loc u, loc d> <- tm.useDef };
+}
+
 // extractScopes: extract and convert type information from the TModel delivered by the type checker.
 void extractScopes(TModel tm){
     current_tmodel = tm;
@@ -302,10 +307,10 @@ void extractScopes(TModel tm){
     facts = tm.facts;
     specializedFacts = tm.specializedFacts;
     defines = tm.defines;
-    definitions = ( def.defined : def | Define def <- defines );
+    definitions = ( def.defined: def | Define def <- defines );
     position_in_container = ();
     vars_per_scope = ();
-    useDef = tm.useDef;
+    useDef = getUseDef(tm);
     defUses = invert(useDef);
     set[loc] modules = {};
     //setModuleScope(tm.moduleLocs[tm.modelName]);
@@ -447,7 +452,7 @@ void extractScopes(TModel tm){
 //           };
 //}
 
-loc declareGeneratedFunction(str _name, str _fuid, AType _rtype, loc src){
+loc declareGeneratedFunction(str _name, loc _fuid, AType _rtype, loc src){
 	//println("declareGeneratedFunction: <name>, <rtype>, <src>");
     uid = src;
     functions += {uid};
@@ -463,15 +468,23 @@ loc declareGeneratedFunction(str _name, str _fuid, AType _rtype, loc src){
 private AType getType0(loc l) {
    //println("getType(<l>)");
     //assert specializedFacts[l]? || facts[l]? : "getType for <l>";
-    if(specializedFacts[l]?){
+    if(l in specializedFacts){
         return specializedFacts[l];
     }
-    if(facts[l]?){
+    if(l in facts){
     	return facts[l];
     }
-    if(definitions[l]?){
+    if(l in definitions){
         return getDefType(l);
     }
+
+    if(l in physical2logical){
+        ll = physical2logical[l];
+        if(ll in definitions){
+            return getDefType(ll);
+        }
+    }
+    
     //println("*** getType0 ***");
     //iprintln(facts, lineLimit=10000);
     throw "getType0 cannot find type for <l>";
@@ -485,7 +498,7 @@ AType getType(loc l) {
 }
 
 AType getType(Tree e) {
-    return getType(e@\loc);
+    return getType(e.src);
 }
 
 // Get the type of an expression as string
@@ -493,7 +506,7 @@ AType getType(Tree e) {
 
 // Get the outermost type constructor of an expression as string
 str getOuterType(Tree e) {
-    tp = getType(e@\loc);
+    tp = getType(e.src);
 	if(aparameter(str _, AType bound) := tp) {
 		return "<getName(bound)>";
 	}
@@ -538,11 +551,6 @@ tuple[str moduleName, AType atype, bool isKwp] getConstructorInfo(AType adtType,
     //println("getConstructorInfo: <adtType>, <fieldType>, <fieldName>");
     assert isADTAType(adtType) : "getConstructorInfo: <adtType>";
     adtType = unsetRec(adtType);
-    is_start = false;
-    if(isStartNonTerminalType(adtType)){
-        adtType = getStartNonTerminalType(adtType);
-        is_start = true;
-    }
     adtType1 = adtType;  // TODO: this is to ensure that adType is a constant inside visit below
     fieldType = fieldType[alabel=fieldName];
     if(adtType1 in domain(getBuiltinFieldMap())){
@@ -600,24 +608,21 @@ tuple[str moduleName, AType atype, bool isKwp] getConstructorInfo(AType adtType,
         productions = getGrammar().rules[adtType1].alternatives;
         for(prod(AType _, list[AType] atypes) <- productions){
             for(a <- atypes, a.alabel?, a.alabel == fieldName){
-                return <"", is_start ? \start(a) : a, false>;
+                return <"", a, false>;
             }
         }
     }
 
     // Common kw field of concrete type?
     if(asubtype(adtType1, treeType)){
-        //if(fieldName == "src"){         // TODO: remove when @\loc is gone
-        //    return <"ParseTree", adtType1, true>;
-        //}
         for(Keyword kw <- adt_common_keyword_fields[treeType] ? []){
             if("<kw.fieldType.alabel>" == fieldName){
-                return <kw has definingModule ? kw.definingModule : findDefiningModule(getLoc(kw.defaultExp)), is_start ? \start(adtType1) : adtType1, true>;
+                return <kw has definingModule ? kw.definingModule : findDefiningModule(getLoc(kw.defaultExp)), adtType1, true>;
             }
         }
     }
 
-    return <"", is_start ? \start(adtType1) : adtType1, false>;
+    return <"", adtType1, false>;
 
     //throw "getConstructorInfo, no constructor found for <adtType1>, <fieldType>, <fieldName>";
 }
@@ -629,12 +634,12 @@ KeywordParamMap getKeywords(Parameters parameters){
     return ("<kwf.name>" : kwtp | kwf <- kwfs.keywordFormalList, kwtp := getType(kwf));
 }
 
-list[MuExp] getExtendedFunctionFormals(loc funsrc, str scopeName){
+list[MuExp] getExtendedFunctionFormals(loc funsrc, loc scopeId){
     vars = vars_per_fun[funsrc];
-    return  [muVar(var.id, scopeName, i, unsetRec(getTypeFromDef(var), "alabel"), formalId()) | i <- index(vars), var := vars[i]];
+    return  [muVar(var.id, scopeId, i, unsetRec(getTypeFromDef(var), "alabel"), formalId()) | i <- index(vars), var := vars[i]];
 }
 
-tuple[str fuid, int pos] getVariableScope(str name, loc l) {
+tuple[loc fuid, int pos] getVariableScope(str name, loc l) {
   //iprintln(definitions);
   //println("getVariableScope: <name>, <l>, <definitions[l] ? "???">, <declaredIn[l] ? "???">, <useDef[l] ? "???">)");
   container = |global-scope:///|;
@@ -653,8 +658,8 @@ tuple[str fuid, int pos] getVariableScope(str name, loc l) {
   }
 
   cdef = definitions[container];
-  if(cdef.idRole == functionId()) return <convert2fuid(container), getPositionInScope(name, l)>;
-  if(cdef.idRole == moduleId()) return <replaceAll(cdef.id, "::", "_"), getPositionInScope(name, l)>;
+  if(cdef.idRole == functionId()) return <container, getPositionInScope(name, l)>;
+  if(cdef.idRole == moduleId()) return <container, getPositionInScope(name, l)>;
   throw "getVariableScope fails for <name>, <l>";
 }
 
@@ -665,24 +670,14 @@ int getPositionInScope(str _name, loc l){
     return res;
 }
 
-str convert2fuid(UID uid) {
-	if(uid == |global-scope:///|)
-	   return "global-scope";
+loc getLogicalLoc(loc src){
+    if(isRascalLogicalLoc(src)) return src;
+    if(src in physical2logical) return physical2logical[src];
+    throw "getLogicalLoc: no logical loc found for <src>";
+}
 
-	str name = definitions[uid]? ? definitions[uid].id : "XXX";
-
-    if(declaredIn[uid]?) {
-       def = definitions[uid];
-       if(physical2logical[def.defined]?){
-          lg = physical2logical[def.defined];
-          path = lg.path;
-          if(path[0] == "/"){
-            path = path[1..];
-          }
-          name = replaceAll(path, "/", "_");
-       }
-    }
-	return name;
+loc getLogicalLocIfPossible(loc src){
+    return src in physical2logical ? physical2logical[src] : src;
 }
 
 public int getTupleFieldIndex(AType s, str fieldName) =
@@ -691,7 +686,6 @@ public int getTupleFieldIndex(AType s, str fieldName) =
 public rel[loc fuid,int pos] getAllVariablesAndFunctionsOfBlockScope(loc block) {
     locally_defined = { v.defined | sc <- td_reachable_scopes[block], v <- (vars_per_scope[sc] ? {}) };
     return { <declaredIn[decl], position_in_container[decl]> | UID decl <-locally_defined, position_in_container[decl]?};
-    //return { <convert2fuid(declaredIn[decl]), position_in_container[decl]> | UID decl <-locally_defined, position_in_container[decl]?};
 }
 
 set[loc] getDefiningScopes(AType root)
@@ -700,7 +694,7 @@ set[loc] getDefiningScopes(AType root)
          def := definitions[defLoc],
          def.idRole in syntaxRoles,
          dt := getDefType(defLoc),
-         dt == root || dt == \start(root)
+         dt == root
        } & module_scopes;
 
 // Get the governing layout rule
@@ -733,10 +727,6 @@ map[AType,set[AType]] collectNeededDefs(AType t){
     is_start = false;
     syntax_type = false;
     base_t = t;
-    if(\start(AType t2) := base_t){
-        is_start = true;
-        base_t = t2;
-    }
 
     if(isReifiedAType(t)){
         base_t = getReifiedType(t);
@@ -790,9 +780,6 @@ map[AType,set[AType]] collectNeededDefs(AType t){
         definedLayouts = getLayouts(base_t, allADTs);
         my_definitions += ( adt : {aprod(my_grammar_rules[adt])} | adt <- allADTs, my_grammar_rules[adt]? );
 
-        if(is_start){
-            my_definitions += (\start(base_t) : { aprod(achoice(\start(base_t), { prod(\start(base_t), [ definedLayouts, base_t[alabel="top"], definedLayouts]) })) });
-        }
         if(!isEmpty(parameterized_uninstantiated_ADTs)){ // add generic parameter type Tree
             my_definitions += (treeType : {});
         }
@@ -848,6 +835,7 @@ bool occursBefore(loc before, loc after){
 
 MuExp mkVar(str name, loc l) {
   //println("<name>, <l>");
+  l = getLogicalLocIfPossible(l);
 
   uqname = asUnqualifiedName(name);
   name_type = getType(l);
@@ -867,12 +855,13 @@ MuExp mkVar(str name, loc l) {
         uid = l;
         def = definitions[l];
     } else if(isWildCard(name)){
-        return muVar("_", "", -1, name_type, variableId());
+        return muVar("_", |global-scope:///|, -1, name_type, variableId());
     } else {
         throw "mkVar: <uqname> at <l>";
     }
   } else {
     uid = getFirstFrom(defs);
+    uid = getLogicalLocIfPossible(uid);
     def = definitions[uid];
   }
 
@@ -928,17 +917,17 @@ MuExp mkAssign(str name, loc l, MuExp exp) {
     }
 
     if(def.idRole == keywordFormalId()) {
-        return muAssign(muVarKwp(name, getScope(uid), filterOverloads(getType(l), {keywordFormalId()})), exp);
+        return muAssign(muVarKwp(name, getScope(uid), filterOverloadsByRole(getType(l), {keywordFormalId()})), exp);
     }
     if(def.idRole in positionalFormalRoles){
-        return muAssign(muVar(name, getScope(uid), getPositionInScope(name, uid), filterOverloads(getType(l), positionalFormalRoles), def.idRole), exp);   // TODO
+        return muAssign(muVar(name, getScope(uid), getPositionInScope(name, uid), filterOverloadsByRole(getType(l), positionalFormalRoles), def.idRole), exp);   // TODO
    }
 
     if(def.idRole in variableRoles){
          pos = def.scope in module_scopes ? -1 : getPositionInScope(name, uid);
 
-        return l == def.defined ? muVarInit(muVar(name, getScope(uid), pos, filterOverloads(getType(l), variableRoles), def.idRole), exp)
-                                : muAssign(muVar(name, getScope(uid), pos, filterOverloads(getType(l), variableRoles), def.idRole), exp);
+        return l == def.defined ? muVarInit(muVar(name, getScope(uid), pos, filterOverloadsByRole(getType(l), variableRoles), def.idRole), exp)
+                                : muAssign(muVar(name, getScope(uid), pos, filterOverloadsByRole(getType(l), variableRoles), def.idRole), exp);
     }
     iprintln(useDef[l]);
     throw "mkAssign fails for <name>, <l>, <exp>, <def>";

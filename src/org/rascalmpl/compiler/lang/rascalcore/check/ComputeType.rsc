@@ -49,6 +49,7 @@ void checkConditions(list[Expression] condList, Solver s){
             s.requireUnify(abool(), tcond, error(cond, "Cannot unify %t with `bool`", cond));
             tcond = s.instantiate(tcond);
         }
+        checkNonVoid(cond, tcond, s, "Condition");
         s.requireSubType(tcond, abool(), error(cond, "Condition should be `bool`, found %t", cond));
     }
 }
@@ -60,49 +61,56 @@ void requireFullyInstantiated(Solver s, AType ts...){
 }
 
 void checkNonVoid(Tree e, Collector c, str msg){
-    if(isVoidAType(c.getType(e))) c.report(error(e, msg + " should not have type `void`"));
+    checkNonVoid(e, c.getType(e), c, msg);
 }
 
 void checkNonVoid(Tree e, AType t, Collector c, str msg){
-    if(isVoidAType(t)) c.report(error(e, msg + " should not have type `void`"));
+    if(hasVoidAlternative(t)) c.report(error(e, msg + " should not have type `void`"));
 }
 
 void checkNonVoid(Tree e, Solver s, str msg){
-    if(isVoidAType(s.getType(e))) s.report(error(e, msg + " should not have type `void`"));
+    checkNonVoid(e, s.getType(e), s, msg);
 }
 
 void checkNonVoid(Tree e, AType t, Solver s, str msg){
-    if(isVoidAType(t)) s.report(error(e, msg + " should not have type `void`"));
+    if(hasVoidAlternative(t)) s.report(error(e, msg + " should not have type `void`"));
 }
+
+private bool hasVoidAlternative(overloadedAType(overloads))
+    = any(<_, _, tp> <- overloads, hasVoidAlternative(tp));
+
+private default bool hasVoidAlternative(AType t) = isVoidAType(t);
 
 AType(Solver) makeGetSyntaxType(Type varType)
     = AType(Solver s) { Tree t = varType; return getSyntaxType(t, s); };
 
-rel[loc key, IdRole idRole, AType atype]
-    checkAndFilterOverloads(Tree expr, rel[loc key, IdRole idRole, AType atype] overloads, AType expected, Solver s){
-    
-    rel[loc key, IdRole idRole, AType atype] filteredOverloads = {};
-    rel[loc key, IdRole idRole, AType atype] unResolvedConstructorOverloads = {};
-    for(tup:<_, _, tp> <- overloads){
+rel[loc key, IdRole idRole, AType atype] checkAndFilterOverloads(Tree expr, rel[loc, IdRole, AType] overloads, AType expected, Solver s)
+    = filterOverloadsByAType(overloads, checkAndFilterOverloadTypes(expr, overloads, expected, s));
+
+set[AType] checkAndFilterOverloadTypes(Tree expr, rel[loc key, IdRole idRole, AType atype] overloads, AType expected, Solver s) {
+    set[AType] filteredTypes = {};
+    set[AType] unResolvedConstructorOverloadTypes = {};
+    for(tp <- overloads<2>){
         if(isValueAType(expected)){
-            filteredOverloads += tup;
+            filteredTypes += tp;
             if(isConstructorAType(tp) || isADTAType(tp)){
-                unResolvedConstructorOverloads += tup;
+                unResolvedConstructorOverloadTypes += tp;
             }
         } else if(asubtype(tp, expected)){
-            filteredOverloads += tup;
+            filteredTypes += tp;
         } else if(isConstructorAType(tp) || isADTAType(tp)){
-            unResolvedConstructorOverloads += tup;
+            unResolvedConstructorOverloadTypes += tp;
         } 
     }
-    if(size(unResolvedConstructorOverloads) > 1){
-        adtNames = { getADTName(tp) | <_, _, tp>  <- unResolvedConstructorOverloads };
+
+    if(size(filterOverloadsByAType(overloads, unResolvedConstructorOverloadTypes)) > 1) {
+        adtNames = { getADTName(tp) | tp  <- unResolvedConstructorOverloadTypes };
         qualifyHint = size(adtNames) > 1 ? "you may use <intercalateOr(sort(adtNames))> as qualifier" : "";
         argHint = "<isEmpty(qualifyHint) ? "" : " or ">make argument type(s) more precise";
         msg = error(expr, "Expression `<expr>` is overloaded, to resolve it <qualifyHint><argHint>");
         s.report(msg);
     }
-    return filteredOverloads;
+    return filteredTypes;
 }
 
 void(Solver) makeVarInitRequirement(Variable var)
@@ -122,8 +130,8 @@ void(Solver) makeVarInitRequirement(Variable var)
             initialTypeU = instantiateRascalTypeParameters(var, initialTypeU, bindings, s);
             if(s.isFullyInstantiated(initialTypeU)){
                 if(overloadedAType(overloads) := initialTypeU){
-                    filteredOverloads = checkAndFilterOverloads(var.initial, overloads, varTypeU, s);
-                    for(<_, _, tp> <- filteredOverloads){
+                    types = checkAndFilterOverloadTypes(var.initial, overloads, varTypeU, s);
+                    for(tp <- types){
                         s.requireSubType(tp, varTypeU, error(var, "Initialization of %q should be subtype of %t, found overloaded type %t", "<var.name>", var.name, deUnique(initialTypeU)));
                     }
                 } else {
@@ -139,17 +147,13 @@ void(Solver) makeVarInitRequirement(Variable var)
 void(Solver) makeNonVoidRequirement(Tree t, str msg)
     = void(Solver s) { checkNonVoid(t, s, msg ); };
 
-void(Solver) makeNonVoidNonOverloadedRequirement(Tree t, str msg)
-    = void(Solver s) {
-        checkNonVoid(t, s, msg ); 
-        if(isOverloadedAType(s.getType(t))) s.report(error(t, msg + " is ambiguous and should be resolved"));
-    };
-
 AType unaryOp(str op, AType(Tree, AType, Solver) computeType, Tree current, AType t1, Solver s, bool maybeVoid=false){
 
     requireFullyInstantiated(s, t1);
 
     if(overloadedAType(rel[loc, IdRole, AType] overloads) := t1){
+        // A void alternative would otherwise be silently dropped by the loop below
+        if(hasVoidAlternative(t1)) s.report(error(current, "%q cannot be applied to argument of type `void`", op));
         bin_overloads = {};
         for(<key, idr, tp> <- overloads){
             try {
@@ -168,6 +172,9 @@ AType unaryOp(str op, AType(Tree, AType, Solver) computeType, Tree current, ATyp
 AType binaryOp(str op, AType(Tree, AType, AType, Solver) computeType, Tree current, AType t1, AType t2, Solver s){
 
     requireFullyInstantiated(s, t1, t2);
+
+    // Checked before the overload loops below, since they would silently drop a void alternative
+    if(hasVoidAlternative(t1) || hasVoidAlternative(t2)) s.report(error(current, "%q cannot be applied to argument of type `void`", op));
 
     if(overloadedAType(rel[loc, IdRole, AType] overloads) := t1){
         bin_overloads = {};
@@ -194,13 +201,15 @@ AType binaryOp(str op, AType(Tree, AType, AType, Solver) computeType, Tree curre
         if(isEmpty(bin_overloads)) s.report(error(current, "%q cannot be applied to %t and %t", op, t1, t2));
         return overloadedAType(bin_overloads);
     }
-    if(isVoidAType(t1) || isVoidAType(t2)) s.report(error(current, "%q cannot be applied to argument of type `void`", op));
     return computeType(current, t1, t2, s);
 }
 
 AType ternaryOp(str op, AType(Tree, AType, AType, AType, Solver) computeType, Tree current, AType t1, AType t2, AType t3, Solver s){
 
     requireFullyInstantiated(s, t1, t2, t3);
+
+    // Checked before the overload loops below, since they would silently drop a void alternative
+    if(hasVoidAlternative(t1) || hasVoidAlternative(t2) || hasVoidAlternative(t3)) s.report(error(current, "%q cannot be applied to argument of type `void`", op));
 
     if(overloadedAType(rel[loc, IdRole, AType] overloads) := t1){
         tern_overloads = {};
@@ -240,12 +249,11 @@ AType ternaryOp(str op, AType(Tree, AType, AType, AType, Solver) computeType, Tr
         if(isEmpty(tern_overloads)) s.report(error(current, "%q cannot be applied to %t, %t, and %t", op, t1, t2, t3));
         return overloadedAType(tern_overloads);
     }
-    if(isVoidAType(t1) || isVoidAType(t2) || isVoidAType(t3)) s.report(error(current, "%q cannot be applied to argument of type `void`", op));
     return computeType(current, t1, t2, t3, s);
 }
 
 AType computeADTType(Tree current, str adtName, loc scope, AType retType, list[AType] formals, list[Keyword] kwFormals, actuals, keywordArguments, list[bool] identicalFormals, Solver s){
-    //println("---- <current>, identicalFormals: <identicalFormals>");
+    // println("---- <current>, identicalFormals: <identicalFormals>");
     requireFullyInstantiated(s, retType);
     nactuals = size(actuals); nformals = size(formals);
     if(nactuals != nformals){
@@ -321,6 +329,7 @@ AType computeADTReturnType(Tree current, str adtName, loc scope, list[AType] for
             } else
                 continue;
         }
+        
         s.requireComparable(aiU, iformalsU[i], error(current, "Argument %v should have type %t, found %t", i, formalTypesU[i], aiU));
     }
     adtType = s.getTypeInScopeFromName(adtName, scope, dataOrSyntaxRoles);
@@ -338,7 +347,7 @@ AType computeADTReturnType(Tree current, str adtName, loc scope, list[AType] for
     list[AType] parameters = [];
     if(overloadedAType(rel[loc, IdRole, AType] overloads) := adtType){
        params = {};
-       for(<_, _, tp> <- overloads){
+       for(tp <- overloads<2>){
         if(isADTAType(tp)) params += toSet(getADTTypeParameters(tp));
        }
        parameters = toList(params);
@@ -400,8 +409,12 @@ void checkExpressionKwArgs(list[Keyword] kwFormals, (KeywordArguments[Expression
               continue next_arg;
            }
         }
-        availableKws = [ info("Available keyword parameter: `<prettyAType(kw.fieldType)> <kw.fieldName>` in `<kw.definingModule>`", |unknown:///|) | Keyword kw <- kwFormals ];
-        msgs += error(kwa, "Undefined keyword argument %q", kwName, causes=availableKws);
+
+        availableKws = [ action(
+                            title="Change to available keyword parameter: `<prettyAType(kw.fieldType)> <kw.fieldName>` in `<kw.definingModule>`",
+                            edits=[changed([replace(kwa.name.src, "<kw.fieldName>")])])
+                        | Keyword kw <- kwFormals ];
+        msgs += error(kwa, "Undefined keyword argument %q", kwName, fixes=availableKws);
     }
     s.reports(msgs);
 }
@@ -462,7 +475,7 @@ list[Keyword] getCommonKeywords(aadt(str adtName, list[AType] parameters, _), lo
 
 }
 
-list[Keyword] getCommonKeywords(overloadedAType(rel[loc, IdRole, AType] overloads), loc scope, Solver s) = [ *getCommonKeywords(adt, scope, s) | <_, _, adt> <- overloads ];
+list[Keyword] getCommonKeywords(overloadedAType(rel[loc, IdRole, AType] overloads), loc scope, Solver s) = [ *getCommonKeywords(adt, scope, s) | adt <- overloads<2> ];
 default list[Keyword] getCommonKeywords(AType atype, loc scope, Solver s) = [];
 
 public AType computeFieldTypeWithADT(AType containerType, Tree field, loc scope, Solver s) {
@@ -470,9 +483,6 @@ public AType computeFieldTypeWithADT(AType containerType, Tree field, loc scope,
     containerType = unwrapAType(containerType);
     requireFullyInstantiated(s, containerType);
     fieldName = unescape("<field>");
-    if(isNonTerminalAType(containerType) && fieldName == "top"){
-        return isStartNonTerminalType(containerType) ? getStartNonTerminalType(containerType) : containerType;
-    }
     return s.getTypeInType(containerType, field, {fieldId(), keywordFieldId(), annoId()}, scope); // DURING TRANSITION: allow annoIds
 }
 
@@ -498,9 +508,7 @@ public AType computeFieldType(AType containerType, Tree field, loc scope, Solver
         }
     } else if(isSyntaxType(containerType)){
 
-        if(isStartNonTerminalType(containerType)){
-           return computeFieldTypeWithADT(getStartNonTerminalType(containerType), field, scope, s);
-        } else if(isIterType(containerType)){
+        if(isIterType(containerType)){
             if(containerType.alabel == fieldName){
                 return makeListType(getIterElementType(containerType));
             }
@@ -893,8 +901,6 @@ private AType do_computeSubtractionType(Tree current, AType t1, AType t2, Solver
         return numericArithTypes(t1, t2);
     }
     if(isDateTimeAType(t1) && isDateTimeAType(t2)) {
-        // TODO JV: why are we promoting the type parameter here?
-        // BTW, the difference between two DateTime's is _NOT_ a datetime but an integer or something that represents a Duration.
         return isSameTypeParameter(t1, t2) ? t1 : adatetime();
     }
     if(isListAType(t1) && isListAType(t2)){
@@ -903,8 +909,6 @@ private AType do_computeSubtractionType(Tree current, AType t1, AType t2, Solver
        return t1;
     }
 
-    // TODO JV: this is weird, what if it's a list of lists and you want to subtract something? Then the previous case already
-    // complains about incomparability...
     if(isListAType(t1)){
         s.requireComparable(getListElementType(t1), t2, error(current, "%v of type %t could never contain elements of type %t", isListRelAType(t1) ? "List Relation" : "List", t1, t2));
         return t1;
@@ -914,7 +918,6 @@ private AType do_computeSubtractionType(Tree current, AType t1, AType t2, Solver
         return t1;
     }
 
-    // TODO JV: same issue as with list
     if(isSetAType(t1)){
         s.requireComparable(getSetElementType(t1), t2, error(current, "%v of type %t could never contain elements of type %t", isRelAType(t1) ? "Relation" : "Set", t1, t2));
         return t1;
@@ -1197,10 +1200,6 @@ private AType getPatternType0(current: (Pattern) `<Pattern expression> ( <{Patte
     //clearBindings();    // <====
     subjectType = s.instantiate(subjectType);
 
-    if(isStartNonTerminalType(subjectType)){
-        subjectType = getStartNonTerminalType(subjectType);
-    }
-
     if(isStrAType(texp)){
         return computePatternNodeType(current, scope, pats, keywordArguments, s, subjectType);
     }
@@ -1263,19 +1262,18 @@ private bool acceptable(int i, AType a, AType b, list[bool] uninstantiated)
 
 tuple[rel[loc, IdRole, AType], list[bool]] filterOverloadedConstructors(rel[loc, IdRole, AType] overloads, list[AType] argTypes, AType subjectType, Solver s){
     int arity = size(argTypes);
-    rel[loc, IdRole, AType] filteredOverloads = {};
+    set[AType] filteredTypes = {};
     list[bool] identicalFields = [true | int _ <- [0 .. arity]];
 
     uninstantiated = [ !s.isFullyInstantiated(argTypes[i]) | int i <- [0 .. arity] ];
 
-    for(ovl:<loc _, IdRole _, AType tp> <- overloads){
-        if(acons(ret:aadt(_, list[AType] _, _), list[AType] fields, list[Keyword] _) := tp, comparable(ret, subjectType)){
-           if(size(fields) == arity && (arity == 0 || all(int i <- index(fields), acceptable(i, fields[i], argTypes[i], uninstantiated)))){
-            filteredOverloads += ovl;
-           }
+    for(tp:acons(ret:aadt(_, list[AType] _, _), list[AType] fields, list[Keyword] _) <- overloads<2>, comparable(ret, subjectType)) {
+        if(size(fields) == arity && (arity == 0 || all(int i <- index(fields), acceptable(i, fields[i], argTypes[i], uninstantiated)))){
+            filteredTypes += tp;
         }
     }
-    return <filteredOverloads, identicalFields>;
+
+    return <filterOverloadsByAType(overloads, filteredTypes), identicalFields>;
 }
 
 AType computePatternNodeType(Tree current, loc scope, list[Pattern] patList, (KeywordArguments[Pattern]) `<KeywordArguments[Pattern] keywordArgumentsPat>`, Solver s, AType subjectType){

@@ -112,9 +112,16 @@ list[Message] compile1(MODID moduleId, lang::rascal::\syntax::Rascal::Module M, 
         writeFile(testClassFile, the_test_class);
         if(compilerConfig.logWrittenFiles) println("Written: <testClassFile>"); 
     }
-      
-    writeBinaryValueFile(constantsFile, <size(constants), md5Hash(constants), constants>);
-    if(compilerConfig.logWrittenFiles) println("Written: <constantsFile>"); 
+    if(size(constants) > 0){
+        writeBinaryValueFile(constantsFile, <size(constants), md5Hash(constants), constants>, optimizeSharing = true);
+        if(compilerConfig.logWrittenFiles) println("Written: <constantsFile>"); 
+    } else {
+        try {
+            remove(constantsFile);
+        } catch e:{
+            throw "Could not remove constants file <constantsFile>: <e>";
+        }
+    }
            
     return tm.messages;
 }
@@ -166,31 +173,49 @@ list[Message] compile(list[str] qualifiedModuleNames, RascalCompilerConfig compi
 int main(
     PathConfig pcfg               = pathConfig(), 
     list[loc] \modules            = [],
-    bool logPathConfig            = false,
-    bool logImports               = false,
-    bool verbose                  = false,
-    bool logWrittenFiles          = false,
+    // Control message level
     bool warnUnused               = true,
     bool warnUnusedFormals        = true,
     bool warnUnusedVariables      = true,
     bool warnUnusedPatternFormals = true,
     bool infoModuleChecked        = false,
+
     bool errorsAsWarnings         = false,
-    bool warningsAsErrors         = false
+    bool warningsAsErrors         = false,
+
+    // Debugging options
+    bool verbose                  = false,
+    bool logImports               = false,
+    bool logWrittenFiles          = false,
+    bool logPathConfig            = false,
+   
+   // Code generation options
+    bool optimizeVisit            = true,         // Options for compiler developer
+    bool enableAsserts            = true,    
+    loc license                   = |unknown:///|
     ) {
 
     pcfg.generatedResources = pcfg.bin;
     pcfg.generatedTestResources = pcfg.bin;
 
     rascalConfig = rascalCompilerConfig(pcfg,
-        logPathConfig            = logPathConfig,
-        verbose                  = verbose,
-        logWrittenFiles          = logWrittenFiles,
         warnUnused               = warnUnused,
         warnUnusedFormals        = warnUnusedFormals,
         warnUnusedVariables      = warnUnusedVariables,
         warnUnusedPatternFormals = warnUnusedPatternFormals,
-        infoModuleChecked        = infoModuleChecked
+        infoModuleChecked        = infoModuleChecked,
+
+        errorsAsWarnings         = errorsAsWarnings,
+        warningsAsErrors         = warningsAsErrors,
+        
+        verbose                  = verbose,
+        logImports               = logImports,
+        logWrittenFiles          = logWrittenFiles,
+        logPathConfig            = logPathConfig,
+        
+        optimizeVisit            = optimizeVisit,
+        enableAsserts            = enableAsserts,
+        license                  = license
     );
 
     list[Message] messages = [];

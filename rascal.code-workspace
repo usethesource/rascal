@@ -1,0 +1,19 @@
+{
+	"folders": [
+		{
+			"path": "."
+		},
+		{
+			"path": "../typepal"
+		},
+		{
+			"path": "../compiled-rascal"
+		}
+	],
+	"settings": {
+		"files.watcherExclude": {
+			"/target/": true,
+			"/.git/": true,
+		},
+	}
+}

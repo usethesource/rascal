@@ -327,6 +327,7 @@ tuple[list[FailMessage] msgs, AType atype] handleTupleFields({TypeArg ","}+ tas,
             msgs += error(tas, "Non-well-formed tuple type, field #%v should not be `void`", i);
         }
     }
+    
     if (size(fieldTypes) == size(distinctLabels)){
         return <msgs, makeTupleType(fieldTypes)>;
     } else if(size(distinctLabels) == 0) {
@@ -336,7 +337,7 @@ tuple[list[FailMessage] msgs, AType atype] handleTupleFields({TypeArg ","}+ tas,
     } else if (size(distinctLabels) > 0) {
         return <msgs+[warning(tas, "Field name ignored, field names must be provided for all fields or for none")], makeTupleType([unset(tp, "alabel") | tp <- fieldTypes])>;
     }
-    return <[], avoid()>;
+    return <msgs, avoid()>;
 }
 
 void collect(current:(Type)`tuple [ < {TypeArg ","}+ tas > ]`, Collector c){
@@ -389,8 +390,17 @@ void collect(current:(Type)`type [ < {TypeArg ","}+ tas > ]`, Collector c){
 
 // ---- function type ---------------------------------------------------------
 
-tuple[list[FailMessage] msgs, AType atype] handleFunctionType({TypeArg ","}* _, AType returnType, list[AType] argTypes){
-    return <[], afunc(returnType, argTypes, [])>;
+tuple[list[FailMessage] msgs, AType atype] handleFunctionType({TypeArg ","}* tas, AType returnType, list[AType] argTypes){
+    // there can exist no functions that take a void parameter, 
+    // hence types with those void parameters represent an _empty set_ of values, 
+    // hence such function types are equivalent to `void`
+    msgs = [];
+    for(int i <- index(argTypes)){
+        if(isVoidAType(argTypes[i])){
+            msgs += error(tas, "Non-well-formed function type, argument #%v should not be `void`", i);
+        }
+    }
+    return isEmpty(msgs) ? <[], afunc(returnType, argTypes, [])> : <msgs, avoid()>;
 }
 
 @doc{Convert Rascal function types into their abstract representation.}
@@ -518,7 +528,7 @@ void collect(current:(Sym) `& <Nonterminal n>`, Collector c){
             c.use(n, {typeVarId() });
             //println("Use <pname> at <current@\loc>");
         } else {
-            c.define(pname, typeVarId(), n, defType(aparameter(pname,treeType, closed=closed)));
+            c.define(n, typeVarId(), n, defType(aparameter(pname,treeType, closed=closed)));
             //println("Define <pname> at <current@\loc>");
         }
         c.fact(current, n);
@@ -557,13 +567,13 @@ void collect(current:(Sym) `start [ <Nonterminal n> ]`, Collector c){
         AType(Solver s){
             adtType = getSyntaxType(n, s);
             s.requireTrue(isNonTerminalAType(adtType), error(current, "Expected a non-terminal type, found %t", adtType));
-            return \start(adtType);
+            return \start(adtType, contextFreeSyntax());
         });
     collect(n, c);
 }
 
 void collect(current:(Sym) `<Sym symbol> <NonterminalLabel n>`, Collector c){
-    un = unescape("<n>");
+    un = prettyPrintName("<n>");
     md5Contrib = [];
     if(!isEmpty(c.getStack(currentAlternative)) && <SyntaxDefinition adt, str cname, syms> := c.top(currentAlternative)){
         md5Contrib += [adt.defined, cname, syms];
@@ -571,11 +581,13 @@ void collect(current:(Sym) `<Sym symbol> <NonterminalLabel n>`, Collector c){
         throw "Cannot compute md5 for <current>";
     }
 
-    // TODO require symbol is nonterminal
-    c.define(un, fieldId(), n, defType([symbol],
+    // NB: by induction a non-terminal role is already required for symbol:
+    //   * either it is a Nonterminal name and the rule for Nonterminal covers this requirement
+    //   * or it is a more complex Sym which are non-terminals by definition
+
+    c.define(n, fieldId(), n, defType([symbol],
         AType(Solver s){
-            res = s.getType(symbol)[alabel=un];
-          return res;
+            return s.getType(symbol)[alabel=un];
         })[md5=normalizedMD5Hash([*md5Contrib, current])]);
 
     c.fact(current, n);
@@ -732,18 +744,27 @@ void collect(current:(Sym) `<Sym symbol> ! <NonterminalLabel n>`, Collector c){
     collect(symbol, c);
 }
 
-bool isTerminal((Sym) `<Sym symbol> @ <IntegerLiteral _>`) = isTerminal(symbol);
-bool isTerminal((Sym) `<Sym symbol> $`) = isTerminal(symbol);
-bool isTerminal((Sym) `^ <Sym symbol>`) = isTerminal(symbol);
-bool isTerminal((Sym) `<Sym symbol> ! <NonterminalLabel _>`) = isTerminal(symbol);
+bool isTerminalSym((Sym) `<Sym symbol> @ <IntegerLiteral _>`) = isTerminalSym(symbol);
+bool isTerminalSym((Sym) `<Sym symbol> $`) = isTerminalSym(symbol);
+bool isTerminalSym((Sym) `^ <Sym symbol>`) = isTerminalSym(symbol);
+bool isTerminalSym((Sym) `<Sym symbol> ! <NonterminalLabel _>`) = isTerminalSym(symbol);
+bool isTerminalSym((Sym) `<Sym symbol>  \>\> <Sym _>`) = isTerminalSym(symbol);
+bool isTerminalSym((Sym) `<Sym symbol>  !\>\> <Sym _>`) = isTerminalSym(symbol);
+bool isTerminalSym((Sym) `<Sym _>  \<\< <Sym symbol>`) = isTerminalSym(symbol);
+bool isTerminalSym((Sym) `<Sym _>  !\<\< <Sym symbol>`) = isTerminalSym(symbol);
 
-default bool isTerminal(Sym s)
-    = s is literal || s is caseInsensitiveLiteral || s is characterClass;
+bool isTerminalSym((Sym) `<Sym symbol>?`) = isTerminalSym(symbol);
+bool isTerminalSym((Sym) `( <Sym first> | <{Sym "|"}+ alternatives> )`)
+= isTerminalSym(first) && all(alt <- alternatives, isTerminalSym(alt));
+bool isTerminalSym((Sym) `(<Sym symbol1> <Sym symbol2>)`) = isTerminalSym(symbol1) && isTerminalSym(symbol2);
+
+bool isTerminalSym((Sym) `()`) = true;
+default bool isTerminalSym(Sym s) =  s is characterClass || s is literal || s is caseInsensitiveLiteral;
 
 void collect(current:(Sym) `<Sym symbol>  \>\> <Sym match>`, Collector c){
    c.calculate("follow", current, [symbol, match],
         AType(Solver s) {
-            s.requireTrue(isTerminal(match), warning(match, "Followed By (`\>\>`) requires literal or character class, found %v", match));
+            s.requireTrue(isTerminalSym(match), warning(match, "Followed By (`\>\>`) requires literal or character class, found %v", match));
             return AType::conditional(s.getType(symbol), {ACondition::\follow(s.getType(match)) });
         });
    collect(symbol, match, c);
@@ -752,9 +773,8 @@ void collect(current:(Sym) `<Sym symbol>  \>\> <Sym match>`, Collector c){
 void collect(current:(Sym) `<Sym symbol>  !\>\> <Sym match>`, Collector c){
    c.calculate("notFollow", current, [symbol, match],
         AType(Solver s) {
-            s.requireTrue(isTerminal(match), warning(match, "Not Followed By (`!\>\>`) requires literal or character class, found %v", match));
-            res = AType::conditional(s.getType(symbol), {ACondition::\not-follow(s.getType(match)) });
-            return res;
+            s.requireTrue(isTerminalSym(match), warning(match, "Not Followed By (`!\>\>`) requires literal or character class, found %v", match));
+            return AType::conditional(s.getType(symbol), {ACondition::\not-follow(s.getType(match)) });
         });
    collect(symbol, match, c);
 }
@@ -762,7 +782,7 @@ void collect(current:(Sym) `<Sym symbol>  !\>\> <Sym match>`, Collector c){
 void collect(current:(Sym) `<Sym match>  \<\< <Sym symbol>`, Collector c){
    c.calculate("precede", current, [match, symbol],
         AType(Solver s) {
-            s.requireTrue(isTerminal(match), warning(match, "Preceded By (`\<\<`) requires literal or character class, found %v", match));
+            s.requireTrue(isTerminalSym(match), warning(match, "Preceded By (`\<\<`) requires literal or character class, found %v", match));
             return AType::conditional(s.getType(symbol), {ACondition::\precede(s.getType(match)) });
         });
    collect(match, symbol, c);
@@ -771,7 +791,7 @@ void collect(current:(Sym) `<Sym match>  \<\< <Sym symbol>`, Collector c){
 void collect(current:(Sym) `<Sym match>  !\<\< <Sym symbol>`, Collector c){
    c.calculate("notPrecede", current, [match, symbol],
         AType(Solver s) {
-            s.requireTrue(isTerminal(match), warning(match, "Not Preceded By (`!\<\<`) requires literal or character class, found %v", match));
+            s.requireTrue(isTerminalSym(match), warning(match, "Not Preceded By (`!\<\<`) requires literal or character class, found %v", match));
             return AType::conditional(s.getType(symbol), {ACondition::\not-precede(s.getType(match)) });
         });
    collect(match, symbol, c);
@@ -812,7 +832,7 @@ void collect(current:(TypeVar) `& <Name n>`, Collector c){
             } else {
                 throw "collect TypeVar: currentAdt not found";
             }
-            c.define(pname, typeVarId(), n, defType(aparameter(pname, bound, closed=closed)));
+            c.define(n, typeVarId(), n, defType(aparameter(pname, bound, closed=closed)));
         }
         c.calculate("type parameter without bound", current, [n], AType (Solver s) { return s.getType(n)[closed=closed]; });
         return;
@@ -850,27 +870,28 @@ void collect(current: (TypeVar) `& <Name n> \<: <Type tp>`, Collector c){
             c.use(n, {typeVarId() });
             //if(debugTP)println("Use <pname> at <current@\loc>");
         } else {
-            c.define(pname, typeVarId(), n, defTypeCall([getLoc(tp)], AType(Solver s) {return aparameter(pname,s.getType(tp), closed=closed); }));
+            c.define(n, typeVarId(), n, defTypeCall([getLoc(tp)], AType(Solver s) {return aparameter(pname,s.getType(tp), closed=closed); }));
             //if(debugTP)println("Define <pname> at <current@\loc>");
         }
-        c.fact(current, n);
+        c.calculate("type parameter, 1", current, [n, tp], AType (Solver s) { return s.getType(n)[closed=closed]; });
     } else if(<true, bool closed> := useTypeParameters(c)){
         c.use(n, {typeVarId() });
-        c.calculate("xxx", current, [n], AType (Solver s) { return s.getType(n)[closed=closed]; });
+        c.calculate("type parameter, 2", current, [n, tp], AType (Solver s) { 
+                return s.getType(n)[closed=closed]; });
         //if(debugTP)println("Use <pname> at <current@\loc>");
     } else if(<true, rel[str, Type] tpbounds> := useBoundedTypeParameters(c)){
         if(!isEmpty(tpbounds[pname])){
             bnds = toList(tpbounds[pname]);
-            c.calculate("type parameter with bound", n, bnds,
+            c.calculate("type parameter with bound, 1", n, bnds + [tp],
                 AType(Solver s){
                     new_bnd = (avalue() | aglb(it, s.getType(bnd)) | bnd <- bnds);
                     return  aparameter(prettyPrintName(n), s.getType(new_bnd), closed=true);
                 });
         } else {
-            c.calculate("type parameter with bound", n, [tp], AType(Solver s){ return  aparameter(prettyPrintName(n), s.getType(tp), closed=true); });
+            c.calculate("type parameter with bound, 2", n, [tp], AType(Solver s){ return  aparameter(prettyPrintName(n), s.getType(tp), closed=true); });
         }
-        c.fact(current, n);
-    }
+        c.fact(current, tp);
+     }
 
     collect(tp, c);
 }

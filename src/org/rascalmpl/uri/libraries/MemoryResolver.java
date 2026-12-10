@@ -327,8 +327,9 @@ public class MemoryResolver implements ISourceLocationInputOutput {
 				throw new FileAlreadyExistsException(toPath);
 			}
 			target.replaceFile(toPath, old -> from.copy());
+		} else{
+			target.addFile(toPath, from.copy(), MemoryEntry::new);
 		}
-		target.addFile(toPath, from.copy(), MemoryEntry::new);
 	}
 
 }

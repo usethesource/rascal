@@ -137,10 +137,7 @@ ModuleStatus rascalTModelForLocs(
     list[str] mnames = [];
     mids = 
         for(mloc <- mlocs){
-            if(isRascalLogicalLoc(mloc)){
-                mnames += moduleId2moduleName(mloc);
-                append mloc;
-            } else 
+            assert !isRascalLogicalLoc(mloc) : "Unexpected logical location <mloc>";
             if(exists(mloc)){
                 try {
                     mname = getRascalModuleName(mloc, pcfg);
@@ -256,7 +253,7 @@ ModuleStatus rascalTModelForLocs(
             }
 
             compatible_with_all_imports = true;
-            any_tpl_outdated = any(m <- component, tplOutdated(m, pcfg));
+            any_tpl_outdated = any(m <- component, tplOutdated(m, ms));
             if(any_tpl_outdated){
                 for(m <- component){
                     ms = deleteProperty(m, ms, tpl_uptodate(), checked());
@@ -266,7 +263,7 @@ ModuleStatus rascalTModelForLocs(
                     m_compatible = false;
                     try {
                         <found, tm, ms> = getTModelForModule(m, ms);
-                        if(found && !tplOutdated(m, pcfg)){
+                        if(found && !tplOutdated(m, ms)){
                             imports_extends_m = imports_and_extends[m];
                    
                             <m_compatible, ms> = importsAndExtendsAreBinaryCompatible(tm, imports_extends_m, ms);
@@ -274,7 +271,7 @@ ModuleStatus rascalTModelForLocs(
                                 ms = addProperty(m, ms, tpl_uptodate(), checked(), bom_update_needed());
                             }
                         }
-                    } catch rascalTplVersionError(_,_,_,_): {
+                    } catch RascalTplVersionError(_,_,_,_): {
                          ms = addProperty(m, ms, tpl_version_error());
                         // m_compatible remains false
                     };
@@ -299,6 +296,14 @@ ModuleStatus rascalTModelForLocs(
                 // }
                 
                 <tm, ms> = rascalTModelComponent(component, ms);
+
+                // Convert `tm.facts` and `tm.defines` to a more efficient
+                // representation for later use
+                map[loc, AType] facts = tm.facts;
+                rel[str, AType] factsByPath = {<l.path, facts[l]> | loc l <- facts};
+                Defines defines = tm.defines;
+                rel[str, Define] definesByPath = {<d.defined.path, d> | Define d <- defines};
+
                 // moduleScopes += getModuleScopes(tm);
                 map[str,TModel] tmodels_for_component = ();
                 map[MODID,set[MODID]] m_imports = ();
@@ -318,28 +323,28 @@ ModuleStatus rascalTModelForLocs(
                         <success, pt, ms> = getModuleParseTree(m, ms);
                         if(success){
                             if(compilerConfig.infoModuleChecked){
-                                imsgs += [info("Checked <moduleId2moduleName(m)>", pt.header.name@\loc)];
+                                imsgs += [info("Checked <moduleId2moduleName(m)>", pt.header.name.src)];
                             }
                             check_imports:
                             for(imod <- pt.header.imports, imod has \module){
                                 iname = unescape("<imod.\module.name>");
                                 inameId = moduleName2moduleId(iname);
                                 if(hasProperty(inameId, ms, tpl_version_error(), rsc_not_found())){
-                                     imsgs += error("Rascal TPL version error for `<iname>`, no source found", imod@\loc);
+                                     imsgs += error("Rascal TPL version error for `<iname>`, no source found", imod.src);
                                 }
                                 if(inameId notin usedModules){
-                                   if(iname == "ParseTree" && implicitlyUsesParseTree(ms.moduleLocs[m].path, tm)){
+                                   if(iname == "ParseTree" && implicitlyUsesParseTree(ms.moduleLocs[m].path, factsByPath)){
                                      continue check_imports;
                                    }
-                                   if(ms.moduleLocs[inameId]? && ms.moduleLocs[m]? && implicitlyUsesLayoutOrLexical(ms.moduleLocs[m].path, ms.moduleLocs[inameId].path, tm)){
+                                   if(ms.moduleLocs[inameId]? && ms.moduleLocs[m]? && implicitlyUsesLayoutOrLexical(ms.moduleLocs[m].path, ms.moduleLocs[inameId].path, factsByPath)){
                                     continue check_imports;
                                    }
-                                   if(ms.moduleLocs[inameId]? && ms.moduleLocs[m]? && usesOrExtendsADT(ms.moduleLocs[m].path, ms.moduleLocs[inameId].path, tm)){
+                                   if(ms.moduleLocs[inameId]? && ms.moduleLocs[m]? && usesOrExtendsADT(ms.moduleLocs[m].path, ms.moduleLocs[inameId].path, factsByPath, definesByPath)){
                                     continue check_imports;
                                    }
                                    if((inameId in component || hasProperty(inameId, ms, checked())) && hasNotProperty(inameId, ms, rsc_not_found())){
                                     if(imod is \default){
-                                         imsgs += warning("Unused import of `<iname>`", imod@\loc);
+                                         imsgs += warning("Unused import of `<iname>`", imod.src);
                                        } //else { //TODO: maybe add option to turn off info messages?
                                          //imsgs += info("Extended module `<iname>` is unused in the current module", imod@\loc);
                                        //}
@@ -383,7 +388,7 @@ ModuleStatus rascalTModelForLocs(
         for(MODID mid <- topModuleIds){
             ms.messages[mid] = { error("Parse error", src) };
         }
-    } catch rascalTplVersionError(str moduleName, loc tpl, str version, str txt):{
+    } catch RascalTplVersionError(str moduleName, loc tpl, str version, str txt):{
         for(MODID mid <- topModuleIds){
             causes = [ info("Module `<moduleName>` has outdated Rascal TPL version <version>, no source found", tpl) ];
             ms.messages[mid] ? {} += { error("Import/extend of `<moduleName>` has <txt>", 
@@ -401,39 +406,61 @@ ModuleStatus rascalTModelForLocs(
     return clearTModelCache(ms);
 }
 
-bool implicitlyUsesParseTree(str modulePath, TModel tm){
-    return any(loc l <- tm.facts, l.path == modulePath, areified(_) <- tm.facts[l]);
+bool implicitlyUsesParseTree(str modulePath, rel[str, AType] factsByPath){
+    return any(areified(_) <- factsByPath[modulePath]);
 }
 
-bool implicitlyUsesLayoutOrLexical(str modulePath, str importPath, TModel tm){
-    return    any(loc l <- tm.facts, l.path == importPath, aadt(_,_,sr) := tm.facts[l], sr in {layoutSyntax(), lexicalSyntax()})
-           && any(loc l <- tm.facts, l.path == modulePath, aadt(_,_,contextFreeSyntax()) := tm.facts[l]);
+bool implicitlyUsesLayoutOrLexical(str modulePath, str importPath, rel[str, AType] factsByPath){
+    return    any(aadt(_,_,sr) <- factsByPath[importPath], sr in {layoutSyntax(), lexicalSyntax()})
+           && any(aadt(_,_,contextFreeSyntax()) <- factsByPath[modulePath]);
 }
 
-bool usesOrExtendsADT(str modulePath, str importPath, TModel tm){
-    usedADTs = { unset(tm.facts[l], "alabel") | loc l <- tm.facts, l.path == modulePath, aadt(_,_,_) := tm.facts[l] };
-    definedADTs = { unset(the_adt, "alabel") | Define d <- tm.defines, d.defined.path == modulePath, defType(the_adt:aadt(_,_,_)) := d.defInfo };
+bool usesOrExtendsADT(str modulePath, str importPath, rel[str, AType] factsByPath, rel[str, Define] definesByPath){
+    usedADTs = { unset(the_adt, "alabel") |  the_adt:aadt(_,_,_) <- factsByPath[modulePath] };
+    definedADTs = { unset(the_adt, "alabel") | Define d <- definesByPath[modulePath], defType(the_adt:aadt(_,_,_)) := d.defInfo };
     usedOrDefinedADTs = usedADTs + definedADTs;
-    res = any(loc l <- tm.facts, l.path == importPath, the_adt:aadt(_,_,_) := tm.facts[l], unset(the_adt, "alabel") in usedOrDefinedADTs);
+    res = any(the_adt:aadt(_,_,_) <- factsByPath[importPath], unset(the_adt, "alabel") in usedOrDefinedADTs);
     return res;
 }
 
 tuple[set[MODID], ModuleStatus] loadImportsAndExtends(set[MODID] moduleIds, ModuleStatus ms, Collector c, set[MODID] added){
     pcfg = ms.pathConfig;
+    
+    // Gather TModels to be added
+    map[loc, TModel] tms = (); // Keys of this map should be logical locations of the form `|rascal+module:///...|`
     for(<from, pathRole, imp> <- ms.paths, from in moduleIds){
-        if(imp notin added, imp notin moduleIds){
+        if(imp notin added, imp notin moduleIds, imp notin tms){
             if(hasProperty(imp, ms, tpl_uptodate())){
-                added += imp;
                 <found, tm, ms> = getTModelForModule(imp, ms);
-                try {
-                    if(pathRole == importPath()){
-                        tm.defines = {d | d <- tm.defines, d.idRole == moduleVariableId() ==> d.defInfo.vis == publicVis() };
-                    }
-                    c.addTModel(tm);
-                } catch wrongTplVersion(str reason): {
-                    ms.messages[imp] ? {} += { Message::error(reason, ms.moduleLocs[imp]) };
+                if(pathRole == importPath()){
+                    tm.defines = {d | d <- tm.defines, d.idRole == moduleVariableId() ==> d.defInfo.vis == publicVis() };
                 }
+                tms += (imp: tm);
             }
+        }
+    }
+
+    // Sort TModels. This is a workaround for #2934. The key observation is that merging of TModels using `c.addTModel`
+    // isn't commutative (because map union isn't, and the maps involved don't necessarily have disjoint keys). As a
+    // result, some orders in which TModels are merged cause problems (e.g., #2934), while other orders are harmless.
+    //
+    // The sorting below computes a harmless order of TModels by sorting all imported modules based on a "knowledge
+    // graph" among their TModels. Specifically, the TModel of module `A` "has knowledge about" the TModel of module `B`
+    // when the TModel of `A` knows how to map logical locations of `B` to physical locations. (The whole issue is that
+    // this knowledge may be wrong when `A` was typechecked against a different version of `B` than the version used in
+    // the current typecheck.) The TModel of `A` will be added first, including any `logical2physical` mappings of `B`
+    // it knows about. The TModel of `B` will be added second, overwriting the `logical2physical` mappings of `B`
+    // (necessarily right) that `A` previously contributed (possibly wrong).
+    rel[loc, loc] graph = {<from, to> | loc from <- tms, loc to <- tms, from != to, to in tms[from].logical2physical};
+    list[loc] toBeAdded = order(graph) + [l | loc l <- tms, /l !:= graph];
+
+    // Add TModels
+    for (loc l <- toBeAdded) {
+        try {
+            c.addTModel(tms[l]);
+            added += l; // Only when `addTModel` doesn't throw
+        } catch wrongTplVersion(str reason): {
+            ms.messages[l] ? {} += { Message::error(reason, ms.moduleLocs[l]) };
         }
     }
     return <added, ms>;
@@ -468,8 +495,8 @@ tuple[TModel, ModuleStatus] rascalTModelComponent(set[MODID] moduleIds, ModuleSt
         if(success){
             tagsMap = getTags(pt.header.tags);
 
-            if(hasIgnoreCompilerTag(tagsMap)) {
-                    ms.messages[mid] ? {} += { Message::info("Ignoring module <mid>", pt.header.name@\loc) };
+            if(ignoreForCompiler(tagsMap)) {
+                    ms.messages[mid] ? {} += { Message::info("Ignoring module <mid>", pt.header.name.src) };
                     ms = addProperty(mid, ms, ModuleProperty::ignored());
             }
             idTrees[mid] = pt;
@@ -609,17 +636,24 @@ we remove or rename keyword fields here, then they the client code must be adapt
 int main(
     list[loc] modules             = [],  // dirty modules to check 
     PathConfig pcfg               = pathConfig(),
-    bool logPathConfig            = false,
-    bool logImports               = false,
-    bool verbose                  = false,
-    bool logWrittenFiles          = false,
     bool warnUnused               = true,
     bool warnUnusedFormals        = true,
     bool warnUnusedVariables      = true,
     bool warnUnusedPatternFormals = true,
     bool infoModuleChecked        = false,
+
     bool errorsAsWarnings         = false,
-    bool warningsAsErrors         = false
+    bool warningsAsErrors         = false,
+
+    bool verbose                  = false,         // for each compiled module, module name and compilation time
+    bool logPathConfig            = false,
+    bool logImports               = false,
+    bool logWrittenFiles          = false,
+    
+   
+    bool optimizeVisit            = true,         // Options for compiler developer
+    bool enableAsserts            = true,
+    loc license                   = |unknown:///| // License header for generated code
 ) {
     if (verbose) {
         println("PathConfig:");
@@ -637,15 +671,23 @@ int main(
     pcfg.generatedTestSources   = pcfg.projectRoot + "gen/java";
 
     rascalConfig = rascalCompilerConfig(pcfg,
-        logPathConfig            = logPathConfig,
-        logImports               = logImports,
-        verbose                  = verbose,
-        logWrittenFiles          = logWrittenFiles,
         warnUnused               = warnUnused,
         warnUnusedFormals        = warnUnusedFormals,
         warnUnusedVariables      = warnUnusedVariables,
         warnUnusedPatternFormals = warnUnusedPatternFormals,
-        infoModuleChecked        = infoModuleChecked
+        infoModuleChecked        = infoModuleChecked,
+
+        errorsAsWarnings         = errorsAsWarnings,
+        warningsAsErrors         = warningsAsErrors,
+
+        verbose                  = verbose,
+        logImports               = logImports,
+        logWrittenFiles          = logWrittenFiles,
+        logPathConfig            = logPathConfig,
+
+        optimizeVisit            = optimizeVisit,
+        enableAsserts            = enableAsserts,
+        license                  = license
     );
 
     list[ModuleMessages] messages = [];

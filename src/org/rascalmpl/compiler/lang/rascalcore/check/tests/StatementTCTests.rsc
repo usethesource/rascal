@@ -99,12 +99,28 @@ test bool WrongInsert() = unexpectedType("String vs = visit ([1,2,3]) {case 1: i
 
 // https://github.com/cwi-swat/rascal/issues/416
 
-test bool Issue416() = checkModuleOK("
-    module Issue416
-        data D = d(int i) | d();
-        D d(int i) { if (i % 2 == 0) fail d; else return d();}
-    ");
+test bool Issue416() = checkModuleOK(
+    "module Issue416
+    '   data D = d(int i) | d();
+    '   D d(int i) { if (i % 2 == 0) fail d; else return d();}");
 
 // https://github.com/cwi-swat/rascal/issues/432
 
 test bool Issue432() = unexpectedType("set[value] s := {} && s\<0\> == {};"); 
+
+test bool IfConditions() = checkModuleOK("
+    module IfConditions
+
+    data RuntimeException
+        = PathNotFound(loc location)
+        | PathNotFound(set[loc] locs);
+
+    bool exists(loc f);
+
+    public loc find(str name, list[loc] path) throws PathNotFound {
+        if (dir \<- path, f := dir + \"/\<name\>\", exists(f)) {
+            return f;
+        }
+        throw PathNotFound({dir + \"/\<name\>\" | dir \<- path});
+    }
+");

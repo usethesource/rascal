@@ -58,10 +58,10 @@ data PathConfig(loc generatedResources=|unknown:///|, loc generatedSources=|unkn
 data Project
     = project(str name, map[str moduleName, str moduleText] modules, PathConfig pcfg);
 
-void clearMemory() { remove(|memory:///|, recursive = true); }
+void clearMemory() { remove(testRoot, recursive = true); }
 
 loc projectDir(str pname)
-    = |memory://<pname>/|;
+    = testRoot + pname;
 
 loc src(str pname)
     = projectDir(pname) + "src/";
@@ -150,7 +150,7 @@ Project setTPLVersionOfProject(str v, Project pd){
         for(loc f <- find(bin(pd.name), "tpl")){
             tm = readBinaryValueFile(#TModel, f);
             tm.rascalTplVersion = v;
-            writeBinaryValueFile(f, tm);
+            writeBinaryValueFile(f, tm, optimizeSharing = true);
         }
     } catch e: throw "setTPLVersionOfProject: <e>";
     return pd;

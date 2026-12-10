@@ -67,7 +67,7 @@ bool matches(str subject, str pat){
 
 tuple[str,str] extractModuleNameAndBody(str moduleText){
 	txt = trim(moduleText);
-	if(/module\s*<nm:[A-Z][A-Za-z0-9:]*>\s*<body:.*$>/s := txt){
+	if(/module\s*<nm:[A-Za-z0-9:\\]*>\s*<body:.*$>/s := txt){
 		return <nm, body>;
 	}
 	throw "Cannot extract module name from <moduleText>";
@@ -75,7 +75,7 @@ tuple[str,str] extractModuleNameAndBody(str moduleText){
 
 loc composeModule(str stmts){
     return writeModule(
-        "module TestModule
+        "module TestModule<md5Hash(stmts)[..5]>
         'value main(){
         '    <stmts>\n
         '    return true;
@@ -83,15 +83,20 @@ loc composeModule(str stmts){
 }
 
 void clearMemory() {
-	remove(|memory:///test-modules/|, recursive = true);
+	remove(testRoot, recursive = true);
 }
 str cleanName(str name)
-	= name[0] == "\\" ? name[1..] : name;
+	= replaceAll(name, "\\", "");
 
-loc writeModule(str moduleText){
+loc writeModule(str moduleText, str altName="", str altPath=""){
 	<mname, mbody> = extractModuleNameAndBody(moduleText);
-    mloc = |memory:///test-modules/<cleanName(mname)>.rsc|;
+	if(altName?){
+		mname = altName;
+	}
+	mname = replaceAll(mname, "::", "/");
+    mloc = testModulesRoot +  altPath + "<cleanName(mname)>.rsc";
     writeFile(mloc, moduleText);
+    parseModuleWithSpaces(mloc); // parse to assert that the module is syntactically valid
     return mloc;
 }
 
@@ -101,7 +106,7 @@ list[loc] writeModules(str modules...)
 void removeModule(str mname){
 	pcfg = getDefaultTestingPathConfig();
 	name = cleanName(mname);
-	remove(|memory:///test-modules/<name>.rsc|);
+	remove(testModulesRoot + "<name>.rsc");
 	remove(pcfg.generatedResources + "<name>.tpl");
 }
 
@@ -109,14 +114,13 @@ void printModules(){
 	println("\<\<\<\<");
 	for(f <- find(|memory:///|, "rsc")){
 		println("<f> <lastModified(f)>:
-				'<readFile(f)>");
+		        '<readFile(f)>");
 	}
 	for(f <- find(|memory:///|, "tpl")){
 		println("<f>: <lastModified(f)>");
 	}
 	println("\>\>\>\>");
 }
-
 
 set[Message] getErrorMessages(ModuleStatus r)
     =  { m | m <- getAllMessages(r), m is error };
@@ -138,11 +142,12 @@ ModuleStatus checkModule(str moduleText){
 	return  rascalTModelForLocs([mloc], rascalCompilerConfig(pathConfigForTesting())[infoModuleChecked=true][verbose=verbose], dummy_compile1);
 }
 
-bool checkStatementsAndFilter(str stmts, list[str] expected) {
+bool checkStatementsAndFilter(str stmts, list[str] expected, bool errorsAllowed = true) {
      msgs = getAllMessages(checkStatements(stmts));
 	 if (verbose) {
      	println(msgs);
 	 }
+	 if(!errorsAllowed && !isEmpty(msgs) && any(error(_,_) <- msgs)) return false;
      for(eitem <- msgs, str exp <- expected){
          if(matches(eitem.msg, exp))
                return true;
@@ -192,42 +197,42 @@ bool checkModulesOK(list[loc] modulesToCheck, PathConfig pathConfig = pathConfig
 }
 
 bool checkModuleOK(str moduleText, PathConfig pathConfig = pathConfigForTesting()){
-	<mname, mbody> = extractModuleNameAndBody(moduleText);
 	pathConfig.srcs += pathConfigForTesting().srcs;
 	mloc = writeModule(moduleText);
 	return checkModuleOK(mloc, pathConfig=pathConfig);
 }
 
 bool validateUseDefs(str moduleName, map[str, tuple[int, set[int]]] defuses, ModuleStatus ms){
+	result = true;
 	<found, pt, ms> = getModuleParseTree(moduleName2moduleId(moduleName), ms);
 	map[str,list[loc]] names = ();
 	map[loc, str] loc2name = ();
 	top-down-break visit(pt){
 		case Name nm: {
-			names["<nm>"] ? [] += [nm@\loc];
-			loc2name[nm@\loc] = "<nm>";
+			names["<nm>"] ? [] += [nm.src];
+			loc2name[nm.src] = "<nm>";
 		}
 		case QualifiedName nm: {
-			names["<nm>"] ? [] += [nm@\loc];
-			loc2name[nm@\loc] = "<nm>";
+			names["<nm>"] ? [] += [nm.src];
+			loc2name[nm.src] = "<nm>";
 		}
 		case Nonterminal nm: {
-			names["<nm>"] ? [] += [nm@\loc];
-			loc2name[nm@\loc] = "<nm>";
+			names["<nm>"] ? [] += [nm.src];
+			loc2name[nm.src] = "<nm>";
 		}
 
 		case NonterminalLabel nm: {
-			names["<nm>"] ? [] += [nm@\loc];
-			loc2name[nm@\loc] = "<nm>";
+			names["<nm>"] ? [] += [nm.src];
+			loc2name[nm.src] = "<nm>";
 		}
 	}
-	println("names:"); iprintln(names);
+	// println("names:"); iprintln(names);
 	<found, tm, ms> = getTModelForModule(moduleName, ms);
 	foundUseDefs = tm.useDef;
-	println("foundUseDefs:");
-	for(<u, d> <- foundUseDefs){
-		println("<readFile(u)>:<u> ==\> <d>");
-	}
+	// println("foundUseDefs:");
+	// for(<u, d> <- foundUseDefs){
+	// 	println("<readFile(u)>:<u> ==\> <d>");
+	// }
 	for(u <- domain(foundUseDefs)){
 		defs = foundUseDefs[u];
 		if(size(defs) != 1){
@@ -238,21 +243,24 @@ bool validateUseDefs(str moduleName, map[str, tuple[int, set[int]]] defuses, Mod
 		 <def, uses> = defuses[v];
 		 list[loc] occ = [];
 		 if(names[v]?) occ = names[v]; else throw "Name <v> not found in tree";
-		 if(!occ[def]?) throw "Missing define <def> for name <v>";
+		 if(!occ[def]?) {
+			println("Missing define <def> for name <v>");
+			result = false;
+		 }
 		 for(int u <- uses){
-			println("u = <u>");
+			// println("u = <u>");
 			if(!occ[u]?){
-				throw "Missing use <u> for <v>";
+				println("Missing use <u> for <v>");
+				result = false;
 			}
 			potentialDefs = foundUseDefs[occ[u]];
-			// We us containement here, give how the type chcker works at the moment.
-			// An equality test would be better.
-			if(isEmpty(potentialDefs) || !any(d <- potentialDefs, isContainedIn(occ[def], d, tm.logical2physical))){
-				throw "Missing def for use <u> of <v>";
+			if(isEmpty(potentialDefs) || !any(d <- potentialDefs, occ[def] == (tm.logical2physical[d] ? d))){
+				println("Missing def for use <u> of <v>");
+				result = false;
 			}
 		 }
 	}
-	return true;
+	return result;
 }
 
 bool useDefOK(str moduleText, map[str, tuple[int, set[int]]] defuses, PathConfig pathConfig = pathConfigForTesting()) {
@@ -324,7 +332,7 @@ list[str] unexpectedTypeMsgs = [
 		"Expected a binary relation, found _",
 		"Constructor _ is overloaded",
 		"Expression _ is overloaded",
-		"Base expression of field selection is ambiguous and should be resolved"
+		"Base expression _ of field selection should have a unique type"
 ];
 
 bool unexpectedTypeInModule(str moduleText, PathConfig pathConfig = getDefaultTestingPathConfig())
@@ -476,7 +484,9 @@ list[str] unexpectedDeclarationMsgs = [
 	"Non-well-formed _ type, labels must be distinct",
 	"Self import not allowed",
 	"Extend cycle not allowed",
-	"Mixed import/extend cycle not allowed"
+	"Mixed import/extend cycle not allowed",
+	"Module name _ is incompatible with its file location",
+	"Declaration clashes with other declaration of function _ with non-`void` result type"
 ];
 
 bool unexpectedDeclarationInModule(str moduleText, PathConfig pathConfig = getDefaultTestingPathConfig())
@@ -517,9 +527,40 @@ bool illegalUseInModule(str moduleText, PathConfig pathConfig = getDefaultTestin
 bool illegalUseInModule(loc mloc, PathConfig pathConfig = getDefaultTestingPathConfig())
 	= checkModuleAndFilter([mloc], illegalUseMsgs, pathConfig=pathConfig);
 
-
 bool illegalUse(str stmts) =
     checkStatementsAndFilter(stmts, illegalUseMsgs);
+
+// ---- ignored ------------------------------------------------------------
+
+list[str] ignoredMsgs = [
+	"Ignoring _"
+];
+
+bool ignoredInModule(str moduleText, PathConfig pathConfig = getDefaultTestingPathConfig())
+	= checkModuleAndFilter(moduleText, ignoredMsgs, pathConfig=pathConfig);
+
+bool ignoredInModule(loc mloc, PathConfig pathConfig = getDefaultTestingPathConfig())
+	= checkModuleAndFilter([mloc], ignoredMsgs, pathConfig=pathConfig);
+
+
+bool ignored(str stmts) =
+    checkStatementsAndFilter(stmts, ignoredMsgs);
+
+// ---- deprecated -----------------------------------------------------------
+
+list[str] deprecationMsgs = [
+	"Deprecated _"
+];
+
+bool deprecationInModule(str moduleText, PathConfig pathConfig = getDefaultTestingPathConfig())
+	= checkModuleAndFilter(moduleText, deprecationMsgs, pathConfig=pathConfig, errorsAllowed=false);
+
+bool deprecationInModule(loc mloc, PathConfig pathConfig = getDefaultTestingPathConfig())
+	= checkModuleAndFilter([mloc], deprecationMsgs, pathConfig=pathConfig, errorsAllowed=false);
+
+
+bool deprecated(str stmts) =
+    checkStatementsAndFilter(stmts, deprecationMsgs, errorsAllowed=false);
 
 // ---- nonVoidType ----------------------------------------------------------
 

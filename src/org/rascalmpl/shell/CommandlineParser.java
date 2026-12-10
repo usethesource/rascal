@@ -95,6 +95,7 @@ public class CommandlineParser {
                 Type expected = expectedTypes.get(label);
 
                 if (expected == null) {
+                    printMainHelpMessage(kwTypes);
                     throw new CommandlineError("unknown argument: " + label, kwTypes, name);
                 }
 
@@ -135,7 +136,10 @@ public class CommandlineParser {
                         IListWriter writer = vf.listWriter();
 
                         while (i + 1 < commandline.length && !commandline[i+1].startsWith("-")) {
-                            writer.append(parseCommandlineOption(name, expected.getElementType(), commandline[++i]));
+                            var cmd = commandline[++i];
+                            if (!cmd.isBlank()) {
+                                writer.append(parseCommandlineOption(name, expected.getElementType(), cmd));
+                            }
                         }
 
                         params.put(label, writer.done());
@@ -276,6 +280,8 @@ public class CommandlineParser {
             String explanation = parameterTypeExplanation(key, fields.get(key));
             out.println("    -" + String.format("%-" + maxLength + "." + key.length() + "s", key) + ": " + explanation);
         }
+
+        out.flush();
     }
 
     private String parameterTypeExplanation(String key, Type type) {
