@@ -448,7 +448,8 @@ tuple[list[FailMessage] msgs, AType atype] handleUserType(QualifiedName n, AType
     } else if (overloadedAType({<_,_,aadt(str name, ps, _)>, *_}) := baseType) {
         return <[error(n, "<n> is not uniquely resolvable.", 
                      causes=[info("<prettySyntaxRole(name, sr)>", l) | <loc l,_,aadt(_,_, SyntaxRole sr)> <- baseType.overloads],
-                     fixes=[action([changed(n.src, "<prettySyntaxRole(name, sr)>") | <loc l,_,aadt(_,_, SyntaxRole sr)> <- baseType.overloads], title="Pick <prettySyntaxRole(name, sr)>")])], 
+                     fixes=[action(edits=[changed(n.src.top, [replace(n.src, "<prettySyntaxRole(name, sr)>")])], title="Pick <prettySyntaxRole(name, sr)>") | <_,_,aadt(_,_, SyntaxRole sr)> <- baseType.overloads]
+                )],
                  aadt(name, ps, illegalSyntax())>;
     } else {
         return <[], baseType>;
