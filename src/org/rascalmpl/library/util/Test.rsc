@@ -10,6 +10,7 @@ This module provides a programmatic interface, and reports the test results
 as values. It can be handy to construct more UI components which interact
 with tests, but also to query larger volumes of failing tests.
 }
+@deprecated{Use ((util::Eval)) instead for better efficiency/configurability.}
 module util::Test
 
 import util::Eval;
