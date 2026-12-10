@@ -447,7 +447,8 @@ tuple[list[FailMessage] msgs, AType atype] handleUserType(QualifiedName n, AType
         return<msgs, aliased>;
     } else if (overloadedAType({<_,_,aadt(str name, ps, _)>, *_}) := baseType) {
         return <[error(n, "<n> is not uniquely resolvable.", 
-                     causes=[info("<prettySyntaxRole(name, sr)>", l) | <loc l,_,aadt(_,_, SyntaxRole sr)> <- baseType.overloads])], 
+                     causes=[info("<prettySyntaxRole(name, sr)>", l) | <loc l,_,aadt(_,_, SyntaxRole sr)> <- baseType.overloads],
+                     fixes=[action([changed(n.src, "<prettySyntaxRole(name, sr)>") | <loc l,_,aadt(_,_, SyntaxRole sr)> <- baseType.overloads], title="Pick <prettySyntaxRole(name, sr)>")])], 
                  aadt(name, ps, illegalSyntax())>;
     } else {
         return <[], baseType>;
@@ -485,9 +486,9 @@ void collectTypeWithoutParameters(current:(UserType) `<QualifiedName n>`, Collec
 @synopsis{special casing without using defaults}
 
 void collectNameInRoleContext(Type t: (Type) `<UserType u>`, Collector c, set[IdRole] roles) = collectNameInRoleContext(u, c, roles);
-void collectNameInRoleContext(Type t: (Type) `<Sym u>`, Collector c, set[IdRole] roles) = collectNameInRoleContext(u, c, roles);
+void collectNameInRoleContext(Type t: (Type) `<Sym u>`, Collector c, set[IdRole] _roles) = collect(u, c);
 
-default void collectNameInRoleContext(Type t, Collector c, set[IdRole] roles) = collect(t, c);
+default void collectNameInRoleContext(Type t, Collector c, set[IdRole] _roles) = collect(t, c);
 
 @synopsis{Convert Rascal user types into their abstract representation, but with a given IdRole context}
 void collectNameInRoleContext(current:(UserType) `<QualifiedName n>`, Collector c, set[IdRole] roles){
