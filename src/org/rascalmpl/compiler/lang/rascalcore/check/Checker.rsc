@@ -193,11 +193,6 @@ ModuleStatus rascalTModelForLocs(
     topModuleNames = mnames;
     try {
         ms = getImportAndExtendGraph(topModuleIds, ms);
-
-        // if(/error(_,_) := ms.messages){
-        //     return clearTModelCache(ms);
-        // }
-
         imports_and_extends = ms.paths<0,2>;
         <components, sorted> = stronglyConnectedComponentsAndTopSort(imports_and_extends);
         map[MODID, set[MODID]] module2component = (m : c | c <- components, m <- c);
@@ -268,7 +263,7 @@ ModuleStatus rascalTModelForLocs(
                    
                             <m_compatible, ms> = importsAndExtendsAreBinaryCompatible(tm, imports_extends_m, ms);
                             if(m_compatible){
-                                ms = addProperty(m, ms, tpl_uptodate(), checked(), bom_update_needed());
+                                ms = addProperty(m, ms, tpl_uptodate(), checked());
                             }
                         }
                     } catch RascalTplVersionError(_,_,_,_): {
@@ -403,7 +398,7 @@ ModuleStatus rascalTModelForLocs(
     }
 
     jobEnd(jobName);
-    return clearTModelCache(ms);
+    return ms;
 }
 
 bool implicitlyUsesParseTree(str modulePath, rel[str, AType] factsByPath){
@@ -474,7 +469,6 @@ tuple[TModel, ModuleStatus] rascalTModelComponent(set[MODID] moduleIds, ModuleSt
     map[MODID, Module] idTrees = ();
     for(MODID mid <- moduleIds){
         mname = moduleId2moduleName(mid);
-        ms = removeTModel(mid, ms);
         mloc = |unknown:///|(0,0,<0,0>,<0,0>);
         try {
             mloc = getRascalModuleLocation(mid, ms);
@@ -485,7 +479,6 @@ tuple[TModel, ModuleStatus] rascalTModelComponent(set[MODID] moduleIds, ModuleSt
             ms.messages[mid] = { err };
             ms = addProperty(mid, ms, rsc_not_found());
             tm = tmodel(modelName=mname, messages=[ err ]);
-            ms = addTModel(mid, tm, ms);
             return <tm, ms>;
         }
         if(!isRascalLogicalLoc(mloc) && (mloc.extension != "rsc" || isModuleLocationInLibs(mloc, pcfg))){
