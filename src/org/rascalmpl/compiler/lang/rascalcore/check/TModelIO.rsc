@@ -140,7 +140,7 @@ private TplFiles tplFiles = TplFiles() {
     }
 
     private value toStamp(loc l) {
-        return md5HashFile(l); // More robust than `lastModified` when multiple typecheckers run in parallel and possibly write TPL files for the same modules (e.g., in the integration tests)
+        return lastModified(l);
     }
 
     return TplFiles::files(TplFiles_write, TplFiles_read);
