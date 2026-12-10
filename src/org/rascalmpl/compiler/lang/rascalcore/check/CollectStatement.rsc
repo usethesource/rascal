@@ -270,6 +270,7 @@ void collect(current: (Statement) `insert <Statement expr>`, Collector c){
                      exprType = s.instantiate(exprType);
                      patType = s.instantiate(patType);
                   }
+                  checkNonVoid(expr, exprType, s, "Inserted value");
                   s.requireSubType(exprType, patType, error(expr, "Insert type should be subtype of %t, found %t", patType, exprType));
              });
           c.fact(current, expr);
@@ -392,6 +393,7 @@ void collect(current: (Statement) `append <DataTarget dataTarget> <Statement sta
                 c.setScopeInfo(scope, loopScope(), loopInfo(loopName1, appends + [current]));
                 //c.calculate("append type", current, [statement], AType(Solver s){ return s.getType(statement); });
                 c.fact(current, statement);
+                c.require("non-void append", statement, [statement], makeNonVoidRequirement(statement, "Appended value"));
                 collect(statement, c);
                 return;
              }
@@ -660,7 +662,9 @@ void collect(current:(Assignable) `<Assignable receiver> ? <Expression defaultEx
     collect(receiver, defaultExpression, c);
 }
 
-// | constructor       : Name name "(" {Assignable ","}+ arguments ")"
+void collect(current:(Assignable) `<Name name> ( <{Assignable ","}+ arguments> )`, Collector c) {
+    collect(name, arguments, c);
+}
 
 void collect(current:(Assignable) `\< <{Assignable ","}+ elements> \>`, Collector c){
     collect(elements, c);
@@ -1015,9 +1019,6 @@ private void requireAssignmentSubType(Tree current, AType a, AType b, FailMessag
 private AType computeFieldAssignableType(Statement current, AType receiverType, Tree field, str operator, AType rhs, loc scope, Solver s){
     //println("computeFieldAssignableType: <current>");
     fieldName = unescape("<field>");
-    if(isNonTerminalAType(receiverType) && fieldName == "top"){
-        return isStartNonTerminalType(receiverType) ? getStartNonTerminalType(receiverType) : receiverType;
-    }
     fieldType = s.getTypeInType(receiverType, field, {fieldId(), keywordFieldId()}, scope);
     updatedFieldType = computeAssignmentRhsType(current, fieldType, operator, rhs, s);
     requireAssignmentSubType(current, updatedFieldType, fieldType, error(current, "Field %q requires %t, found %t", fieldName, fieldType, updatedFieldType), s);
@@ -1054,7 +1055,6 @@ set[str] getNames(Statement s) = {prettyPrintName(nm) | /QualifiedName nm := s};
 
 private void checkAssignment(Statement current, constructor: (Assignable) `<Name name> ( <{Assignable ","}+ arguments> )` , str operator, Statement rhs, Collector c){
     c.report(error(current, "Constructor assignable is not supported by the compiler"));
-    collect(name, arguments, c);    
 }
 
 private void checkAssignment(Statement current, receiver: (Assignable) `\< <{Assignable ","}+ elements> \>`, str operator, Statement rhs, Collector c){
@@ -1167,7 +1167,7 @@ private AType computeAnnoAssignableType(Statement current, AType receiverType, N
     if (isNodeAType(receiverType) || isADTAType(receiverType) || isNonTerminalAType(receiverType)) {
         if(overloadedAType(rel[loc, IdRole, AType] overloads) := annoNameType){
             anno_overloads = {};
-            for(<key, annoId(), tp1> <- overloads, aanno(_, onType, tp2) := tp1, asubtype(receiverType, onType)){
+            for(<key, annoId(), tp1> <- overloads, aanno(_, onType, _) := tp1, asubtype(receiverType, onType)){
                anno_overloads += <key, annoId(), tp1>;
            }
             if(isEmpty(anno_overloads)) s.report(error(current, "Annotation on %t cannot be resolved from %t", receiverType, annoNameType));
@@ -1202,6 +1202,7 @@ private default list[QualifiedName] getReceiver(Assignable asg, Collector c) { t
 
 void collect(current:(Statement) `throw <Statement statement>`, Collector c){
     c.calculate("throw", current, [statement], AType(Solver _) { return avoid(); });
+    c.require("non-void throw", statement, [statement], makeNonVoidRequirement(statement, "Thrown value"));
     collect(statement, c);
 }
 
@@ -1228,6 +1229,7 @@ void collect(current: (Statement) `<Type varType> <{Variable ","}+ variables>;`,
                         c.report(error(initial, "Right-hand side of assignment does not always have a value"));
                     }
                 }
+                storeDisallowUseOfDef(var.name, initial, c);
                 c.enterLubScope(var);
                     c.require("initialization of `<var.name>`", initial, [initial, varType], makeVarInitRequirement(var));
                     collect(initial, c);

@@ -24,11 +24,6 @@ CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 }
-module lang::rascalcore::compile::Examples::Tst4  
-
-import ParseTree;
-
-syntax A = "a";
-test bool optEmpty() = value _ := parse(#(A?), "");
-
-test bool empty() = value _ := parse(#(), "");
+module lang::rascalcore::compile::Examples::Tst4   
+      
+void main() { }  

@@ -44,7 +44,7 @@ import String;
 
 // Generate a test class for a Rascal module
 
-str generateTestClass(str packageName, str className, list[MuFunction] functions, JGenie jg){
+str generateTestClass(str preamble, str packageName, str className, list[MuFunction] functions, JGenie jg){
     //jg.generatingTests(true);
     
     testMethods = "<for(f <- functions){>
@@ -52,7 +52,8 @@ str generateTestClass(str packageName, str className, list[MuFunction] functions
                   '";
     if(isEmpty(trim(testMethods))) return "";
     
-    res  = "<if(!isEmpty(packageName)){>package <packageName>;<}>
+    res  = "<preamble>
+           '<if(!isEmpty(packageName)){>package <packageName>;<}>
            'import java.util.*;
            'import java.util.stream.Stream;
            'import io.usethesource.vallang.*;
@@ -81,7 +82,7 @@ str generateTestClass(str packageName, str className, list[MuFunction] functions
            '    final GenerateActuals generator = new GenerateActuals(5, 5, 10);
            '
            '    public <className>Tests(){
-           '        super(new RascalExecutionContext(new InputStreamReader(System.in), new PrintWriter(System.out), new PrintWriter(System.err), null, null, <packageName>.<className>.class));
+           '        super(new RascalExecutionContext(new InputStreamReader(System.in), new PrintWriter(System.out), new PrintWriter(System.err), null, null));
            '        ModuleStore store = $rex.getModuleStore();
            '        store.importModule(<className>.class, this.$rex, <className>::new);   
            '        $me = store.getModule(<className>.class); 

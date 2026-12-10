@@ -33,6 +33,7 @@ module lang::rascalcore::check::BasicRascalConfig
 */
 
 import lang::rascal::\syntax::Rascal;
+import lang::rascalcore::compile::CompileTimeError;
 import Location;
 import util::SemVer;
 import String;
@@ -165,6 +166,15 @@ void storeAllowUseBeforeDef(Tree container, list[Tree] allowedParts, Collector c
     c.push(key_allow_use_before_def, <getLoc(container), cover([getLoc(allowed) | allowed <- allowedParts])>);
 }
 
+public str key_disallow_use_of_def = "disallow_use_of_def";
+
+void storeDisallowUseOfDef(Tree def, Tree disallowedUseTree, Collector c)
+    = storeDisallowUseOfDef(def, getLoc(disallowedUseTree), c);
+
+void storeDisallowUseOfDef(Tree def, loc disallowedUseRange, Collector c) {
+    c.push(key_disallow_use_of_def, <getLoc(def), disallowedUseRange>);
+}
+
 public str key_bom = "bill_of_materials";
 public str key_current_module = "current_module";
 public str key_pathconfig = "pathconfig";
@@ -182,9 +192,20 @@ str normalizedMD5Hash(value contribs...)
 bool isValidRascalTplVersion(str version)
     = equalVersion(version, currentRascalTplVersion);
 
+void validateRascalTplVersion(TModel tm, loc tpl) throws RascalTplVersionError {
+    str version = tm.rascalTplVersion;
+    if (!isValidRascalTplVersion(version)) {
+        str moduleName = tm.modelName;
+        str txt = "outdated Rascal TPL version <version> (required: <getCurrentRascalTplVersion()>; please update the `rascal` dependency in `pom.xml` to version <getMinimumRascalVersion()> or higher, and clear the `target` folder)";
+        throw RascalTplVersionError(moduleName, tpl, version, txt);
+    }
+}
+
 str getCurrentRascalTplVersion() = currentRascalTplVersion;
+str getMinimumRascalVersion() = minimumRascalVersion;
 
 str currentRascalTplVersion = "3.0.0";
+str minimumRascalVersion = "0.42.2";
 
 data TModel (
     str rascalTplVersion = "3.0.0"
@@ -207,14 +228,19 @@ data TypePalConfig(
     bool warnUnusedPatternFormals   = true,
     bool infoModuleChecked          = false,
 
-    loc reloc                       = |noreloc:///|,  // Unused
+    bool errorsAsWarnings           = false,
+    bool warningsAsErrors           = false,
+
+    loc reloc                       = |noreloc:///|,// Unused
 
     // Debugging options
-    bool verbose                    = true,    // for each compiled module, module name and compilation time
-    bool logImports                 = false,   // log all imported files
-    bool logWrittenFiles            = false,   // log all files written by compiler
-    bool logPathConfig              = false,    // log PathConfig that is used
+    bool verbose                    = true,         // for each compiled module, module name and compilation time
+    bool logImports                 = false,        // log all imported files
+    bool logWrittenFiles            = false,        // log all files written by compiler
+    bool logPathConfig              = false,        // log PathConfig that is used
 
-    bool optimizeVisit              = true,     // Options for compiler developer
-    bool enableAsserts              = true
+    // Code generation options
+    bool optimizeVisit              = true,         // Options for compiler developer
+    bool enableAsserts              = true,
+    loc license                     = |unknown:///| // License header for generated code
 );

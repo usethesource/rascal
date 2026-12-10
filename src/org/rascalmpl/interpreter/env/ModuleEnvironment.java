@@ -624,7 +624,7 @@ public class ModuleEnvironment extends Environment {
 	@Override
 	public void getAllFunctions(Type returnType, String name, List<AbstractFunction> collection) {
 		for (var function: lookupCachedFunctions(name)) {
-			if (function.getReturnType().comparable(returnType)) {
+			if (canProduce(function.getReturnType(), returnType)) {
 				collection.add(function);
 			}
 		}
@@ -792,10 +792,11 @@ public class ModuleEnvironment extends Environment {
 		}
 		
 		for (ModuleEnvironment mod : getImportedModulesResolved()) {
-			
-			list = mod.generalKeywordParameters.get(adt);
-			if (list != null) {
-				result.add(new GenericKeywordParameters(mod, list, mod.getStore().getKeywordParameters(adt)));
+			if (mod.generalKeywordParameters != null) {
+				list = mod.generalKeywordParameters.get(adt);
+				if (list != null) {
+					result.add(new GenericKeywordParameters(mod, list, mod.getStore().getKeywordParameters(adt)));
+				}
 			}
 		}
 		

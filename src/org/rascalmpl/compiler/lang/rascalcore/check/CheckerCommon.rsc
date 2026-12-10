@@ -251,12 +251,11 @@ tuple[bool,ModuleStatus] isModuleModified(MODID moduleId, datetime timestamp, Pa
     }
 }
 
-bool tplOutdated(MODID moduleId, PathConfig pcfg){
+bool tplOutdated(MODID moduleId, ModuleStatus ms){
     try {
-        qualifiedModuleName = moduleId2moduleName(moduleId);
-        mloc = getRascalModuleLocation(qualifiedModuleName, pcfg);
+        mloc = getRascalModuleLocation(moduleId, ms);
         if(endsWith(mloc.path, "tpl")) return false;
-        <found, tpl> = getTPLReadLoc(qualifiedModuleName, pcfg);
+        <found, tpl> = getTPLReadLoc(moduleId, ms.pathConfig);
         lmMloc = lastModified(mloc);
         lmTpl = lastModified(tpl);
         res = !found || lmMloc > lmTpl;
@@ -274,7 +273,6 @@ Module dummyModule = [Module] "module DummyModule";
 tuple[bool, Module, ModuleStatus] getModuleParseTree(MODID moduleId, ModuleStatus ms){
     assert isModuleId(moduleId) : "getModuleParseTree: <moduleId>";
     pcfg = ms.pathConfig;
-    qualifiedModuleName = moduleId2moduleName(moduleId);
     if(ms.parseTrees[moduleId]?){
         if(traceParseTreeCache) println("*** using cached parse tree for <moduleId>");
         return <true, ms.parseTrees[moduleId], ms>;
@@ -289,12 +287,13 @@ tuple[bool, Module, ModuleStatus] getModuleParseTree(MODID moduleId, ModuleStatu
             mloc = moduleId;
             try {
                 mloc = getRascalModuleLocation(moduleId, ms);
-                // Make sure we found a real source module (as opposed to a tpl module in a library
+                // Make sure we found a real source module (as opposed to a tpl module in a library)
                 if(isModuleLocationInLibs(mloc, pcfg)) {
                     ms = addProperty(moduleId, ms, tpl_from_library());
                     throw "No src or library module";
                 }
             } catch e: {
+                qualifiedModuleName = moduleId2moduleName(moduleId);
                 ms.messages[moduleId] ? {} += {error("Module `<qualifiedModuleName>` not found", mloc)};
                 ms.moduleLocs[moduleId] = mloc;
                 return <false, dummyModule, ms>;
@@ -318,12 +317,20 @@ tuple[bool, Module, ModuleStatus] getModuleParseTree(MODID moduleId, ModuleStatu
    }
 }
 
-loc getRascalModuleLocation(MODID moduleId, ModuleStatus ms){
-    if(moduleId in ms.moduleLocs){
-        loc l = ms.moduleLocs[moduleId];
-        if(!isRascalLogicalLoc(l)) return l;
+loc getRascalModuleLocation(MODID moduleId, ModuleStatus ms, loc ifThrows = |unknown:///|){
+    try {
+        if(moduleId in ms.moduleLocs){
+            loc l = ms.moduleLocs[moduleId];
+            if(!isRascalLogicalLoc(l)) return l;
+        }
+        return getRascalModuleLocation(moduleId2moduleName(moduleId), ms.pathConfig);
+    } catch e: {
+        if (ifThrows?) {
+            return ifThrows;
+        } else {
+            throw e;
+        }
     }
-    return getRascalModuleLocation(moduleId2moduleName(moduleId), ms.pathConfig);
 }
 
 /*
@@ -340,11 +347,11 @@ int tmodelCacheSize = 30; // should be > 0
 ModuleStatus clearTModelCache(ModuleStatus ms){
     todo = { mname | mname <- ms.status, hasProperty(mname, ms, bom_update_needed())};
     for(candidate <- ms.tmodelLIFO){
-        ms = removeOldestTModelFromCache(ms/*, updateBOMneeded=true*/);
+        ms = removeOldestTModelFromCache(ms);
         todo -= candidate;
     }
     for(candidate <- todo){
-        ms = removeTModel(candidate, ms/*, updateBOMneeded=true*/);
+        ms = removeTModel(candidate, ms);
         ms = deleteProperty(candidate, ms, bom_update_needed());
     }
     return ms;
@@ -360,44 +367,19 @@ rel[str,datetime,PathRole] makeBom(MODID moduleId, ModuleStatus ms){
            + { <qualifiedModuleName, getLastModified(moduleId, ms), importPath() > };
 }
 
-ModuleStatus updateBOM(MODID moduleId, ModuleStatus ms){
-    if(hasAnyProperty(moduleId, ms, rsc_not_found(), tpl_from_library())){
-        return ms;
-    }
-    <found, tm, ms> = getTModelForModule(moduleId, ms);
-    if(found){
-        
-        newBom = makeBom(moduleId, ms);
-        if(newBom != tm.store[key_bom]){
-            tm.store[key_bom] = newBom;
-            ms = deleteProperty(moduleId, ms, tpl_saved(), bom_update_needed());
-            ms = addTModel(moduleId, tm, ms);
-
-            if(ms.compilerConfig.logWrittenFiles) println("Updated BOM: <moduleId>");
-        }
-    } else{
-        println("Could not update BOM of <moduleId>");
-    }
-    return ms;
-}
-
-ModuleStatus removeTModel(MODID candidate, ModuleStatus ms, bool updateBOMneeded = false){
+ModuleStatus removeTModel(MODID candidate, ModuleStatus ms){
     assert isModuleId(candidate) : "removeTModel: <candidate>";
-    if(   updateBOMneeded
-       ||    candidate in ms.tmodels 
-          && !hasAnyProperty(candidate, ms, tpl_saved(), rsc_not_found(), tpl_from_library())
+    if(   candidate in ms.tmodels 
+       && !hasAnyProperty(candidate, ms, tpl_saved(), rsc_not_found(), tpl_from_library())
       ){
         pcfg = ms.pathConfig;
-        if(updateBOMneeded){
-            ms = updateBOM(candidate, ms);
-         } 
-         ms = deleteProperty(candidate, ms,  bom_update_needed());
+        ms = deleteProperty(candidate, ms,  bom_update_needed());
         <found, tplLoc> = getTPLWriteLoc(candidate, pcfg);
         tm = ms.tmodels[candidate];
         ms = addProperty(candidate, ms, tpl_saved());
         if(ms.compilerConfig.verbose) println("Saving tmodel for <moduleId2moduleName(candidate)> before removing from cache");
         try {
-            writeBinaryValueFile(tplLoc, tm);
+            writeBinaryValueFile(tplLoc, tm, optimizeSharing = true);
             if(traceTPL) println("Written <tplLoc>");
         } catch value e: {
             mloc = ms.moduleLocs[candidate] ? |unknown:///|;
@@ -408,10 +390,10 @@ ModuleStatus removeTModel(MODID candidate, ModuleStatus ms, bool updateBOMneeded
     return ms;
 }
 
-ModuleStatus removeOldestTModelFromCache(ModuleStatus ms, bool updateBOMneeded = false){
+ModuleStatus removeOldestTModelFromCache(ModuleStatus ms){
     if(size(ms.tmodelLIFO) > 0){
         candidate = ms.tmodelLIFO[-1];
-        ms = removeTModel(candidate, ms, updateBOMneeded=updateBOMneeded);
+        ms = removeTModel(candidate, ms);
         if(traceTModelCache) println("*** deleted tmodel <candidate>, tmodels: <size(ms.tmodels)>, lifo: <size(ms.tmodelLIFO)>");
         ms.tmodelLIFO = ms.tmodelLIFO[..-1];
     }
@@ -452,32 +434,32 @@ tuple[bool, TModel, ModuleStatus] getTModelForModule(MODID moduleId, ModuleStatu
     <found, tplLoc> = getTPLReadLoc(moduleId, pcfg);
     if(found){
         if(traceTPL) println("*** reading tmodel <tplLoc>");
-        tmVersion = "0.0.0";
         try {
             tm = readBinaryValueFile(ReifiedTModel, tplLoc);
-            tmVersion = tm.rascalTplVersion;
-            if(isValidRascalTplVersion(tmVersion)){
-                ms.tmodels[moduleId] = tm;
-                mloc = getRascalModuleLocation(moduleId, ms);
-                if(isModuleLocationInLibs(mloc, pcfg)){
-                    ms = addProperty(moduleId, ms, tpl_from_library());
-                }
-                ms = addProperty(moduleId, ms, tpl_uptodate(), tpl_saved());
-                //do not include errors from tm in ModuleStatus to avoid that they become persistent
-                ms.tmodelLIFO = [moduleId, *ms.tmodelLIFO];
-                return <true, tm, ms>;
-             }
+            validateRascalTplVersion(tm, tplLoc);
+            ms.tmodels[moduleId] = tm;
+            mloc = getRascalModuleLocation(moduleId, ms);
+            if(isModuleLocationInLibs(mloc, pcfg)){
+                ms = addProperty(moduleId, ms, tpl_from_library());
+            }
+            ms = addProperty(moduleId, ms, tpl_uptodate(), tpl_saved());
+            //do not include errors from tm in ModuleStatus to avoid that they become persistent
+            ms.tmodelLIFO = [moduleId, *ms.tmodelLIFO];
+            return <true, tm, ms>;
+        } catch e: RascalTplVersionError(_, _, _, _): { 
+            throw e;
         } catch e: {
             return <false, tmodel(modelName=moduleId2moduleName(moduleId), messages=[error("Cannot read TPL for <qualifiedModuleName>: <e>", tplLoc)]), ms>;
         }
-        msg = "outdated Rascal TPL version <tmVersion != "0.0.0" ? tmVersion + " " : "">(required: <getCurrentRascalTplVersion()>)";
-        throw rascalTplVersionError(qualifiedModuleName, tplLoc, tmVersion, msg);
     }
-    mloc = tplLoc;
-    try {
-        mloc = getRascalModuleLocation(moduleId, ms);
-    } catch _: /* ignore when this fails */;
+    mloc = getRascalModuleLocation(moduleId, ms, ifThrows = tplLoc);
     return <false, tmodel(modelName=qualifiedModuleName, messages=[error("Cannot read TPL for <qualifiedModuleName>", mloc)]), ms>;
+}
+
+map[MODID, TModel] getImportedAndExtendedTModelsForModule(MODID moduleId, ModuleStatus ms, bool includeImported = true, bool includeExtended = true) {
+    set[MODID] imported = includeImported ? ms.paths[moduleId, importPath()] : {};
+    set[MODID] extended = includeExtended ? ms.paths[moduleId, extendPath()] : {};
+    return (m: tm | MODID m <- imported + extended, <_, tm, _> := getTModelForModule(m, ms));
 }
 
 rel[loc from, PathRole r, loc to] getPaths(rel[MODID from, PathRole r, MODID to] paths, ModuleStatus ms){

@@ -99,13 +99,21 @@ public class Reflective {
 	public IString getLineSeparator() {
         return values.string(System.lineSeparator());
     }
+
+	private static RascalConfigMode mapConstructorToConfigMode(IConstructor mode) {
+		switch (mode.getName()) {
+			case "compiler": return RascalConfigMode.COMPILER;
+			case "interpreterExternal": return RascalConfigMode.INTERPRETER_EXTERNAL;
+			default: return RascalConfigMode.INTERPRETER;
+		}
+	}
 	
 	public IConstructor getProjectPathConfig(ISourceLocation projectRoot, IConstructor mode) {
 	    try {
 	        if (URIResolverRegistry.getInstance().exists(projectRoot)) {
 	            return PathConfig.fromSourceProjectRascalManifest(
 					projectRoot, 
-					mode.getName().equals("compiler") ? RascalConfigMode.COMPILER : RascalConfigMode.INTERPRETER,
+					mapConstructorToConfigMode(mode),
 					true).asConstructor();
 	        }
 	        else {
@@ -223,21 +231,9 @@ public class Reflective {
 	  }
 	
 	protected static char[] getResourceContent(ISourceLocation location) throws IOException{
-		char[] data;
-		Reader textStream = null;
-		
-		URIResolverRegistry resolverRegistry = URIResolverRegistry.getInstance();
-		try {
-			textStream = resolverRegistry.getCharacterReader(location);
-			data = InputConverter.toChar(textStream);
+		try (var textStream = URIResolverRegistry.getInstance().getCharacterReader(location)) {
+			return InputConverter.toChar(textStream);
 		}
-		finally{
-			if(textStream != null){
-				textStream.close();
-			}
-		}
-		
-		return data;
 	}
 	
 	public static ITree parseModuleWithSpaces(ISourceLocation loc) {

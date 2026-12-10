@@ -39,6 +39,7 @@ extend lang::rascal::\syntax::Rascal;
 import List;
 import Set;
 //import Node;
+import util::Memo;
 import String;
 
 data Keyword
@@ -89,14 +90,14 @@ data AType (str alabel = "")
      | avalue()
      ;
 
-@memo{expireAfter(minutes=5),maximumSize(1000)}
+@memo={expireAfter(minutes=5),maximumSize(1000)}
 AType overloadedAType(rel[loc, IdRole, AType] overloads){
-    if(all(<loc _, IdRole _, AType t> <- overloads, aadt(_, _, _) := t)){
+    if(all(t <- overloads<2>, aadt(_, _, _) := t)){
       str adtName = "";
       list[AType] adtParams = [];
       synRoles = {};
       nformals = -1;
-      for(<loc _, IdRole _, AType t> <- overloads, aadt(adtName1, params1, syntaxRole1) := t){
+      for(aadt(adtName1, params1, syntaxRole1) <- overloads<2>){
         if(!isEmpty(adtName) && adtName != adtName1) fail overloadedAType; // overloading of different ADTs.
         if(nformals >= 0 && size(params1) != nformals) fail overloadedAType; else nformals = size(params1);  // different type parameter arities
 
@@ -353,11 +354,8 @@ data AType
      | \iter-star-seps(AType atype, list[AType] separators, bool isLexical = false) // <16>
      | \alt(set[AType] alternatives) // <17>
      | \seq(list[AType] atypes)     // <18>
-     | \start(AType atype)
+     | \start(AType atype, SyntaxRole syntaxRole)
      ;
-
-//public AType \iter-seps(AType atype, [])  = \iter(atype);
-//public AType \iter-star-seps(AType atype, [])  = \iter-star(atype);
 
 // flattening rules
 public AType seq([*AType a, seq(list[AType] b), *AType c]) = AType::seq(a + b + c);

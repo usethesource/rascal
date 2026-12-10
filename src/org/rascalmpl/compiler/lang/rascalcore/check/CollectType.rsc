@@ -567,7 +567,7 @@ void collect(current:(Sym) `start [ <Nonterminal n> ]`, Collector c){
         AType(Solver s){
             adtType = getSyntaxType(n, s);
             s.requireTrue(isNonTerminalAType(adtType), error(current, "Expected a non-terminal type, found %t", adtType));
-            return \start(adtType);
+            return \start(adtType, contextFreeSyntax());
         });
     collect(n, c);
 }
@@ -587,8 +587,7 @@ void collect(current:(Sym) `<Sym symbol> <NonterminalLabel n>`, Collector c){
 
     c.define(n, fieldId(), n, defType([symbol],
         AType(Solver s){
-            res = s.getType(symbol)[alabel=un];
-          return res;
+            return s.getType(symbol)[alabel=un];
         })[md5=normalizedMD5Hash([*md5Contrib, current])]);
 
     c.fact(current, n);
@@ -745,18 +744,27 @@ void collect(current:(Sym) `<Sym symbol> ! <NonterminalLabel n>`, Collector c){
     collect(symbol, c);
 }
 
-bool isTerminal((Sym) `<Sym symbol> @ <IntegerLiteral _>`) = isTerminal(symbol);
-bool isTerminal((Sym) `<Sym symbol> $`) = isTerminal(symbol);
-bool isTerminal((Sym) `^ <Sym symbol>`) = isTerminal(symbol);
-bool isTerminal((Sym) `<Sym symbol> ! <NonterminalLabel _>`) = isTerminal(symbol);
+bool isTerminalSym((Sym) `<Sym symbol> @ <IntegerLiteral _>`) = isTerminalSym(symbol);
+bool isTerminalSym((Sym) `<Sym symbol> $`) = isTerminalSym(symbol);
+bool isTerminalSym((Sym) `^ <Sym symbol>`) = isTerminalSym(symbol);
+bool isTerminalSym((Sym) `<Sym symbol> ! <NonterminalLabel _>`) = isTerminalSym(symbol);
+bool isTerminalSym((Sym) `<Sym symbol>  \>\> <Sym _>`) = isTerminalSym(symbol);
+bool isTerminalSym((Sym) `<Sym symbol>  !\>\> <Sym _>`) = isTerminalSym(symbol);
+bool isTerminalSym((Sym) `<Sym _>  \<\< <Sym symbol>`) = isTerminalSym(symbol);
+bool isTerminalSym((Sym) `<Sym _>  !\<\< <Sym symbol>`) = isTerminalSym(symbol);
 
-default bool isTerminal(Sym s)
-    = s is literal || s is caseInsensitiveLiteral || s is characterClass;
+bool isTerminalSym((Sym) `<Sym symbol>?`) = isTerminalSym(symbol);
+bool isTerminalSym((Sym) `( <Sym first> | <{Sym "|"}+ alternatives> )`)
+= isTerminalSym(first) && all(alt <- alternatives, isTerminalSym(alt));
+bool isTerminalSym((Sym) `(<Sym symbol1> <Sym symbol2>)`) = isTerminalSym(symbol1) && isTerminalSym(symbol2);
+
+bool isTerminalSym((Sym) `()`) = true;
+default bool isTerminalSym(Sym s) =  s is characterClass || s is literal || s is caseInsensitiveLiteral;
 
 void collect(current:(Sym) `<Sym symbol>  \>\> <Sym match>`, Collector c){
    c.calculate("follow", current, [symbol, match],
         AType(Solver s) {
-            s.requireTrue(isTerminal(match), warning(match, "Followed By (`\>\>`) requires literal or character class, found %v", match));
+            s.requireTrue(isTerminalSym(match), warning(match, "Followed By (`\>\>`) requires literal or character class, found %v", match));
             return AType::conditional(s.getType(symbol), {ACondition::\follow(s.getType(match)) });
         });
    collect(symbol, match, c);
@@ -765,9 +773,8 @@ void collect(current:(Sym) `<Sym symbol>  \>\> <Sym match>`, Collector c){
 void collect(current:(Sym) `<Sym symbol>  !\>\> <Sym match>`, Collector c){
    c.calculate("notFollow", current, [symbol, match],
         AType(Solver s) {
-            s.requireTrue(isTerminal(match), warning(match, "Not Followed By (`!\>\>`) requires literal or character class, found %v", match));
-            res = AType::conditional(s.getType(symbol), {ACondition::\not-follow(s.getType(match)) });
-            return res;
+            s.requireTrue(isTerminalSym(match), warning(match, "Not Followed By (`!\>\>`) requires literal or character class, found %v", match));
+            return AType::conditional(s.getType(symbol), {ACondition::\not-follow(s.getType(match)) });
         });
    collect(symbol, match, c);
 }
@@ -775,7 +782,7 @@ void collect(current:(Sym) `<Sym symbol>  !\>\> <Sym match>`, Collector c){
 void collect(current:(Sym) `<Sym match>  \<\< <Sym symbol>`, Collector c){
    c.calculate("precede", current, [match, symbol],
         AType(Solver s) {
-            s.requireTrue(isTerminal(match), warning(match, "Preceded By (`\<\<`) requires literal or character class, found %v", match));
+            s.requireTrue(isTerminalSym(match), warning(match, "Preceded By (`\<\<`) requires literal or character class, found %v", match));
             return AType::conditional(s.getType(symbol), {ACondition::\precede(s.getType(match)) });
         });
    collect(match, symbol, c);
@@ -784,7 +791,7 @@ void collect(current:(Sym) `<Sym match>  \<\< <Sym symbol>`, Collector c){
 void collect(current:(Sym) `<Sym match>  !\<\< <Sym symbol>`, Collector c){
    c.calculate("notPrecede", current, [match, symbol],
         AType(Solver s) {
-            s.requireTrue(isTerminal(match), warning(match, "Not Preceded By (`!\<\<`) requires literal or character class, found %v", match));
+            s.requireTrue(isTerminalSym(match), warning(match, "Not Preceded By (`!\<\<`) requires literal or character class, found %v", match));
             return AType::conditional(s.getType(symbol), {ACondition::\not-precede(s.getType(match)) });
         });
    collect(match, symbol, c);

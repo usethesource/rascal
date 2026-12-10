@@ -75,14 +75,14 @@ public loc testModulesRoot = testRoot + "src";
 private int npc = 0;
 @synopsis{PathConfig for testing generated modules in |memory://test-modules/| in memory file system, not depending on any outside libraries.}
 @description{
-* gets source files exclusively from |memory://test-modules/| and |std:///| (for library code)
+* gets source files exclusively from |memory://test-modules/| and |project://rascal/src/org/rascalmpl/library/| (for library code)
 * generates bin files in the in-memory file system
 }
 public PathConfig getDefaultTestingPathConfig() {
     npc += 1;
     snpc = "<npc>";
     return pathConfig(
-        srcs = [ testModulesRoot, |std:///|  ],
+        srcs = [ testModulesRoot, |project://rascal/src/org/rascalmpl/library/|  ],
         bin = testRoot + "rascal-tests-bin-<snpc>",
         generatedSources = testRoot + "generated-test-sources-<snpc>",
         generatedResources = testRoot + "generated-test-resources-<snpc>",
@@ -104,7 +104,7 @@ public PathConfig getReleasedStandardLibraryTestingPathConfig() {
         bin = testRoot + "rascal-tests-bin-<snpc>",
         generatedSources = testRoot + "generated-test-sources-<snpc>",
         generatedResources = testRoot + "generated-test-resources-<snpc>",
-        libs = [ |lib://rascal| ]
+        libs = [ RASCAL ]
     );
 }
 
@@ -134,8 +134,8 @@ public PathConfig makePathConfig(list[loc] sources, list[loc] libraries, bool ke
         bin                    = COMPILED + (keep ? "/target/classes" : "rascal"),
         generatedSources       = COMPILED + "/src/main/java",
         generatedTestSources   = COMPILED + "/src/test/java/",
-        generatedResources     = COMPILED + (keep ? "/src/main/java" : "rascal"),
-        generatedTestResources = COMPILED + (keep ? "/src/test/java/" : "rascal"),
+        generatedResources     = COMPILED + (keep ? "/src/main/resources" : "rascal"),
+        generatedTestResources = COMPILED + (keep ? "/src/test/resources" : "rascal"),
         libs                   = libraries
     ); 
 }

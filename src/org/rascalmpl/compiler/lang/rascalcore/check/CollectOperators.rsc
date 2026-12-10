@@ -48,7 +48,7 @@ void collect(current: (Expression) `<Expression e> is <Name n>`, Collector c){
 
 private AType do_computeIsType(Tree current, AType t1, Solver s){               // TODO: check that name exists
     if(overloadedAType(rel[loc, IdRole, AType] overloads) := t1){
-        for(<_, _, tp> <- overloads){
+        for(tp <- overloads<2>){
            try return do_computeIsType(current, tp, s);
            catch checkFailed(_): /* ignore, try next */;
            catch NoBinding(): /* ignore, try next */;
@@ -67,7 +67,7 @@ void collect(current: (Expression) `<Expression e> has <Name n>`, Collector c){
 
 private AType _computeHasType(Tree current, AType t1, Solver s){
     if(overloadedAType(rel[loc, IdRole, AType] overloads) := t1){
-        for(<_, _, tp> <- overloads){
+        for(tp <- overloads<2>){
            try return _computeHasType(current, tp, s);
            catch checkFailed(_): /* ignore, try next */;
            catch NoBinding(): /* ignore, try next */;
@@ -205,6 +205,7 @@ private AType do_computeSpliceType(Tree current, AType t1, Solver s){
 void collect(current: (Expression)`[ <Type t> ] <Expression e>`, Collector c){
     c.calculate("asType", current, [t, e],
         AType(Solver s) { 
+            checkNonVoid(e, s, "Argument of parse expression `[_] _`");
             if(!(s.subtype(e, astr()) || s.subtype(e, aloc()))) s.report(error(e, "Expected `str` or `loc`, instead found %t", e));
             return s.getType(t);
         });
@@ -580,9 +581,6 @@ void computeMatchPattern(Expression current, Pattern pat, str operator, Expressi
         AType(Solver s) {
             subjectType = s.getType(expression);
             checkNonVoid(expression, subjectType, s, "Second argument of match operator _ := _");
-            if(isStartNonTerminalType(subjectType)){
-                subjectType = getStartNonTerminalType(subjectType);
-            }
             patType = getPatternType(pat, subjectType, scope, s);
             s.instantiate(subjectType);
             instantiateAndCompare(current, patType, subjectType, s);
@@ -590,9 +588,14 @@ void computeMatchPattern(Expression current, Pattern pat, str operator, Expressi
         });
     c.push(patternContainer, "match");
     if(operator == "!:=") c.enterScope(pat);  // wrap in extra scope to avoid that variables in pattern leak to surroundings
+    patternVars = introducedVars(pat, c)<1>;
     collect(pat, c);
     if(operator == "!:=") c.leaveScope(pat);
     c.pop(patternContainer);
+
+    for (p <- patternVars) {
+        storeDisallowUseOfDef(p, expression, c);
+    }
     collect(expression, c);
 }
 
@@ -649,7 +652,7 @@ void collect(current: (Expression) `<Pattern pat> \<- <Expression expression>`, 
                     s.fact(pat, patType);
              }
              if(overloadedAType(rel[loc, IdRole, AType] overloads) := elmType){
-                for(<_, _, tp> <- overloads){
+                for(tp <- overloads<2>){
                     if(comparable(patType, tp)) return abool();
                 }
                 s.report(error(pat, "Pattern of type %t cannot be used to enumerate over %t", patType, exprType));
@@ -671,6 +674,8 @@ AType computeEnumeratorElementType(Expression current, AType etype, Solver s) {
      etype = s.instantiate(etype);
      
      if(overloadedAType(rel[loc, IdRole, AType] overloads) := etype){
+        // A void alternative would otherwise be silently dropped by the loop below
+        checkNonVoid(current, etype, s, "Enumerated expression");
         filtered_overloads = {};
         for(<key, role, tp> <- overloads){
             try {
@@ -696,7 +701,7 @@ AType computeEnumeratorElementType(Expression current, AType etype, Solver s) {
     } else if (isOptType(etype)) {
         return getOptType(etype);
     } else if(overloadedAType(rel[loc, IdRole, AType] overloads) := etype){
-        for(<_, _, tp> <- overloads, isEnumeratorType(tp)){
+        for(tp <- overloads<2>, isEnumeratorType(tp)){
             try {
                 return computeEnumeratorElementType(current, tp, s);
             } catch checkFailed(list[FailMessage] _): /* do nothing and try next overload*/;
@@ -754,7 +759,7 @@ void collect(current: (Expression) `<Expression lhs> && <Expression rhs>`, Colle
     collect(lhs, rhs, c);
 }
 
-private set[str] introducedVars(Expression exp, Collector c){
+private rel[str, Tree] introducedVars(Expression exp, Collector c){
     if(exp is \bracket){
         return introducedVars(exp.expression, c);
     } else if (exp is match){
@@ -766,25 +771,25 @@ private set[str] introducedVars(Expression exp, Collector c){
     }
 }
 
-private set[str] introducedVars(Pattern e, Collector c){
+private rel[str, Tree] introducedVars(Pattern e, Collector c) {
     vars = {};
     top-down-break visit(e){
         case (Pattern) `<QualifiedName qualifiedName>`: {
              nm = prettyPrintName(qualifiedName);
-             if(nm[0] != "_" && !c.isAlreadyDefined(nm, qualifiedName)) vars += nm;
+             if(nm[0] != "_" && !c.isAlreadyDefined(nm, qualifiedName)) vars += <nm, qualifiedName>;
         }
         case (Pattern) `<Type _> <Name name>` : { 
              nm = prettyPrintName(name); 
-             if(nm[0] != "_") vars += nm;
+             if(nm[0] != "_") vars += <nm, name>;
         }
         case (Pattern) `<Name name> : <Pattern pattern>`: {
              nm = prettyPrintName(name); 
-             if(nm[0] != "_" && !c.isAlreadyDefined(nm, name)) vars += nm;
+             if(nm[0] != "_" && !c.isAlreadyDefined(nm, name)) vars += <nm, name>;
              vars += introducedVars(pattern, c);
         }
         case (Pattern) `<Type _> <Name name> : <Pattern pattern>`: {
              nm = prettyPrintName(name); 
-             if(nm[0] != "_") vars += nm;
+             if(nm[0] != "_") vars += <nm, name>;
              vars += introducedVars(pattern, c);
         }
         case (Pattern) `<Pattern expression> ( <{Pattern ","}* arguments> <KeywordArguments[Pattern] keywordArguments> )`: {
@@ -809,8 +814,8 @@ void collect(current: (Expression) `<Expression lhs> || <Expression rhs>`, Colle
             s.requireUnify(abool(), rhs, error(rhs, "Argument of || should be `bool`, found %t", rhs));
           });
           
-    introLhs = introducedVars(lhs, c);
-    introRhs = introducedVars(rhs, c);  
+    introLhs = introducedVars(lhs, c)<0>;
+    introRhs = introducedVars(rhs, c)<0>;
       
     collect(lhs, c);
     
@@ -842,6 +847,7 @@ void collect(current: (Expression) `<Expression condition> ? <Expression thenExp
         
         c.calculate("if expression", current, [condition, thenExp, elseExp],
             AType(Solver s){
+                checkNonVoid(condition, s, "Condition in conditional expression");
                 s.requireComparable(abool(), condition, error(condition, "Condition should be `bool`, found %t", condition));
                 checkNonVoid(thenExp, s, "Then part in conditional expression");
                 checkNonVoid(elseExp, s, "Else part in conditional expression");

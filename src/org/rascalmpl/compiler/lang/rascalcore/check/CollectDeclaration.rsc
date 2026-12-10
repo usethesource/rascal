@@ -82,7 +82,7 @@ void collect(Module current, Collector c){
 
     tagsMap = getTags(header.tags);
 
-    if(hasIgnoreCompilerTag(tagsMap)) {
+    if(ignoreForCompiler(tagsMap)) {
         c.report(info(header.name, "Ignoring module <mname>"));
         return;
     }
@@ -112,7 +112,7 @@ list[CodeAction] moduleNameProposal(QualifiedName moduleName, str proposedName)
 FailMessage moduleNameMessage(loc mloc, QualifiedName qualifiedModuleName, str mname, PathConfig pcfg){
     msg = error(qualifiedModuleName, "Module name `%v` is incompatible with its file location: %v", mname, mloc.top);
     try {
-        proposal = getRascalModuleName(mloc, pcfg);
+        proposal = moduleId2moduleName(mloc);
         msg.fixes = moduleNameProposal(qualifiedModuleName, proposal);
     } catch _: /* ignore any exceptions */;
     return msg;
@@ -164,19 +164,33 @@ void collect(Toplevel toplevel, Collector c){
 
 void collect(current: (Import) `import <ImportedModule m> ;`, Collector c){ // TODO: warn about direct self-import
     c.addPathToDef(m, {moduleId()}, importPath());
+    c.require("type of import `<m>`", current, [m],
+        void(Solver s) {
+            if (mt:amodule(mname) := s.getType(m), mt.deprecationMessage?) {
+                msg = mt.deprecationMessage;
+                s.report(warning(m, "Deprecated module %v%v", mname, isEmpty(msg) ? "" : ": <msg>"));
+            }
+        });
 }
 
 // ---- extend ----------------------------------------------------------------
 
 void collect(current: (Import) `extend <ImportedModule m> ;`, Collector c){
     c.addPathToDef(m, {moduleId()}, extendPath());
+    c.require("type of extend `<m>`", current, [m],
+    void(Solver s) {
+        if (mt:amodule(mname) := s.getType(m), mt.deprecationMessage?) {
+            msg = mt.deprecationMessage;
+            s.report(warning(m, "Deprecated module %v%v", mname, isEmpty(msg) ? "" : ": <msg>"));
+        }
+    });
 }
 
 // ---- variable declaration --------------------------------------------------
 
 void collect(current: (Declaration) `<Tags tags> <Visibility visibility> <Type varType> <{Variable ","}+ variables> ;`, Collector c){
     tagsMap = getTags(tags);
-    if(hasIgnoreCompilerTag(tagsMap)) {
+    if(ignoreForCompiler(tagsMap)) {
         c.report(info(current, "Ignoring variable declaration"));
         return;
     }
@@ -203,6 +217,7 @@ void collect(current: (Declaration) `<Tags tags> <Visibility visibility> <Type v
                         c.report(error(initial, "Right-hand side of assignment does not always have a value"));
                     }
                 }
+                storeDisallowUseOfDef(var.name, initial, c);
                 c.require("initialization of `<vname>`", initial, [initial, varType], makeVarInitRequirement(var));
                 collect(initial, c);
             }
@@ -226,7 +241,7 @@ void collect(current: (Declaration) `<Tags tags> <Visibility visibility> anno <T
     c.report(warning(current, "Annotations are deprecated, use keyword fields instead"));
 
     tagsMap = getTags(tags);
-    if(hasIgnoreCompilerTag(tagsMap)) {
+    if(ignoreForCompiler(tagsMap)) {
         c.report(info(current, "Ignoring anno declaration for `<pname>`"));
         return;
     }
@@ -257,6 +272,7 @@ void collect(current: (KeywordFormal) `<Type kwType> <Name name> = <Expression e
     c.calculate("keyword formal", current, [kwType, expression],
         AType(Solver s){
             expType = s.getType(expression);
+            checkNonVoid(expression, expType, s, "Default expression");
             // reduce any type parameters in default expression to avoid
             expType = visit(expType) {
                 case p:aparameter(pname, _) => avoid()
@@ -281,7 +297,7 @@ void collect(current: (FunctionDeclaration) `<FunctionDeclaration decl>`, Collec
     ppfname = prettyPrintName(fname);
     modifiers = ["<m>" | m <- signature.modifiers.modifiers];
     tagsMap = getTags(decl.tags);
-    if(hasIgnoreCompilerTag(tagsMap)) {
+    if(ignoreForCompiler(tagsMap)) {
         c.report(info(fname, "Ignoring function declaration for `<decl.signature.name>`"));
         return;
     }
@@ -422,6 +438,7 @@ void collect(current: (FunctionDeclaration) `<FunctionDeclaration decl>`, Collec
                         s.requireUnify(condType, abool(), error(cond, "Cannot unify condition with `bool`, found %t", cond));
                         condType = s.instantiate(condType);
                     }
+                    checkNonVoid(cond, condType, s, "Condition");
                     s.requireSubType(cond, abool(), error(cond, "Condition should be `bool`, found %t", cond));
                 }
             });
@@ -634,7 +651,7 @@ private tuple[set[str], rel[str,Type]] computeBoundsAndDefineTypeParams(Signatur
         }
     }
     if(!isEmpty(missing)){
-        missing = {"&<m>" | m <- missing };
+        missing = {"&<m>" | str m <- missing };
         c.report(error(signature, "Type parameter(s) %v in return type of function %q not bound by its formal parameters", missing, signature.name));
     }
 
@@ -753,7 +770,7 @@ void collect(current: (Statement) `return <Statement statement>`, Collector c){
 void collect (current: (Declaration) `<Tags tags> <Visibility visibility> alias <QualifiedName name> = <Type base>;`, Collector c){
     aliasName = prettyPrintName(name);
     tagsMap = getTags(tags);
-    if(hasIgnoreCompilerTag(tagsMap)) {
+    if(ignoreForCompiler(tagsMap)) {
         c.report(info(name, "Ignoring alias declaration for `<aliasName>`"));
         return;
     }
@@ -771,7 +788,7 @@ void collect (current: (Declaration) `<Tags tags> <Visibility visibility> alias 
     aliasName = prettyPrintName(name);
     tagsMap = getTags(tags);
 
-    if(hasIgnoreCompilerTag(tagsMap)) {
+    if(ignoreForCompiler(tagsMap)) {
         c.report(info(name, "Ignoring alias declaration for `<aliasName>`"));
         return;
     }

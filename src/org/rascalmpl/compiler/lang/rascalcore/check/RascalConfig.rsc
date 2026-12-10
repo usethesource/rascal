@@ -39,6 +39,7 @@ import lang::rascalcore::compile::muRascal::AST;
 import lang::rascalcore::check::CheckerCommon;
 import lang::rascalcore::check::BasicRascalConfig;
 import lang::rascalcore::check::ModuleLocations;
+import lang::rascalcore::check::LogicalLocations;
 
 import Location;
 import util::FileSystem;
@@ -55,6 +56,7 @@ import Map;
 import Set;
 import Relation;
 import String;
+import util::Memo;
 
 str parserPackage = "org.rascalmpl.core.library.lang.rascalcore.grammar.tests.generated_parsers";
 
@@ -76,67 +78,20 @@ bool rascalMayOverload(set[loc] defs, map[loc, Define] defines){
             }
         }
     }
-
-    // oldResult = rascalMayOverloadOld(defs, defines);
-    // if(result != oldResult){
-    //     println("rascalMayOverload, new: <result>, old: <oldResult>, for <roles>");
-    //     for(def <- defs){
-    //         println(defines[def]);
+    // if(result){
+    //     scopes = {defines[d].scope | d <- defs};
+    //     if(size(scopes) != 1){
+    //         result = all(s <- scopes, s in defines, defines[s].idRole == moduleId());
     //     }
-    //     throw "rascalMayOverload";
     // }
     return result;
 }
-
-// // Define the name overloading that is allowed
-// bool rascalMayOverloadOld(set[loc] defs, map[loc, Define] defines){
-//     bool seenVAR = false;
-//     bool seenNT  = false;
-//     bool seenLEX = false;
-//     bool seenLAY = false;
-//     bool seenKEY = false;
-//     bool seenALIAS = false;
-//     bool seenFUNCTION = false;
-
-//     for(def <- defs){
-//         // Forbid:
-//         // - overloading of variables/formals/pattern variables
-//         // - overloading of incompatible syntax definitions
-//         // - alias and most other names
-//         switch(defines[def].idRole){
-//         case functionId():
-//             { if(seenVAR || seenALIAS) return false; seenFUNCTION = true; }
-//         case variableId():
-//             { if(seenVAR || seenFUNCTION || seenALIAS) return false;  seenVAR = true;}
-//         case moduleVariableId():
-//             { if(seenVAR || seenFUNCTION || seenALIAS) return false;  seenVAR = true;}
-//         case formalId():
-//             { if(seenVAR || seenFUNCTION || seenALIAS) return false;  seenVAR = true;}
-//         case keywordFormalId():
-//             { if(seenVAR || seenFUNCTION || seenALIAS) return false;  seenVAR = true;}
-//         case patternVariableId():
-//             { if(seenVAR || seenFUNCTION || seenALIAS) return false;  seenVAR = true;}
-//         case nonterminalId():
-//             { if(seenLEX || seenLAY || seenKEY || seenALIAS){  return false; } seenNT = true; }
-//         case lexicalId():
-//             { if(seenNT || seenLAY || seenKEY || seenALIAS) {  return false; } seenLEX= true; }
-//         case layoutId():
-//             { if(seenNT || seenLEX || seenKEY || seenALIAS) {  return false; } seenLAY = true; }
-//         case keywordId():
-//             { if(seenNT || seenLAY || seenLEX || seenALIAS) {  return false; } seenKEY = true; }
-//         case aliasId():
-//             { if(seenALIAS ||  seenVAR || seenFUNCTION || seenNT || seenLEX || seenLAY || seenKEY) return false; seenALIAS = true; }
-//         }
-//     }
-//     return true;
-// }
-
 
 // Name resolution filters
 
 set[IdRole] defBeforeUseRoles = {variableId(), moduleVariableId(), formalId(), keywordFormalId(), patternVariableId()};
 
-@memo{expireAfter(minutes=5),maximumSize(1000)}
+@memo={expireAfter(minutes=5),maximumSize(1000)}
 Accept rascalIsAcceptableSimple(loc def, Use use, Solver s){
     //println("rascalIsAcceptableSimple: *** <use.id> *** def=<def>, use=<use>");
     Define d = s.getDefine(def);
@@ -167,6 +122,14 @@ Accept rascalIsAcceptableSimple(loc def, Use use, Solver s){
     if(d.idRole == keywordFormalId() && s.isContainedIn(use.occ, d.defined)){
         return ignoreContinue();
     }
+
+    if (d.idRole in {moduleVariableId(), variableId(), patternVariableId()}) {
+        for (lrel[loc, loc] disallowedUseRange := s.getStack(key_disallow_use_of_def)
+        , ranges:[_, *_] := disallowedUseRange[d.defined]
+        , r <- ranges, isContainedIn(use.occ, r)) {
+            return ignoreContinue();
+        }
+    }
     return  acceptBinding();
 }
 
@@ -191,7 +154,10 @@ Accept rascalIsAcceptableQualified(loc def, Use use, Solver s){
        return use.ids[0] == adtName ? acceptBinding() : ignoreContinue();
     }
 
-    if(afunc(AType _ret, list[AType] _formals, list[Keyword] _kwFormals) := atype){
+    // Qualifier is an ADT and the function is a smart constructor for it,
+    // i.e. it returns a value of that ADT. This excludes void, value, node, ...
+    if(afunc(AType ret, list[AType] _formals, list[Keyword] _kwFormals) := atype
+       && isADTAType(ret) && getADTName(ret) == use.ids[0]){
         return acceptBinding();
     }
 
@@ -255,6 +221,10 @@ tuple[list[str] typeNames, set[IdRole] idRoles] rascalGetTypeNamesAndRole(aadt(s
     return <isConcreteSyntaxRole(syntaxRole) ? [adtName, "Tree"] : [adtName], {dataId(), nonterminalId(), lexicalId(), layoutId(), keywordId()}>;
 }
 
+tuple[list[str] typeNames, set[IdRole] idRoles] rascalGetTypeNamesAndRole(at:\start(AType _adt, SyntaxRole _syntaxRole)){
+    return <["<at>", "Tree"], {dataId(), nonterminalId()}>;
+}
+
 tuple[list[str] typeNames, set[IdRole] idRoles] rascalGetTypeNamesAndRole(acons(aadt(str adtName, list[AType] parameters, SyntaxRole syntaxRole), _, _)){
     return <[adtName], {dataId(), nonterminalId(), lexicalId(), layoutId(), keywordFieldId()}>;
 }
@@ -270,18 +240,7 @@ AType rascalGetTypeInTypeFromDefine(Define containerDef, str selectorName, set[I
     //println("rascalGetTypeInTypeFromDefine: <containerDef>, <selectorName>");
     //println("commonKeywordFields: <containerDef.defInfo.commonKeywordFields>");
     containerType = s.getType(containerDef.defined);
-    if(  fieldId() in idRolesSel
-       && selectorName == "top"
-       && isStartNonTerminalType(containerType)
-       ){
-        return getStartNonTerminalType(containerType);
-    }
-    if(   fieldId() in idRolesSel
-       && selectorName == "top"
-       && isTreeType(containerType)
-       ){
-        return containerType;
-    }
+    
     if(   keywordFieldId() in idRolesSel
        && selectorName == "src"
        && (isTreeType(containerType) || isNonTerminalAType(containerType))
@@ -408,18 +367,26 @@ list[loc] rascalFilterUnused(list[loc] defs, TModel tm) {
 
 // Extend the path relation by
 // - adding transitive edges for extend
-// - adding imports via these extends
+// - adding imports of modules extended by an imported module:
+//     C imports B, B extends A ==> C imports A
+// - adding imports inherited from extended modules:
+//     C extends B, B imports A ==> C imports A
 rel[loc, PathRole,loc] enhancePathRelation(rel[MODID, PathRole, MODID] paths){
     extendPlus = {<from, to> | <MODID from, extendPath(), MODID to> <- paths}+;
     paths += { <from, extendPath(), to> | <MODID from, MODID to> <- extendPlus};
 
     imports = {<from, to> | <MODID from, importPath(), MODID to> <- paths};
-    delta = { <from, importPath(), to2> 
-            | <MODID from, MODID to2> <- extendPlus o imports, 
-              <from, extendPath(), to2> notin paths, 
-              from != to2
-            };
-    paths += delta;
+    paths += { <from, importPath(), to>
+             | <MODID from, MODID to> <- imports o extendPlus,
+               from != to
+             };
+
+    importPlus = {<from, to> | <MODID from, importPath(), MODID to> <- paths};
+    paths += { <from, importPath(), to>
+             | <MODID from, MODID to> <- extendPlus o importPlus,
+               <from, extendPath(), to> notin paths,
+               from != to
+             };
     return paths;
 }
 
@@ -437,6 +404,8 @@ void checkOverloading(map[str,Tree] namedTrees, Solver s){
     facts = s.getFacts();
     moduleScopes = { t.src | t <- range(namedTrees) };
 
+    bool definedInReachableModule(loc l) = isModuleId(l) && any(ms <- moduleScopes, s.isContainedIn(l, ms));
+
     funDefs = {<define.id, define> | define <- defines, define.idRole == functionId() };
     funIds = domain(funDefs);
     for(id <- funIds){
@@ -445,7 +414,8 @@ void checkOverloading(map[str,Tree] namedTrees, Solver s){
             for(d1 <- defs, d2 <- defs, d1.defined != d2.defined,
                    d1.defined in facts, AType t1 := facts[d1.defined],
                    d2.defined in facts, AType t2 := facts[d2.defined],
-                   d1.scope in moduleScopes, d2.scope in moduleScopes, size(t1.formals) == size(t2.formals)
+                   size(t1.formals) == size(t2.formals),
+                   definedInReachableModule(d1.scope), definedInReachableModule(d2.scope)
                    ){
                 if(isEmpty(t1.formals)){
                    msgs = [ error("Nullary function `<id>` should not be overloaded", d1.defined),
@@ -533,10 +503,10 @@ void checkOverloadedConstructors(Tree t, Solver s){
 }
 
 void reportConstructorOverload(Expression current, overloadedAType(rel[loc def, IdRole idRole, AType atype] overloads), Solver s){
-    coverloads = [  ovl  | ovl <- overloads, isConstructorAType(ovl.atype) ];
-    if(size(coverloads) > 1){
+    coverloads = [ovl | ovl <- overloads, isConstructorAType(ovl.atype)];
+    if(size(coverloads) > 1) {
         ovl1 = coverloads[0];
-        adtNames = { adtName | <key, idRole, tp>  <- overloads, acons(ret:aadt(adtName, list[AType] _, _),  list[AType] fields, list[Keyword] kwFields) := tp };
+        adtNames = { adtName | acons(ret:aadt(adtName, list[AType] _, _),  list[AType] fields, list[Keyword] kwFields) <- overloads<2>};
         qualifyHint = size(adtNames) > 1 ? " you may use <intercalateOr(sort(adtNames))> as qualifier" : "";
         argHint = "<isEmpty(qualifyHint) ? " " : " or ">make argument type(s) more precise";
         msg = error("Constructor `<ovl1.atype.alabel>` is overloaded, maybe<qualifyHint><argHint>",
@@ -577,7 +547,7 @@ loc rascalCreateLogicalLoc(Define def, str modelName, PathConfig pcfg){
      return def.defined;
 }
 
-@memo{expireAfter(minutes=5),maximumSize(1000)}
+@memo={expireAfter(minutes=5),maximumSize(1000)}
 rel[str shortName, str longName] getRascalModuleNames(PathConfig pcfg){
     longNames = {};
     for(srcdir <- pcfg.srcs){
@@ -625,7 +595,10 @@ RascalCompilerConfig rascalCompilerConfig(PathConfig pcfg,
         bool warnUnusedPatternFormals = true,
         bool infoModuleChecked        = false,
 
-        // Debugging
+        bool errorsAsWarnings         = false,
+        bool warningsAsErrors         = false,
+
+        // Debugging options
         bool verbose                  = false,    // for each compiled module, log module name and compilation time
         bool logImports               = false,
         bool logWrittenFiles          = false,   // log location of written files: .constants, .tpl, *.java
@@ -634,7 +607,8 @@ RascalCompilerConfig rascalCompilerConfig(PathConfig pcfg,
         loc reloc                     = |noreloc:///|, // Currently unused
 
         bool optimizeVisit            = true,   // Options for compiler developer
-        bool enableAsserts            = true
+        bool enableAsserts            = true,
+        loc license                   = |unknown:///| // License header for generated code
     )
     = tconfig(
         rascalTplVersion              = rascalTplVersion,
@@ -647,6 +621,9 @@ RascalCompilerConfig rascalCompilerConfig(PathConfig pcfg,
         warnUnusedPatternFormals      = warnUnusedPatternFormals,
         infoModuleChecked             = infoModuleChecked,
 
+        errorsAsWarnings              = errorsAsWarnings,
+        warningsAsErrors              = warningsAsErrors,
+
         verbose                       = verbose,
         logImports                    = logImports,
         logWrittenFiles               = logWrittenFiles,
@@ -655,6 +632,7 @@ RascalCompilerConfig rascalCompilerConfig(PathConfig pcfg,
         reloc                         = reloc,
         optimizeVisit                 = optimizeVisit,
         enableAsserts                 = enableAsserts,
+        license                       = license,
 
         // Basic TypePalConfig options
         typepalPathConfig             = pcfg,

@@ -849,7 +849,7 @@ public class Prelude {
 		
 		pred = new HashMap<>();
 		settled = new HashSet<>();
-		Q = new PriorityQueue<>(G.size(), new NodeComparator(distance));
+		Q = new PriorityQueue<>(Math.max(1, G.size()), new NodeComparator(distance));
 		Q.add(start);
 		
 		while(!Q.isEmpty()){
@@ -1185,6 +1185,7 @@ public class Prelude {
 		}
 	}
 
+	/** read the full reader, but does not close it, caller is responsible for this */
 	public static String consumeInputStream(Reader in) throws IOException {
 		StringBuilder res = new StringBuilder();
 		char[] chunk = new char[FILE_BUFFER_SIZE];
@@ -1195,6 +1196,7 @@ public class Prelude {
 		return res.toString();
 	}
 
+	/** read the full inputstream, but does not close it, caller is responsible for this */
 	public static byte[] consumeInputStream(InputStream in) throws IOException {
 		ByteArrayOutputStream res = new ByteArrayOutputStream();
 		byte[] chunk = new byte[FILE_BUFFER_SIZE];
@@ -1351,7 +1353,7 @@ public class Prelude {
 		Reader postfix = null;
 		
 		try {
-			sloc = reg.logicalToPhysical(sloc);
+			sloc = reg.resolveIfLogical(sloc);
 
 			if (sloc.hasOffsetLength()) {
 				try {
@@ -1913,6 +1915,9 @@ public class Prelude {
 	public IValue upTill(IInteger ni) {
 		//@doc{Returns the list 0..n, this is slightly faster than [0,1..n], since the returned values are shared}
 		int n = ni.intValue();
+		if (n <= 0) {
+			return values.list();
+		}
 		if(indexes == null || indexes.get() == null) {
 			IList l = makeUpTill(0, n);
 			indexes = new WeakReference<IList>(l);
@@ -2602,7 +2607,7 @@ public class Prelude {
 					}
 				}
 				
-				throw failReason != null ? failReason : new Backtrack(RuntimeExceptionFactory.illegalArgument(tree, "Cannot find a constructor " + type));
+				throw failReason != null ? failReason : new Backtrack(RuntimeExceptionFactory.illegalArgument(tree, "Cannot find a matching constructor " + constructorName + " for lexical type " + type));
 			}
 			if (type.isInteger()) {
 				return values.integer(yield);
@@ -3666,27 +3671,11 @@ public class Prelude {
 	 */
 	
 	public IInteger getFileLength(ISourceLocation g) {
-		if (g.getScheme().equals("file")) {
-			File f = new File(g.getURI());
-			if (!f.exists() || f.isDirectory()) { 
-				throw RuntimeExceptionFactory.io(values.string(g.toString()));
-			}
-			
-			return values.integer(f.length());
+		try {
+			return values.integer(REGISTRY.size(g));
 		}
-		else {
-			try (InputStream in = REGISTRY.getInputStream(g)) {
-				long total = 0;
-				byte[] buffer = new byte[2048];
-				int block;
-				while ((block = in.read(buffer)) != -1) {
-					total += block;
-				}
-				return values.integer(total);
-			}
-			catch (IOException e) {
-				throw RuntimeExceptionFactory.io(e);
-			}
+		catch (IOException e) {
+			throw RuntimeExceptionFactory.io(e);
 		}
 	}
 	
@@ -3708,11 +3697,7 @@ public class Prelude {
 	}
 	
 	public ISourceLocation resolveLocation(ISourceLocation loc) {
-		try {
-			return REGISTRY.logicalToPhysical(loc);
-		} catch (IOException e) {
-			throw RuntimeExceptionFactory.schemeNotSupported(loc);
-		}
+		return REGISTRY.resolveIfLogical(loc);
 	}
 
 	public ISourceLocation mavenize(ISourceLocation jar) {
@@ -3832,10 +3817,22 @@ public class Prelude {
         }
 	}
 
-    public void writeBinaryValueFile(ISourceLocation loc, IValue value, IBool compression){
+    public void writeBinaryValueFile(ISourceLocation loc, IValue value, IBool compression, IBool maximalSharing){
         if(trackIO) System.err.println("_writeBinaryValueFile: " + loc);
-		try (IValueOutputStream writer = constructValueWriter(loc, CompressionRate.Normal)) {
-		    writer.write(value);
+		CompressionRate compRate;
+		if (compression.getValue()) {
+			if (maximalSharing.getValue()) {
+				compRate = CompressionRate.StrongWithSharing;
+			}
+			else {
+				compRate = CompressionRate.Normal;
+			}
+		}
+		else {
+			compRate = CompressionRate.None;
+		}
+		try (IValueOutputStream writer = constructValueWriter(loc, compRate)) {
+			writer.write(value);
 		}
 		catch (IOException ioex){
 			throw RuntimeExceptionFactory.io(ioex);
@@ -3851,29 +3848,6 @@ public class Prelude {
             }
         }
         return new IValueOutputStream(registry.getOutputStream(loc, false), values, compression);
-    }
-	
-    
-    public void writeBinaryValueFile(ISourceLocation loc, IValue value, IConstructor compression){
-    	if(trackIO) System.err.println("writeBinaryValueFile: " + loc);
-        // ready for after new boot
-		try (IValueOutputStream writer = constructValueWriter(loc, translateCompression(compression))) {
-		    writer.write(value);
-		}
-		catch (IOException ioex){
-			throw RuntimeExceptionFactory.io(ioex);
-		}
-	}
-
-    private CompressionRate translateCompression(IConstructor compression) {
-        switch (compression.getName()) {
-            case "disabled": return CompressionRate.None;
-            case "light": return CompressionRate.Light;
-            case "normal": return CompressionRate.Normal;
-            case "strong": return CompressionRate.Strong;
-            case "extreme": return CompressionRate.Extreme;
-            default: return CompressionRate.Normal;
-        }
     }
 
     public void writeTextValueFile(ISourceLocation loc, IValue value){

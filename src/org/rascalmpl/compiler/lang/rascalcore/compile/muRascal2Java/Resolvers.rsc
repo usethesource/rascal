@@ -35,6 +35,8 @@ import lang::rascalcore::compile::muRascal2Java::JGenie;
 import lang::rascalcore::compile::muRascal2Java::Conversions;
 import lang::rascalcore::compile::util::Names;
 
+import lang::rascalcore::check::LogicalLocations;
+
 //import lang::rascalcore::compile::muRascal2Java::SameJavaType;
 
 import IO;
@@ -63,9 +65,9 @@ rel[Name_Arity, Define] getFunctionsAndConstructors(TModel tmodel, set[MODID] mo
                     | tuple[loc def, IdRole idRole, AType atype] ov <- ovl.overloads,
                       (ov.idRole == functionId() || ov.idRole == constructorId()) 
                     } 
-                  |  loc u <- tmodel.facts, 
-                     getRascalModuleName(u, pcfg) == mname/*jg.isContainedIn(u, mscope)*/, 
-                     /ovl:overloadedAType(rel[loc def, IdRole idRole, AType atype] overloads) := tmodel.facts[u] 
+                  | loc u <- tmodel.facts,
+                    /ovl:overloadedAType(rel[loc def, IdRole idRole, AType atype] overloads) := tmodel.facts[u],
+                    anyLoc2moduleName(u, pcfg) == mname
                   };
      overloads_used_in_module = {<<def.id, size(tp has formals ? tp.formals : tp.fields)>, def>
                                 | tuple[loc def, IdRole idRole, AType atype] ov <- overloads0,
@@ -105,7 +107,7 @@ str varName(muVarKwp(str name, loc _, AType _)){            // duplicate, see Co
 //str vtypeisatype(str e, AType t, JGenie jg) = "<e>.getType().comparable(<jg.shareType(t)>)";
 
 str vtypeisatype(str e, str etype, overloadedAType(rel[loc, IdRole, AType] overloads), JGenie jg)
-    = "<e> instanceof IConstructor && <intercalate(" || ", ["((IConstructor)<e>).getConstructorType().equivalent(<jg.accessType(tp)>)" | <_, _, tp> <- overloads])>";
+    = "<e> instanceof IConstructor && <intercalate(" || ", ["((IConstructor)<e>).getConstructorType().equivalent(<jg.accessType(tp)>)" | tp <- overloads<2>])>";
 
 //str vtypeisatype(str e, t:acons(AType adt, list[AType] fields, list[Keyword] kwFields), JGenie jg)
 //    = "<e>.getConstructorType().comparable(<jg.shareType(t)>)";
@@ -278,7 +280,7 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
     inner_scope = "";
 
     if(all(def <- relevant_fun_defs, def in local_fun_defs, def.scope notin module_scopes)){
-        for(def <- relevant_fun_defs, getModuleName(def.defined) == moduleName/*jg.isContainedIn(def.defined, module_scope)*/){
+        for(def <- relevant_fun_defs, logicalLoc2moduleName(def.defined) == moduleName/*jg.isContainedIn(def.defined, module_scope)*/){
             fun = fid2muFunction[def.defined];
             if(isFunctionId(fun.scopeIn)){
                 inner_scope = "<getFunctionName(fun.scopeIn)>_";
@@ -423,7 +425,7 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
             call_actuals += "(<atype2javatype(def_type_formals[i])>) $P<i>";
         }
 
-       actuals_text = intercalate(", ", call_actuals);
+       actuals_base = intercalate(", ", call_actuals);
 
        activeKwpFormals = [];
        if(def in relevant_fun_defs /*local_fun_defs*/){
@@ -434,22 +436,24 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
             activeKwpFormals += tp.kwFormals;
           }
         }
+
+        actuals_with_kwp = actuals_base;
         if(hasKeywordParameters(def_type) /*|| (def.scope notin module_scopes && !isEmpty(activeKwpFormals))*/){
-            actuals_text = isEmpty(actuals_text) ? "$kwpActuals" : "<actuals_text>, $kwpActuals";
+            actuals_with_kwp = isEmpty(actuals_base) ? "$kwpActuals" : "<actuals_base>, $kwpActuals";
         }
 
        if(!onlyGlobalFuns){
             externalRefs = getExternalRefs(def, fid2muFunction);
             if(!isEmpty(externalRefs)){
-                actuals_text += (isEmpty(actuals_text) ? "" : ", ") +  intercalate(", ", [ varName(var) | var <- externalRefs ]);
+                actuals_with_kwp += (isEmpty(actuals_with_kwp) ? "" : ", ") +  intercalate(", ", [ varName(var) | var <- externalRefs ]);
             }
        }
        key = isConstructorAType(def_type) ? 0 : (def_type.isConcreteArg ? def_type.concreteFingerprint : def_type.abstractFingerprint);
         //key = /*def_type.isDefault ? 0 :*/ (def_type.isConcreteArg ? def_type.concreteFingerprint : def_type.abstractFingerprint);
 
         call_code = base_call = "";
-        cst = resolver_returns_void ? "" : "(<atype2javatype(resolver_return_type)>)";
         if(isFunctionAType(def_type)){
+            cst = resolver_returns_void ? "" : "(<atype2javatype(resolver_return_type)>)";
             if(jg.isContainedIn(def.defined, module_scope)){
                 pref = "";
                 if(def.scope != module_scope){
@@ -459,9 +463,9 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
                         }
                     }
                 }
-                call_code = "<cst><pref><uniqueName>(<actuals_text>)";
+                call_code = "<cst><pref><uniqueName>(<actuals_with_kwp>)";
             } else if(/*jg.isContainedIn(def.defined, def.scope),*/ def.scope in module_scopes){
-                call_code = "<cst><module2field(def.scope)>.<uniqueName>(<actuals_text>)"; // was uniqueName
+                call_code = "<cst><module2field(def.scope)>.<uniqueName>(<actuals_with_kwp>)"; // was uniqueName
             } else {
                return; //do nothing
             }
@@ -473,9 +477,9 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
             }
         } else {
             if(hasKeywordParameters(def_type)){
-                base_call = "return $RVF.constructor(<jg.getATypeAccessor(def_type)><atype2idpart(def_type)>, new IValue[]{<actuals_text>}, $kwpActuals);";
+                base_call = "return $RVF.constructor(<jg.getATypeAccessor(def_type)><atype2idpart(def_type)>, new IValue[]{<actuals_base>}, $kwpActuals);";
             } else {
-                base_call = "return $RVF.constructor(<jg.getATypeAccessor(def_type)><atype2idpart(def_type)>, new IValue[]{<actuals_text>});";
+                base_call = "return $RVF.constructor(<jg.getATypeAccessor(def_type)><atype2idpart(def_type)>, new IValue[]{<actuals_base>});";
             }
         }
 
