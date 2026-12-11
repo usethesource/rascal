@@ -262,7 +262,6 @@ bool asubtype(\asyntaxRoleModifier(SyntaxRole _, AType p), p) = true;
 
 bool asubtype(a:\aadt(str _, _, SyntaxRole role), asyntaxRoleModifier(role, AType par)) = asubtype(a, par);
 
-bool asubtype(\start(AType a), AType b) = asubtype(a, b);
 // start non-terminals behave just like parameterized non-terminals.
 // but note that this code is currently unreachable since we can't type `start[&T]`
 bool asubtype(\start(AType a, SyntaxRole sr), \start(AType b, sr)) = asubtype(a, b);
