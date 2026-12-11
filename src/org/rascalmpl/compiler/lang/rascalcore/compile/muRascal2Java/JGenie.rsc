@@ -629,7 +629,10 @@ JGenie makeJGenie(MuModule m,
                                     case dataSyntax()        : r = "Data";
                                 }
 
-                                return "$modifyTo<r>(<type2id(p)>)";
+                                // TODO: must be checked by @paulklint
+                                // Note that `p` is always an open type parameter
+                                tdecls += "public final io.usethesource.vallang.type.Type <type2id[s]>;\t/*<s>*/\n";
+                                tinits += "<type2id[s]> = $modifyTo<r>(<type2id(p)>)";
                             }
                         }
                         else {
