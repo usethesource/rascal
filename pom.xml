@@ -3,12 +3,12 @@
 
     <groupId>org.rascalmpl</groupId>
     <artifactId>rascal</artifactId>
-    <version>0.43.4-RC2-SNAPSHOT</version>
+    <version>0.43.0-RC19-BOOT-PREVIEW-SYNTAX-ROLES-SNAPSHOT</version>
     <packaging>jar</packaging>
 
     <scm>
         <developerConnection>scm:git:ssh://git@github.com/usethesource/rascal.git</developerConnection>
-        <tag>v0.43.0-RC13</tag>
+        <tag>v0.43.0-RC18-BOOT-PREVIEW-SYNTAX-ROLES</tag>
     </scm>
 
     <!-- dependency resolution configuration (usethesource) -->
@@ -34,7 +34,7 @@
         <maven.compiler.release>11</maven.compiler.release>
         <rascal-maven.version>0.32.2</rascal-maven.version>
         <typepal.version>0.17.4</typepal.version>
-        <rascal-maven.bootstrap.version>0.43.2</rascal-maven.bootstrap.version>
+        <rascal-maven.bootstrap.version>0.43.0-RC18-BOOT-PREVIEW-SYNTAX-ROLES</rascal-maven.bootstrap.version>
         <jline.version>3.29.0</jline.version> <!-- do not upgrade unless https://github.com/jline/jline3/issues/1445 is solved-->
     </properties>
 
@@ -135,7 +135,7 @@
                     <parallelPreChecks>
                         <pre>${project.basedir}/src/org/rascalmpl/library/Prelude.rsc</pre>
                     </parallelPreChecks>
-                    </configuration>
+                </configuration>
                 <executions>
                     <execution>
                         <id>default-compile</id>

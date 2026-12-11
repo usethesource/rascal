@@ -78,7 +78,7 @@ public class RascalCompile extends AbstractCommandlineTool {
 			// this should have been handled inside main or parallelMain, but to be sure we log any exception here
 			// and exit with status code 1, such that no errors can be lost to the calling process (typically `mvn compile`).
 			err.println(e.getMessage());
-			e.printStackTrace();
+			e.printStackTrace(err);
 			System.exit(1);
 		}
     }
