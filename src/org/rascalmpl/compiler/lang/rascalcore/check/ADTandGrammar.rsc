@@ -81,10 +81,6 @@ void addADTs(Solver s){
     s.push(key_ADTs, ADTs);
 }
 
- //TODO: remove after next typepal release, see analysis::typepal::LocationChecks
-bool isStrictlyContainedIn(loc inner, loc outer, map[loc,loc] m)
-    = isStrictlyContainedIn(inner in m ? m[inner] : inner, outer in m ? m[outer] : outer);
-
 void addCommonKeywordFields(Solver s){
     set[Define] definitions = s.getAllDefines();
     lrel[AType adtType, Keyword defaultType] commonKeywordFields = [];
