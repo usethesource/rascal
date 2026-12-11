@@ -96,6 +96,7 @@ loc writeModule(str moduleText, str altName="", str altPath=""){
 	mname = replaceAll(mname, "::", "/");
     mloc = testModulesRoot +  altPath + "<cleanName(mname)>.rsc";
     writeFile(mloc, moduleText);
+    parseModuleWithSpaces(mloc); // parse to assert that the module is syntactically valid
     return mloc;
 }
 
@@ -141,11 +142,12 @@ ModuleStatus checkModule(str moduleText){
 	return  rascalTModelForLocs([mloc], rascalCompilerConfig(pathConfigForTesting())[infoModuleChecked=true][verbose=verbose], dummy_compile1);
 }
 
-bool checkStatementsAndFilter(str stmts, list[str] expected) {
+bool checkStatementsAndFilter(str stmts, list[str] expected, bool errorsAllowed = true) {
      msgs = getAllMessages(checkStatements(stmts));
 	 if (verbose) {
      	println(msgs);
 	 }
+	 if(!errorsAllowed && !isEmpty(msgs) && any(error(_,_) <- msgs)) return false;
      for(eitem <- msgs, str exp <- expected){
          if(matches(eitem.msg, exp))
                return true;
@@ -201,6 +203,7 @@ bool checkModuleOK(str moduleText, PathConfig pathConfig = pathConfigForTesting(
 }
 
 bool validateUseDefs(str moduleName, map[str, tuple[int, set[int]]] defuses, ModuleStatus ms){
+	result = true;
 	<found, pt, ms> = getModuleParseTree(moduleName2moduleId(moduleName), ms);
 	map[str,list[loc]] names = ();
 	map[loc, str] loc2name = ();
@@ -223,13 +226,13 @@ bool validateUseDefs(str moduleName, map[str, tuple[int, set[int]]] defuses, Mod
 			loc2name[nm.src] = "<nm>";
 		}
 	}
-	println("names:"); iprintln(names);
+	// println("names:"); iprintln(names);
 	<found, tm, ms> = getTModelForModule(moduleName, ms);
 	foundUseDefs = tm.useDef;
-	println("foundUseDefs:");
-	for(<u, d> <- foundUseDefs){
-		println("<readFile(u)>:<u> ==\> <d>");
-	}
+	// println("foundUseDefs:");
+	// for(<u, d> <- foundUseDefs){
+	// 	println("<readFile(u)>:<u> ==\> <d>");
+	// }
 	for(u <- domain(foundUseDefs)){
 		defs = foundUseDefs[u];
 		if(size(defs) != 1){
@@ -240,19 +243,24 @@ bool validateUseDefs(str moduleName, map[str, tuple[int, set[int]]] defuses, Mod
 		 <def, uses> = defuses[v];
 		 list[loc] occ = [];
 		 if(names[v]?) occ = names[v]; else throw "Name <v> not found in tree";
-		 if(!occ[def]?) throw "Missing define <def> for name <v>";
+		 if(!occ[def]?) {
+			println("Missing define <def> for name <v>");
+			result = false;
+		 }
 		 for(int u <- uses){
-			println("u = <u>");
+			// println("u = <u>");
 			if(!occ[u]?){
-				throw "Missing use <u> for <v>";
+				println("Missing use <u> for <v>");
+				result = false;
 			}
 			potentialDefs = foundUseDefs[occ[u]];
 			if(isEmpty(potentialDefs) || !any(d <- potentialDefs, occ[def] == (tm.logical2physical[d] ? d))){
-				throw "Missing def for use <u> of <v>";
+				println("Missing def for use <u> of <v>");
+				result = false;
 			}
 		 }
 	}
-	return true;
+	return result;
 }
 
 bool useDefOK(str moduleText, map[str, tuple[int, set[int]]] defuses, PathConfig pathConfig = pathConfigForTesting()) {
@@ -477,7 +485,8 @@ list[str] unexpectedDeclarationMsgs = [
 	"Self import not allowed",
 	"Extend cycle not allowed",
 	"Mixed import/extend cycle not allowed",
-	"Module name _ is incompatible with its file location"
+	"Module name _ is incompatible with its file location",
+	"Declaration clashes with other declaration of function _ with non-`void` result type"
 ];
 
 bool unexpectedDeclarationInModule(str moduleText, PathConfig pathConfig = getDefaultTestingPathConfig())
@@ -536,6 +545,22 @@ bool ignoredInModule(loc mloc, PathConfig pathConfig = getDefaultTestingPathConf
 
 bool ignored(str stmts) =
     checkStatementsAndFilter(stmts, ignoredMsgs);
+
+// ---- deprecated -----------------------------------------------------------
+
+list[str] deprecationMsgs = [
+	"Deprecated _"
+];
+
+bool deprecationInModule(str moduleText, PathConfig pathConfig = getDefaultTestingPathConfig())
+	= checkModuleAndFilter(moduleText, deprecationMsgs, pathConfig=pathConfig, errorsAllowed=false);
+
+bool deprecationInModule(loc mloc, PathConfig pathConfig = getDefaultTestingPathConfig())
+	= checkModuleAndFilter([mloc], deprecationMsgs, pathConfig=pathConfig, errorsAllowed=false);
+
+
+bool deprecated(str stmts) =
+    checkStatementsAndFilter(stmts, deprecationMsgs, errorsAllowed=false);
 
 // ---- nonVoidType ----------------------------------------------------------
 

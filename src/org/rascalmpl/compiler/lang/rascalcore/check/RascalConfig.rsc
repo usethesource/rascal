@@ -39,6 +39,7 @@ import lang::rascalcore::compile::muRascal::AST;
 import lang::rascalcore::check::CheckerCommon;
 import lang::rascalcore::check::BasicRascalConfig;
 import lang::rascalcore::check::ModuleLocations;
+import lang::rascalcore::check::LogicalLocations;
 
 import Location;
 import util::FileSystem;
@@ -77,61 +78,14 @@ bool rascalMayOverload(set[loc] defs, map[loc, Define] defines){
             }
         }
     }
-
-    // oldResult = rascalMayOverloadOld(defs, defines);
-    // if(result != oldResult){
-    //     println("rascalMayOverload, new: <result>, old: <oldResult>, for <roles>");
-    //     for(def <- defs){
-    //         println(defines[def]);
+    // if(result){
+    //     scopes = {defines[d].scope | d <- defs};
+    //     if(size(scopes) != 1){
+    //         result = all(s <- scopes, s in defines, defines[s].idRole == moduleId());
     //     }
-    //     throw "rascalMayOverload";
     // }
     return result;
 }
-
-// // Define the name overloading that is allowed
-// bool rascalMayOverloadOld(set[loc] defs, map[loc, Define] defines){
-//     bool seenVAR = false;
-//     bool seenNT  = false;
-//     bool seenLEX = false;
-//     bool seenLAY = false;
-//     bool seenKEY = false;
-//     bool seenALIAS = false;
-//     bool seenFUNCTION = false;
-
-//     for(def <- defs){
-//         // Forbid:
-//         // - overloading of variables/formals/pattern variables
-//         // - overloading of incompatible syntax definitions
-//         // - alias and most other names
-//         switch(defines[def].idRole){
-//         case functionId():
-//             { if(seenVAR || seenALIAS) return false; seenFUNCTION = true; }
-//         case variableId():
-//             { if(seenVAR || seenFUNCTION || seenALIAS) return false;  seenVAR = true;}
-//         case moduleVariableId():
-//             { if(seenVAR || seenFUNCTION || seenALIAS) return false;  seenVAR = true;}
-//         case formalId():
-//             { if(seenVAR || seenFUNCTION || seenALIAS) return false;  seenVAR = true;}
-//         case keywordFormalId():
-//             { if(seenVAR || seenFUNCTION || seenALIAS) return false;  seenVAR = true;}
-//         case patternVariableId():
-//             { if(seenVAR || seenFUNCTION || seenALIAS) return false;  seenVAR = true;}
-//         case nonterminalId():
-//             { if(seenLEX || seenLAY || seenKEY || seenALIAS){  return false; } seenNT = true; }
-//         case lexicalId():
-//             { if(seenNT || seenLAY || seenKEY || seenALIAS) {  return false; } seenLEX= true; }
-//         case layoutId():
-//             { if(seenNT || seenLEX || seenKEY || seenALIAS) {  return false; } seenLAY = true; }
-//         case keywordId():
-//             { if(seenNT || seenLAY || seenLEX || seenALIAS) {  return false; } seenKEY = true; }
-//         case aliasId():
-//             { if(seenALIAS ||  seenVAR || seenFUNCTION || seenNT || seenLEX || seenLAY || seenKEY) return false; seenALIAS = true; }
-//         }
-//     }
-//     return true;
-// }
-
 
 // Name resolution filters
 
@@ -167,6 +121,14 @@ Accept rascalIsAcceptableSimple(loc def, Use use, Solver s){
     // Uses of a keyword formal inside its initializing expression are rejected
     if(d.idRole == keywordFormalId() && s.isContainedIn(use.occ, d.defined)){
         return ignoreContinue();
+    }
+
+    if (d.idRole in {moduleVariableId(), variableId(), patternVariableId()}) {
+        for (lrel[loc, loc] disallowedUseRange := s.getStack(key_disallow_use_of_def)
+        , ranges:[_, *_] := disallowedUseRange[d.defined]
+        , r <- ranges, isContainedIn(use.occ, r)) {
+            return ignoreContinue();
+        }
     }
     return  acceptBinding();
 }
@@ -259,6 +221,10 @@ tuple[list[str] typeNames, set[IdRole] idRoles] rascalGetTypeNamesAndRole(aadt(s
     return <isConcreteSyntaxRole(syntaxRole) ? [adtName, "Tree"] : [adtName], {dataId(), nonterminalId(), lexicalId(), layoutId(), keywordId()}>;
 }
 
+tuple[list[str] typeNames, set[IdRole] idRoles] rascalGetTypeNamesAndRole(at:\start(AType _adt, SyntaxRole _syntaxRole)){
+    return <["<at>", "Tree"], {dataId(), nonterminalId()}>;
+}
+
 tuple[list[str] typeNames, set[IdRole] idRoles] rascalGetTypeNamesAndRole(acons(aadt(str adtName, list[AType] parameters, SyntaxRole syntaxRole), _, _)){
     return <[adtName], {dataId(), nonterminalId(), lexicalId(), layoutId(), keywordFieldId()}>;
 }
@@ -274,18 +240,7 @@ AType rascalGetTypeInTypeFromDefine(Define containerDef, str selectorName, set[I
     //println("rascalGetTypeInTypeFromDefine: <containerDef>, <selectorName>");
     //println("commonKeywordFields: <containerDef.defInfo.commonKeywordFields>");
     containerType = s.getType(containerDef.defined);
-    if(  fieldId() in idRolesSel
-       && selectorName == "top"
-       && isStartNonTerminalType(containerType)
-       ){
-        return getStartNonTerminalType(containerType);
-    }
-    if(   fieldId() in idRolesSel
-       && selectorName == "top"
-       && isTreeType(containerType)
-       ){
-        return containerType;
-    }
+    
     if(   keywordFieldId() in idRolesSel
        && selectorName == "src"
        && (isTreeType(containerType) || isNonTerminalAType(containerType))
@@ -449,6 +404,8 @@ void checkOverloading(map[str,Tree] namedTrees, Solver s){
     facts = s.getFacts();
     moduleScopes = { t.src | t <- range(namedTrees) };
 
+    bool definedInReachableModule(loc l) = isModuleId(l) && any(ms <- moduleScopes, s.isContainedIn(l, ms));
+
     funDefs = {<define.id, define> | define <- defines, define.idRole == functionId() };
     funIds = domain(funDefs);
     for(id <- funIds){
@@ -457,7 +414,8 @@ void checkOverloading(map[str,Tree] namedTrees, Solver s){
             for(d1 <- defs, d2 <- defs, d1.defined != d2.defined,
                    d1.defined in facts, AType t1 := facts[d1.defined],
                    d2.defined in facts, AType t2 := facts[d2.defined],
-                   d1.scope in moduleScopes, d2.scope in moduleScopes, size(t1.formals) == size(t2.formals)
+                   size(t1.formals) == size(t2.formals),
+                   definedInReachableModule(d1.scope), definedInReachableModule(d2.scope)
                    ){
                 if(isEmpty(t1.formals)){
                    msgs = [ error("Nullary function `<id>` should not be overloaded", d1.defined),

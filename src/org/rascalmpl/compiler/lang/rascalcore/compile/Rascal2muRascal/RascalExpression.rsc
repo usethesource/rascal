@@ -1265,7 +1265,7 @@ private MuExp translateSlice(Expression expression, OptionalExpression optFirst,
 
 MuExp translate (e:(Expression) `<Expression expression> . <Name field>`) {
    orgtp = getType(expression);
-   tp = stripStart(orgtp);
+   tp = orgtp;
    fieldType = getType(field);
    ufield = unescape("<field>");
 
@@ -1807,6 +1807,7 @@ BTINFO getBTInfo(e:(Expression) `<Pattern pat> \<- <Expression exp>`, BTSCOPE bt
 MuExp translateGenerator(Expression current, Pattern pat, Expression exp, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont){
     expType = getType(exp);
     elemType = getElementType(expType);
+    if(isVoidAType(elemType)) return falseCont;
 
     loc fuid = topFunctionScope();
     elem = muTmpIValue(nextTmp("elem"), fuid, elemType);

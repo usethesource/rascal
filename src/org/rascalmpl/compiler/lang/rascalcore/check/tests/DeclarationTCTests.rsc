@@ -522,12 +522,12 @@ test bool overloadedVoidFunctionInitializerIsRejected() = checkModuleAndFilter("
         void main() { int a = f(1); }
     ", ["Variable initialization should not have type `void`"]);
 
-test bool nonMatchingVoidOverloadInitializerIsAccepted() = checkModuleOK("
-    module NonMatchingVoidOverloadInitializerIsAccepted
+test bool nonMatchingVoidOverloadInitializerIsNotAccepted() = checkModuleAndFilter("
+    module NonMatchingVoidOverloadInitializerIsNotAccepted
         int f(int x) = x;
         void f(str x) {}
         void main() { int a = f(1); }
-    ");
+    ", ["Declaration clashes with other declaration of function _ with non-`void` result type"]);
 
 test bool voidKeywordParameterDefaultIsRejected() = checkModuleAndFilter("
     module VoidKeywordParameterDefaultIsRejected
@@ -830,7 +830,7 @@ test bool LU2(){
 
 test bool LU3() {
 	writeModule("module A int twice(int n) = 2 * n;");
-    writeModule("module B import A");
+    writeModule("module B import A;");
             
 	return checkModuleOK("
         module LU3
@@ -1133,3 +1133,24 @@ test bool ignoreCompilerFunctionDecl() =
 		module Ignore
 		@ignoreCompiler{} int f(int n) = n;
 	");
+
+test bool deprecatedFunction() =
+	deprecationInModule("
+		module DeprecatedFunc
+		@deprecated{Deprecated} int f() = 1;
+		int g() = f();
+	");
+
+test bool deprecatedModule() {
+	if (!checkModuleOK(
+		"@deprecated{Deprecated}
+		'module Deprecated
+	")) {
+		return false;
+	}
+
+	return deprecationInModule(
+		"module ImportsDeprecated
+		'import Deprecated;"
+	);
+}
