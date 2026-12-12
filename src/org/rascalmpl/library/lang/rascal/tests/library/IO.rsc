@@ -86,6 +86,15 @@ test bool testFileCopyCompletely() {
     return readFile(|tmp:///longFile|) == readFile(|tmp:///shortFile|);
 }
 
+test bool testFileCopyCompletelyWithinMemoryScheme() {
+    writeFile(|memory://testCopy/longFile|, "123456789");
+    writeFile(|memory://testCopy/shortFile|, "321");
+
+    copy(|memory://testCopy/shortFile|, |memory://testCopy/longFile|, overwrite=true);
+
+    return readFile(|memory://testCopy/longFile|) == "321";
+}
+
 test bool testFileCopyRecursive() {
     writeFile(|tmp:///a/b/c/d/longFile|, "123456789");
     writeFile(|tmp:///a/b/e/shortFile|, "321");
