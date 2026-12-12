@@ -148,7 +148,7 @@ public class TupleResult extends ElementResult<ITuple> {
 		try {
 			int index = getStaticType().getFieldIndex(name);
 			Type type = getStaticType().getFieldType(index);
-			if(!type.isSubtypeOf(repl.getStaticType())){
+			if(!repl.getStaticType().isSubtypeOf(type)){
 				throw new UnexpectedType(type, repl.getStaticType(), ctx.getCurrentAST());
 			}
 			return makeResult(getStaticType(), getValue().set(index, repl.getValue()), ctx);
