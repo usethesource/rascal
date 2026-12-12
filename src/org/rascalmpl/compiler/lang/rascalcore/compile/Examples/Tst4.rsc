@@ -24,6 +24,15 @@ CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 }
-module lang::rascalcore::compile::Examples::Tst4   
-      
-void main() { }  
+module lang::rascalcore::compile::Examples::Tst4  
+
+// str foo(str s, str t="") = "";
+// str foo(int i) = "";
+
+start syntax A = "a";                 
+                 
+syntax E = anA: A the_ad
+         | left ( addition   : E lhs "+" E rhs  
+                | subtraction: E lhs "-" E rhs
+                ) 
+         ;             

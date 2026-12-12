@@ -178,8 +178,12 @@ bool isStrictlyContainedIn(loc inner, loc outer, map[loc,loc] m)
 tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports, set[MODID] extends, map[MODID,TModel] transient_tms, ModuleStatus ms){
     try {
         rel[AType,AProduction] definedProductions = {};
+        rel[AType,AProduction] definedProductions2 = {};
+      
         allStarts = {};
+        allStarts2 = {};
         qualifiedModuleName = moduleId2moduleName(moduleId);
+        
         for(m <- {moduleId, *imports, *extends}){
             TModel tm1;
             if(transient_tms[m]?){
@@ -200,11 +204,49 @@ tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports,
             // filter out productions contained in priority/associativity declarations
             // prodLocs2 = { k | k <- prodLocs1, !any(l <- prodLocs1, k != l, isStrictlyContainedIn(k, l)) };
             prodLocs2 = { k | k <- prodLocs1, !any(l <- prodLocs1, k != l, isStrictlyContainedIn(k, l, tm1.logical2physical)) };
-
-
             definedProductions += {<p.def, p> | loc k <- prodLocs2, aprod(p) := facts[k] };
 
+            if (tm1.store[key_productions]?) {
+                if (lrel[AType, AProduction, loc] dp := tm1.store[key_productions]) {
+                    definedProductions2
+                        += {<t1.production.def, p1>
+                           | <t1, p1, l1> <- dp, !any(<t2, p2, l2> <- dp, p1 != p2, isStrictlyContainedIn(l1, l2, tm1.logical2physical))
+                           };
+                    if (definedProductions != definedProductions2) {
+                        println("**** UNEQUAL **** <size(definedProductions)> vs <size(definedProductions2)>");
+                        println("MISSING:");
+                        for (p <- definedProductions - definedProductions2)
+                            println(p);
+                        println("*****");
+                        throw "productions UNEQUAL";
+                    //  for(p <- definedProductions2) println(p);
+                    }
+                }
+                // else {
+                //     throw "No productions found for <qualifiedModuleName>";
+                // }
+            }
+            
             allStarts += { t | loc k <- facts, \start(t, _) := facts[k] };
+           
+            if (tm1.store[key_start_productions]?) {
+                sps = tm1.store[key_start_productions];
+                //println("<typeOf(sps)>, <sps>");
+                if (lrel[AType, AProduction, loc] dp := tm1.store[key_start_productions]) {
+                    allStarts2 += {t| <\start(t, _), _, _> <- dp};
+                }
+                // else {
+                //     throw "No start productions found for <qualifiedModuleName>";
+                // }
+            }
+            
+            if(allStarts != allStarts2){
+                println("***** allStarts unequal");
+                iprintln(allStarts);
+                iprintln(allStarts2);
+                //throw "start productions UNEQUAL"; 
+            }
+             allStarts = allStarts2;
         }
         
         allStarts = uncloseTypeParams(allStarts);
