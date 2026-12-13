@@ -93,14 +93,14 @@ void declareSyntax(SyntaxDefinition current, SyntaxRole syntaxRole, IdRole idRol
 
         if (current is \language && current.\start is present) {
             collectStartRule(current.\start, nonterminalType, c);
-            // c.calculate("start type", current, [current.production],
-            // AType(Solver s){
-            //     tp = s.getType(current.production);
-            //     contrib = <\start(nonterminalType, contextFreeSyntax()), tp.production, getLoc(current)>;
-            //     //println("<typeOf(contrib)>, <contrib>");
-            //     s.push(key_start_productions, contrib);
-            //     return tp;
-            // });
+            c.calculate("start type", current, [current.production],
+            AType(Solver s){
+                tp = s.getType(current.production);
+                contrib = <\start(nonterminalType, contextFreeSyntax()), tp.production, getLoc(current)>;
+                //println("<typeOf(contrib)>, <contrib>");
+                s.push(key_start_productions, contrib);
+                return tp;
+            });
         }
 
         adtParentScope = c.getScope();

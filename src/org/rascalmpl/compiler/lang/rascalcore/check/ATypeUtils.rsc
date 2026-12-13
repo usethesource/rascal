@@ -1217,6 +1217,8 @@ list[AType] getFormals(afunc(AType ret, list[AType] formals, list[Keyword] kwFor
 list[AType] getFormals(acons(AType adt, list[AType] fields, list[Keyword] kwFields)) = fields;
 list[AType] getFormals(aprod(prod(AType def, list[AType] atypes))) = [t | t <- atypes, isADTAType(t)];
 list[AType] getFormals(aprod(\associativity(AType def, AAssociativity \assoc, set[AProduction] alternatives))) = getFormals(aprod(getFirstFrom(alternatives)));
+list[AType] getFormals(aprod(achoice(AType def, set[AProduction] alternatives)) ) = getFormals(aprod(getFirstFrom(alternatives)));
+
 list[AType] getFormals(overloadedAType(rel[loc, IdRole, AType] overloads)) = (getFormals(getFirstFrom(overloads<2>)) | alubList(it, getFormals(tp) )| tp <- overloads<2>);
 default list[AType] getFormals(AType t){
     iprintln(t);
@@ -1227,6 +1229,8 @@ AType getResult(afunc(AType ret, list[AType] formals, list[Keyword] kwFormals)) 
 AType getResult(acons(AType adt, list[AType] fields, list[Keyword] kwFields)) = adt;
 AType getResult(aprod(prod(AType def, list[AType] atypes))) = def;
 AType getResult(aprod(\associativity(AType def, AAssociativity \assoc, set[AProduction] alternatives))) = getResult(aprod(getFirstFrom(alternatives)));
+AType getResult(aprod(achoice(AType def, set[AProduction] alternatives)) ) = getResult(aprod(getFirstFrom(alternatives)));
+
 AType getResult(overloadedAType(rel[loc, IdRole, AType] overloads)) = (avoid() | alub(it, getResult(tp) )| tp <- overloads<2>);
 
 default AType getResult(AType t){
