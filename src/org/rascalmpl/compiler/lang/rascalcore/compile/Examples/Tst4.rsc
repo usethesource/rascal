@@ -26,13 +26,19 @@ POSSIBILITY OF SUCH DAMAGE.
 }
 module lang::rascalcore::compile::Examples::Tst4  
 
+
 // str foo(str s, str t="") = "";
 // str foo(int i) = "";
 
 start syntax A = "a";                 
                  
-syntax E = anA: A the_ad
+start syntax E = anA: A the_ad
          | left ( addition   : E lhs "+" E rhs  
                 | subtraction: E lhs "-" E rhs
                 ) 
-         ;             
+         ;       
+
+void main(){
+       start[E] x;
+       x.top;
+}      
