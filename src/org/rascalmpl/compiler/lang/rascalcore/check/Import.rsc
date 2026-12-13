@@ -529,14 +529,73 @@ ModuleStatus doSaveModule(set[MODID] component, map[MODID,set[MODID]] m_imports,
         
         // Remove default expressions and fragments
         // (Relatively expensive: can take >50% of the execution time of this function)
-        m1 = visit(m1) {
-                    case kwField(AType atype, str fieldName, str definingModule, Expression _defaultExp) => kwField(atype, fieldName, definingModule)
-                    case loc l : if(!isEmpty(l.fragment)) insert l[fragment=""];
-                 };
+        m1 = removeKwFieldDefaultExp(m1);
         // We need locations from connected components as well as reachable scopes
         m1.logical2physical = (log: logical2physical[log] | log <- logical2physical, isContainedInComponentScopes(log, logical2physical) || isContainedInFilteredModuleScopes(log, logical2physical));
         ms = deleteProperty(currentModule, ms, tpl_saved());
         ms = addTModel(currentModule, m1, ms);
     }
     return ms;
+}
+
+@memo
+private AType removeKwFieldDefaultExpAType(AType t) {
+    return visit (t) {
+        case kwField(AType atype, str fieldName, str definingModule, Expression _defaultExp) => kwField(atype, fieldName, definingModule)
+    };
+}
+
+@memo
+private Define removeKwFieldDefaultExpDefine(Define d) {
+    DefInfo defInfo = removeKwFieldDefaultExpValue(d.defInfo);
+    return d[defInfo = defInfo];
+}
+
+private &T removeKwFieldDefaultExpValue(&T v) {
+    return top-down-break visit (v) { 
+        case AType t => removeKwFieldDefaultExpAType(t)
+    };
+}
+
+public TModel removeKwFieldDefaultExp(TModel t) {
+    void updateDefines() {
+        t.defines = {removeKwFieldDefaultExpDefine(d) | Define d <- t.defines };
+    }
+
+    void updateFacts() {
+        map[loc, AType] facts = t.facts;
+        t.facts = (l: removeKwFieldDefaultExpAType(facts[l]) | loc l <- facts);
+    }
+
+    void updateSpecializedFacts() {
+        map[loc, AType] specializedFacts = t.specializedFacts;
+        t.specializedFacts = (l: removeKwFieldDefaultExpAType(specializedFacts[l]) | loc l <- specializedFacts);
+    }
+
+    void updateMessages() {
+        t.messages = removeKwFieldDefaultExpValue(t.messages);
+    }
+
+    void updateStore() {
+        t.store = removeKwFieldDefaultExpValue(t.store);
+    }
+
+    void updateDefinitions() {
+        map[loc, Define] definitions = t.definitions;
+        t.definitions = (l: removeKwFieldDefaultExpDefine(definitions[l]) | loc l <- definitions);
+    }
+
+    void updateTypePalConfig() {
+        t.config = removeKwFieldDefaultExpValue(t.config);
+    }
+
+    updateDefines();
+    updateFacts();
+    updateSpecializedFacts();
+    updateMessages();
+    updateStore();
+    updateDefinitions();
+    updateTypePalConfig();
+    
+    return t;
 }
