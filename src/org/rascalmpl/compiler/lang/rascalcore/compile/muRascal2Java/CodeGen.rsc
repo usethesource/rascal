@@ -77,7 +77,6 @@ tuple[JCode, JCode, JCode, list[value]] muRascal2Java(MuModule m, map[MODID,TMod
     moduleName = m.name;
     MODID moduleId = moduleName2moduleId(moduleName);
     <found, tm, ms> = getTModelForModule(moduleId, ms);
-    map[MODID,TModel] tmodels = (moduleId: tm) + getImportedAndExtendedTModelsForModule(moduleId, ms);
 
     map[MODID,loc]moduleLocs = ms.moduleLocs;
     PathConfig pcfg = ms.pathConfig;
