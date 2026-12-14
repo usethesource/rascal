@@ -532,9 +532,8 @@ ModuleStatus doSaveModule(set[MODID] component, map[MODID,set[MODID]] m_imports,
         // Remove default expressions and fragments
         // (Relatively expensive: can take >50% of the execution time of this function)
         m1 = visit(m1) {
-                    case kwField(AType atype, str fieldName, str definingModule, Expression _defaultExp) => kwField(atype, fieldName, definingModule)
-                    case loc l : if(!isEmpty(l.fragment)) insert l[fragment=""];
-                 };
+            case kwField(AType atype, str fieldName, str definingModule, Expression _defaultExp) => kwField(atype, fieldName, definingModule)
+        };
         // We need locations from connected components as well as reachable scopes
         m1.logical2physical = (log: logical2physical[log] | log <- logical2physical, isContainedInComponentScopes(log, logical2physical) || isContainedInFilteredModuleScopes(log, logical2physical));
         ms = deleteProperty(currentModule, ms, tpl_saved());
