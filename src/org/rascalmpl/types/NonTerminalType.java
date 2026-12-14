@@ -14,6 +14,7 @@
 package org.rascalmpl.types;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Random;
@@ -39,6 +40,7 @@ import io.usethesource.vallang.ISet;
 import io.usethesource.vallang.ISetWriter;
 import io.usethesource.vallang.IValue;
 import io.usethesource.vallang.IValueFactory;
+import io.usethesource.vallang.exceptions.FactTypeUseException;
 import io.usethesource.vallang.type.Type;
 import io.usethesource.vallang.type.TypeFactory;
 import io.usethesource.vallang.type.TypeFactory.RandomTypesConfig;
@@ -238,7 +240,75 @@ public class NonTerminalType extends RascalType {
 	public boolean isOpen() {
 		return isParameterized() && SymbolAdapter.getParameters(symbol).stream().anyMatch(v -> SymbolAdapter.isParameter((IConstructor) v));
 	}
-	
+
+	/**
+	 * Binds the type parameters in the parameters of a parameterized non-terminal,
+	 * such as `&T` in `Box[&T]`, to the corresponding parameters of the matched non-terminal,
+	 * such as `A` in `Box[A]`.
+	 */
+	@Override
+	public boolean match(Type matched, Map<Type, Type> bindings) throws FactTypeUseException {
+		if (!super.match(matched, bindings)) {
+			return false;
+		}
+
+		if (isOpen() && matched instanceof NonTerminalType) {
+			IConstructor otherSym = ((NonTerminalType) matched).symbol;
+
+			if (sameParameterizedNonTerminal(symbol, otherSym)) {
+				IList params = SymbolAdapter.getParameters(symbol);
+				IList otherParams = SymbolAdapter.getParameters(otherSym);
+
+				for (int i = 0; i < params.length(); i++) {
+					if (!symbolToType(params.get(i)).match(symbolToType(otherParams.get(i)), bindings)) {
+						return false;
+					}
+				}
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Replaces the type parameters in the parameters of a parameterized non-terminal by their bindings.
+	 * @throws IllegalArgumentException if a type parameter is bound to a type that is not a syntax type, like `str`.
+	 */
+	@Override
+	public Type instantiate(Map<Type, Type> bindings) {
+		if (!isOpen() || bindings.isEmpty()) {
+			return this;
+		}
+
+		String name = SymbolAdapter.getName(symbol);
+		Type[] params = SymbolAdapter.getParameters(symbol).stream()
+			.map(p -> symbolToType(p).instantiate(bindings))
+			.toArray(Type[]::new);
+
+		return SymbolAdapter.isParameterizedSort(symbol)
+			? RTF.syntaxType(name, params)
+			: RTF.lexicalType(name, params);
+	}
+
+	/**
+	 * @return true iff both symbols are parameterized sorts, or both are parameterized lexicals, with the same name and arity.
+	 */
+	private static boolean sameParameterizedNonTerminal(IConstructor sym, IConstructor otherSym) {
+		return ((SymbolAdapter.isParameterizedSort(sym) && SymbolAdapter.isParameterizedSort(otherSym))
+				|| (SymbolAdapter.isParameterizedLex(sym) && SymbolAdapter.isParameterizedLex(otherSym)))
+			&& SymbolAdapter.getName(sym).equals(SymbolAdapter.getName(otherSym))
+			&& SymbolAdapter.getParameters(sym).length() == SymbolAdapter.getParameters(otherSym).length();
+	}
+
+	/**
+	 * Converts a parameter of a parameterized non-terminal back to a type: a `parameter` symbol
+	 * becomes a vallang parameter type with the same name and bound, and other symbols become
+	 * non-terminal types.
+	 */
+	private static Type symbolToType(IValue sym) {
+		return TypeFactory.getInstance().fromSymbol((IConstructor) sym, new TypeStore(), x -> Collections.emptySet());
+	}
+
 	public IConstructor getSymbol() {
 		return symbol;
 	}
@@ -456,10 +526,25 @@ public class NonTerminalType extends RascalType {
 	      return true;
 	  }
 
+	  if (sameParameterizedNonTerminal(symbol, otherSym)) {
+		  // co-variance in the parameters, where type parameters (`parameter` symbols) are
+		  // handled by the vallang semantics of parameter types: `Box[A] <: Box[&T]`
+		  IList params = SymbolAdapter.getParameters(symbol);
+		  IList otherParams = SymbolAdapter.getParameters(otherSym);
+
+		  for (int i = 0; i < params.length(); i++) {
+			  if (!symbolToType(params.get(i)).isSubtypeOf(symbolToType(otherParams.get(i)))) {
+				  return false;
+			  }
+		  }
+
+		  return true;
+	  }
+
 	  if (SymbolAdapter.isParameter(otherSym)) {
 		  return isSubtypeOf(RTF.nonTerminalType((IConstructor) otherSym.get("bound")));
 	  }
-	  
+
 	  // TODO co-variance for the other structured symbols (sequence, opt, list)
 	  return SymbolAdapter.isEqual(otherSym, symbol);
 	}

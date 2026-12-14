@@ -127,3 +127,36 @@ test bool WrongGenericUseOfModifiers2()         = unexpectedTypeInModule(
    '  data[E] example = id(e(), (E) `e`);
    ");
 
+
+test bool ParameterizedADTAsModifierParameter() = checkModuleOK(
+   "module ParameterizedADTAsModifierParameter
+   '  data Box[&T] = box(&T content);
+   '  data[Box[int]] f(data[Box[int]] b) = b;
+   '  data[Box[&T]] unbox(data[Box[&T]] b) = b;
+   '  int x = unbox(box(1)).content;
+   '  data[data[Box[str]]] nested = box(\"s\");
+   ");
+
+test bool WrongParameterizedADTAsModifierParameter1() = unexpectedTypeInModule(
+   "module WrongParameterizedADTAsModifierParameter1
+   '  data Box[&T] = box(&T content);
+   '  data[Box[int]] b = box(\"x\"); // Box[str] is not a subtype of Box[int]
+   ");
+
+test bool WrongParameterizedADTAsModifierParameter2() = unexpectedTypeInModule(
+   "module WrongParameterizedADTAsModifierParameter2
+   '  data Box[&T] = box(&T content);
+   '  data[Box[int,int]] b = box(1); // wrong number of type parameters
+   ");
+
+test bool NonSyntaxParameterCanNotBeModifiedToSyntax1() = unexpectedTypeInModule(
+   "module NonSyntaxParameterCanNotBeModifiedToSyntax1
+   '  data Box[&T] = box(&T content);
+   '  void f(lexical[Box[str]] _) { }
+   ");
+
+test bool NonSyntaxParameterCanNotBeModifiedToSyntax2() = unexpectedTypeInModule(
+   "module NonSyntaxParameterCanNotBeModifiedToSyntax2
+   '  data Box[&T] = box(&T content);
+   '  void f(data[lexical[Box[str]]] _) { }
+   ");

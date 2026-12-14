@@ -117,3 +117,26 @@ test bool leastUpperboundSyntaxRolesDifferentOrder() {
     // substitution in the return type
     return syntax[E] _ := id((E) `e`, e());
 }
+data Box[&T] = box(&T content);
+
+test bool parameterizedADTAsModifierParameter() {
+    data[Box[int]] f(data[Box[int]] b) = b;
+
+    return f(box(1)) == box(1);
+}
+
+test bool genericParameterizedADTAsModifierParameter() {
+    data[Box[&T]] unbox(data[Box[&T]] b) = b;
+
+    // this would fail the type-checker if &T was not bound to `int` via `data[Box[&T]]`
+    int x = unbox(box(1)).content;
+
+    return x == 1;
+}
+
+test bool nestedParameterizedADTAsModifierParameter() {
+    // the outermost role applies, so this is `data[Box[str]]`
+    data[data[Box[str]]] b = box("s");
+
+    return b == box("s");
+}

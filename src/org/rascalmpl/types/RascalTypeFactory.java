@@ -12,6 +12,8 @@
 package org.rascalmpl.types;
 
 import java.util.Arrays;
+import java.util.HashSet;
+
 import org.rascalmpl.values.IRascalValueFactory;
 import org.rascalmpl.values.parsetrees.SymbolAdapter;
 import org.rascalmpl.values.parsetrees.SymbolFactory;
@@ -20,6 +22,7 @@ import io.usethesource.vallang.IConstructor;
 import io.usethesource.vallang.IList;
 import io.usethesource.vallang.type.Type;
 import io.usethesource.vallang.type.TypeFactory;
+import io.usethesource.vallang.type.TypeStore;
 
 public class RascalTypeFactory {
 	private TypeFactory tf = TypeFactory.getInstance();
@@ -47,12 +50,31 @@ public class RascalTypeFactory {
 		return tf.externalType(new ReifiedType(arg));
 	}
 
+	/**
+	 * Parameters of syntax types must be syntax types themselves, or type parameters.
+	 * A type parameter `&T` becomes a `parameter("T", bound)` symbol, with the symbol of its
+	 * original bound, such that it can be converted back to the very same parameter type
+	 * (see {@link NonTerminalType#match} and {@link NonTerminalType#instantiate}).
+	 * @throws IllegalArgumentException if one of the parameters can not be used as a syntax type, like `str`.
+	 */
+	private IList parameterSymbols(Type[] parameters) {
+		return Arrays.stream(parameters)
+			.map(p -> {
+				if (p instanceof NonTerminalType) {
+					return ((NonTerminalType) p).getSymbol();
+				}
+				else if (p.isParameter()) {
+					return p.asSymbol(vf, new TypeStore(), vf.setWriter(), new HashSet<>());
+				}
+				else {
+					throw new IllegalArgumentException("`" + p + "` can not be modified to a syntax type");
+				}
+			})
+			.collect(vf.listWriter());
+	}
+
 	public Type syntaxType(String name, Type[] parameters) {
-		return tf.externalType(new NonTerminalType(SymbolFactory.makeSort(name, 
-			Arrays.stream(parameters)
-				.map(p -> ((NonTerminalType) p).getSymbol())
-				.collect(vf.listWriter()))
-		));
+		return tf.externalType(new NonTerminalType(SymbolFactory.makeSort(name, parameterSymbols(parameters))));
 	}
 
 	public Type syntaxType(String name, IList parameters) {
@@ -64,11 +86,7 @@ public class RascalTypeFactory {
 	}
 
 	public Type lexicalType(String name, Type[] parameters) {
-		return tf.externalType(new NonTerminalType(SymbolFactory.makeLex(name, 
-			Arrays.stream(parameters)
-				.map(p -> ((NonTerminalType) p).getSymbol())
-				.collect(vf.listWriter()))
-		));
+		return tf.externalType(new NonTerminalType(SymbolFactory.makeLex(name, parameterSymbols(parameters))));
 	}
 
 	public Type lexicalType(String name) {

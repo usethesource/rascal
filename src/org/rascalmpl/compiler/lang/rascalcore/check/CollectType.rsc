@@ -977,8 +977,6 @@ private void collectSyntaxRoleModifiers(SyntaxRole role, Type current, tp:(Type)
     });
 }
 
-// TODO: this is broken
-
 private void collectSyntaxRoleModifiers(SyntaxRole role, Type current, tp:(Type) `&<Name n>`, Collector c, IdRole id) {
     c.use(n, {typeVarId()});
     scope = c.getScope();
@@ -988,6 +986,77 @@ private void collectSyntaxRoleModifiers(SyntaxRole role, Type current, tp:(Type)
     c.calculate("syntax role", current, [tp], AType(Solver s) {
         return asyntaxRoleModifier(role, s.getType(tp));
     });
+}
+
+// parameterized ADTs, like `data[List[int]]` or `data[List[&T]]`
+private void collectSyntaxRoleModifiers(SyntaxRole role, Type current, tp:(Type) `<QualifiedName _>[<{Type ","}+ _>]`, Collector c, IdRole id) {
+    collectNameInRoleContext(tp, c, {id});
+    requireSyntaxModifiableParameters(role, tp, c);
+
+    c.calculate("syntax role", current, [tp], AType(Solver s) {
+        AType par = s.getType(tp);
+
+        if (!par is aadt) {
+            s.report(error(current, "Unable to handle the parameter kind in `<current>`; only parameterized abstract or concrete syntax types are understood here."));
+            return par;
+        }
+
+        return asyntaxRoleModifier(role, par);
+    });
+}
+
+// nested modifiers, like `data[syntax[A]]`: the outermost role always applies,
+private void collectSyntaxRoleModifiers(SyntaxRole role, Type current, tp:(Type) `<SyntaxRoleModifier m>`, Collector c, IdRole id) {
+    collectSyntaxRoleModifiers(role, current, m.arg, c, id);
+    c.fact(tp, current);
+
+    // the inner modifier does not determine the resulting role, but it must still be well-formed:
+    // `data[lexical[List[str]]]` is wrong because `str` can not be modified to a syntax type
+    requireSyntaxModifiableParameters(syntaxRoleOf(m), m.arg, c);
+}
+
+private SyntaxRole syntaxRoleOf((SyntaxRoleModifier) `data[<Type _>]`)    = dataSyntax();
+private SyntaxRole syntaxRoleOf((SyntaxRoleModifier) `syntax[<Type _>]`)  = contextFreeSyntax();
+private SyntaxRole syntaxRoleOf((SyntaxRoleModifier) `lexical[<Type _>]`) = lexicalSyntax();
+private SyntaxRole syntaxRoleOf((SyntaxRoleModifier) `keyword[<Type _>]`) = keywordSyntax();
+private SyntaxRole syntaxRoleOf((SyntaxRoleModifier) `layout[<Type _>]`)  = layoutSyntax();
+
+@synopsis{The actual type parameters of a (possibly modified) parameterized type}
+private list[Type] actualTypeParameters((Type) `<QualifiedName _>[<{Type ","}+ ts>]`) = [t | t <- ts];
+private list[Type] actualTypeParameters((Type) `<SyntaxRoleModifier m>`) = actualTypeParameters(m.arg);
+private default list[Type] actualTypeParameters(Type _) = [];
+
+@synopsis{The parameters of a parameterized type that is modified to a syntax role must be syntax types themselves}
+@description{
+This is checked on the actual type parameters, independently of the resolution of the name of the parameterized type.
+}
+private void requireSyntaxModifiableParameters(SyntaxRole role, Type tp, Collector c) {
+    if (role == dataSyntax()) {
+        return;
+    }
+
+    actuals = actualTypeParameters(tp);
+
+    if (actuals == []) {
+        return;
+    }
+
+    c.require("syntax modifiable parameters", tp, actuals, void (Solver s) {
+        for (a <- actuals, AType p := s.getType(a), !isSyntaxModifiable(p)) {
+            s.report(error(a, "`<prettyAType(p)>` can not be modified to a syntax type"));
+        }
+    });
+}
+
+private bool isSyntaxModifiable(aadt(_, _, SyntaxRole r))                = r != dataSyntax();
+private bool isSyntaxModifiable(asyntaxRoleModifier(SyntaxRole r, _))    = r != dataSyntax();
+private bool isSyntaxModifiable(aparameter(_, _))                        = true;
+private default bool isSyntaxModifiable(AType _)                         = false;
+
+// all other kinds of types are not supported (yet), but must not crash the checker
+private default void collectSyntaxRoleModifiers(SyntaxRole _, Type current, Type tp, Collector c, IdRole _) {
+    collect(tp, c);
+    c.report(error(current, "Unsupported argument type `<tp>` for syntax role modifier; only type parameters like `&T`, abstract or concrete syntax names, and other syntax role modifiers are understood."));
 }
 
 

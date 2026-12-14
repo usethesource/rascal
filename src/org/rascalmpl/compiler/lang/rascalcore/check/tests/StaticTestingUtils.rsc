@@ -352,7 +352,8 @@ list[str] unexpectedTypeMsgs = [
 		"Expression _ is overloaded",
 		"Base expression _ of field selection should have a unique type",
 		"_ is not uniquely resolvable",
-		"Type parameter _ misses an explicit syntax role like data[_] or syntax[_]"
+		"Type parameter _ misses an explicit syntax role like data[_] or syntax[_]",
+		"_ can not be modified to a syntax type"
 ];
 
 bool unexpectedTypeInModule(str moduleText, PathConfig pathConfig = getDefaultTestingPathConfig())
