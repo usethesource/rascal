@@ -139,8 +139,8 @@ ModuleStatus deleteProperty(MODID mid, ModuleStatus ms, ModuleProperty propertie
 ModuleStatus moduleStatus(          // TEMPORARY FOR COMPATIBILITY BETWEEN VERSIONS
       /* Deprecated */ rel[str, PathRole, str] _strPaths,
       rel[MODID, PathRole, MODID] _paths,
-      map[MODID, Module] _parseTrees,
-      list[MODID] _parseTreeLIFO,
+      /* Deprecated */ map[MODID, Module] _parseTrees,
+      /* Deprecated */ list[MODID] _parseTreeLIFO,
       /* Deprecated */ map[MODID, TModel] _tmodels,
       /* Deprecated */ list[MODID] _tmodelLIFO,
       /* Deprecated */ set[MODID] _changedModules,
@@ -166,8 +166,6 @@ bool isModuleLocationInLibs(loc l, PathConfig pcfg){
     res = l.extension == "tpl" || !isEmpty(pcfg.libs) && any(lib <- pcfg.libs, l.scheme == lib.scheme && l.path == lib.path);
     return res;
 }
-
-bool traceParseTreeCache = false;
 
 datetime startOfEpoch = $2000-01-01T00:00:00.000+00:00$;
 
@@ -231,55 +229,44 @@ bool tplOutdated(MODID moduleId, ModuleStatus ms){
     }
 }
 
-int parseTreeCacheSize = 20;
+private FileCache[start[Module]] rscFiles = newFileCache(
+    void(loc _l, start[Module] _pt) { return; }, // Never write parse trees
+    parseModuleWithSpaces
+);
 
 Module dummyModule = [Module] "module DummyModule";
 
-tuple[bool, Module, ModuleStatus] getModuleParseTree(MODID moduleId, ModuleStatus ms){
+tuple[bool, Module, ModuleStatus] getModuleParseTree(MODID moduleId, ModuleStatus ms, start[Module](loc file) getParseTree = parseModuleWithSpaces){
     assert isModuleId(moduleId) : "getModuleParseTree: <moduleId>";
     pcfg = ms.pathConfig;
-    if(ms.parseTrees[moduleId]?){
-        if(traceParseTreeCache) println("*** using cached parse tree for <moduleId>");
-        return <true, ms.parseTrees[moduleId], ms>;
-    } else {
-        if(hasNotProperty(moduleId, ms, parse_error())){
-            if(size(ms.parseTreeLIFO) >= parseTreeCacheSize){
-                ms.parseTrees = delete(ms.parseTrees, ms.parseTreeLIFO[-1]);
-                if(traceParseTreeCache) println("*** deleting parse tree <ms.parseTreeLIFO[-1]>");
-                ms.parseTreeLIFO = ms.parseTreeLIFO[..-1];
+    if(hasNotProperty(moduleId, ms, parse_error())){
+        mloc = moduleId;
+        try {
+            mloc = getRascalModuleLocation(moduleId, ms);
+            // Make sure we found a real source module (as opposed to a tpl module in a library)
+            if(isModuleLocationInLibs(mloc, pcfg)) {
+                ms = addProperty(moduleId, ms, tpl_from_library());
+                throw "No src or library module";
             }
-            ms.parseTreeLIFO = [moduleId, *ms.parseTreeLIFO];
-            mloc = moduleId;
-            try {
-                mloc = getRascalModuleLocation(moduleId, ms);
-                // Make sure we found a real source module (as opposed to a tpl module in a library)
-                if(isModuleLocationInLibs(mloc, pcfg)) {
-                    ms = addProperty(moduleId, ms, tpl_from_library());
-                    throw "No src or library module";
-                }
-            } catch e: {
-                qualifiedModuleName = moduleId2moduleName(moduleId);
-                ms.messages[moduleId] ? {} += {error("Module `<qualifiedModuleName>` not found", mloc)};
-                ms.moduleLocs[moduleId] = mloc;
-                return <false, dummyModule, ms>;
-            }
-            if(traceParseTreeCache) println("*** parsing <moduleId> from <mloc>");
-            try {
-                pt = parseModuleWithSpaces(mloc.top).top;
-                ms.parseTrees[moduleId] = pt;
-                newLoc = getLoc(pt);
-                ms.moduleLocs[moduleId] = newLoc;
-                return <true, pt, ms>;
-            } catch ParseError(loc src): {
-                ms.messages[moduleId] ? {} = {error("Parse error in <moduleId>", src)};
-                ms.moduleLocs[moduleId] = mloc;
-                ms = addProperty(moduleId, ms, parse_error());
-                return <false, dummyModule, ms>;
-            }
+        } catch e: {
+            qualifiedModuleName = moduleId2moduleName(moduleId);
+            ms.messages[moduleId] ? {} += {error("Module `<qualifiedModuleName>` not found", mloc)};
+            ms.moduleLocs[moduleId] = mloc;
+            return <false, dummyModule, ms>;
         }
-        ms.parseTrees[moduleId] = dummyModule;
-        return <false, dummyModule, ms>;
-   }
+        try {
+            pt = rscFiles.readWithReader(mloc.top, getParseTree).top;
+            newLoc = getLoc(pt);
+            ms.moduleLocs[moduleId] = newLoc;
+            return <true, pt, ms>;
+        } catch ParseError(loc src): {
+            ms.messages[moduleId] ? {} = {error("Parse error in <moduleId>", src)};
+            ms.moduleLocs[moduleId] = mloc;
+            ms = addProperty(moduleId, ms, parse_error());
+            return <false, dummyModule, ms>;
+        }
+    }
+    return <false, dummyModule, ms>;
 }
 
 loc getRascalModuleLocation(MODID moduleId, ModuleStatus ms, loc ifThrows = |unknown:///|){
