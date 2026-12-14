@@ -105,43 +105,69 @@ private TModel readTplFile(loc l) {
     return tplFiles.read(l);
 }
 
-@synopsis{
-Representation of a collection of TPL files. The contents of the files in the
-collection are represented as `TModel` values and cached through memoization.
-}
-private data TplFiles = files(void(loc, TModel) write, TModel(loc) read);
-
 private type[TModel] ReifiedTModel = #TModel; // Precomputed for efficiency
 
-private TplFiles tplFiles = TplFiles() {
-
-    // Computes a `TModel` value when no such value has been memoized yet for
-    // (the arguments of) the next `access` call. It must be set right before
-    // each such a call.
-    TModel(loc, datetime) accessIfNotMemoizedNone = TModel(loc _l, datetime _stamp) { throw NotImplemented("`accessIfNotMemoized` should be set right before `access` is called"); };
-    TModel(loc, datetime) accessIfNotMemoized = accessIfNotMemoizedNone;
-
-    void TplFiles_write(loc l, TModel tm) {
-        if (traceTPL) println("writeTplFile: Written `<tm.modelName>` to <l>");
+private FileCache[TModel] tplFiles = newFileCache(
+    // Writer
+    void(loc l, TModel tm) { 
         writeBinaryValueFile(l, tm, optimizeSharing = true);
-        accessIfNotMemoized = TModel(loc _l, datetime _stamp) { return tm; };
+        if (traceTPL) println("writeTplFile: Written `<tm.modelName>` to <l>");
+    },
+    // Reader
+    TModel(loc l) {
+        TModel tm = readBinaryValueFile(ReifiedTModel, l);
+        if (traceTPL) println("readTplFile: Read `<tm.modelName>` from <l>");
+        return tm;
+    }
+);
+
+// -- Generic caching --
+
+@synopsis{
+Representation of a collection of files. The contents of the files in the
+collection are represented as `&T` values and cached through memoization.
+}
+data FileCache[&T] = cache(
+    void(loc, &T) write,
+    void(loc, &T, FileCacheWriter[&T]) writeWithWriter,
+    &T(loc) read,
+    &T(loc, FileCacheReader[&T]) readWithReader
+);
+
+alias FileCacheWriter[&T] = void(loc, &T);
+alias FileCacheReader[&T] = &T(loc);
+
+FileCache[&T] newFileCache(FileCacheWriter[&T] defaultWriter, FileCacheReader[&T] defaultReader) {
+
+    // Computes a value when it hasn't been memoized yet for (the arguments of)
+    // the next `access` call. It must be set right before each such a call.
+    &T(loc, datetime) accessIfNotMemoizedNone = &T(loc _l, datetime _stamp) { throw NotImplemented("`accessIfNotMemoized` should be set right before `access` is called"); };
+    &T(loc, datetime) accessIfNotMemoized = accessIfNotMemoizedNone;
+
+    void FileCache_write(loc l, &T v) {
+        FileCache_writeWithWriter(l, v, defaultWriter);
+    }
+
+    void FileCache_writeWithWriter(loc l, &T v, FileCacheWriter[&T] writer) {
+        writer(l, v);
+        accessIfNotMemoized = &T(loc _l, datetime _stamp) { return v; };
         access(l, toStamp(l)); // Force caching through memoization
         accessIfNotMemoized = accessIfNotMemoizedNone; // Reset to ensure values referred to in the closure can be GC'ed
     }
 
-    TModel TplFiles_read(loc l) {
-        accessIfNotMemoized = TModel(loc l, datetime _stamp) { 
-            TModel tm = readBinaryValueFile(ReifiedTModel, l);
-            if (traceTPL) println("readTplFile: Read `<tm.modelName>` from <l>");
-            return tm;
-        };
-        TModel tm = access(l, toStamp(l));
+    &T FileCache_read(loc l) {
+        return FileCache_readWithReader(l, defaultReader);
+    }
+
+    &T FileCache_readWithReader(loc l, FileCacheReader[&T] reader) {
+        accessIfNotMemoized = &T(loc l, datetime _stamp) { return reader(l); };
+        &T v = access(l, toStamp(l));
         accessIfNotMemoized = accessIfNotMemoizedNone; // Reset to ensure values referred to in the closure can be GC'ed
-        return tm;
+        return v;
     }
 
     @memo={expireAfter(hours=2), maximumSize(1000)}
-    private TModel access(loc l, datetime stamp) {
+    private &T access(loc l, datetime stamp) {
         return accessIfNotMemoized(l, stamp);
     }
 
@@ -149,5 +175,5 @@ private TplFiles tplFiles = TplFiles() {
         return lastModified(l);
     }
 
-    return TplFiles::files(TplFiles_write, TplFiles_read);
-}();
+    return FileCache::cache(FileCache_write, FileCache_writeWithWriter, FileCache_read, FileCache_readWithReader);
+}
