@@ -64,13 +64,11 @@ import io.usethesource.vallang.type.Type;
 public class Reflective {
 	protected final IValueFactory values;
 	private final IRascalMonitor monitor;
-	private RascalSearchPath resolver;
 
-	public Reflective(IValueFactory values, IRascalMonitor monitor, RascalSearchPath resolver) {
+	public Reflective(IValueFactory values, IRascalMonitor monitor) {
 		super();
 		this.values = values;
 		this.monitor = monitor;
-		this.resolver = resolver;
 	}
 	
 	public IString getRascalVersion() {
@@ -84,16 +82,6 @@ public class Reflective {
 		catch (IOException e) {
 			throw RuntimeExceptionFactory.io(e);
 		}
-	}
-
-	public ISourceLocation resolveModuleOnCurrentInterpreterSearchPath(IString moduleName) {
-		var result = resolver.resolveModule(moduleName.getValue());
-
-		if (result == null) {
-			throw RuntimeExceptionFactory.moduleNotFound(moduleName);
-		}
-
-		return result;
 	}
 
 	public IString getLineSeparator() {
