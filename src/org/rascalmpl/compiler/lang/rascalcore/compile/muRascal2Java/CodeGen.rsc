@@ -71,7 +71,9 @@ int naux = 0;
 
 // Generate code and test class for a single Rascal module
 
-tuple[JCode, JCode, JCode, list[value]] muRascal2Java(MuModule m, ModuleStatus ms){
+// The TModels of imported/extended modules are passed in by the caller, since modules in the same
+// (cyclic) component do not yet have a saved TPL file during code generation.
+tuple[JCode, JCode, JCode, list[value]] muRascal2Java(MuModule m, map[MODID,TModel] tmodels, ModuleStatus ms){
     moduleName = m.name;
     MODID moduleId = moduleName2moduleId(moduleName);
     <found, tm, ms> = getTModelForModule(moduleId, ms);

@@ -101,8 +101,7 @@ list[Message] compile1(MODID moduleId, lang::rascal::\syntax::Rascal::Module M, 
     // tmodels[qualifiedModuleName] = tm;
     ms = addTModel(moduleId, tm, ms);
         
-    <the_interface, the_class, the_test_class, constants> = muRascal2Java(muMod, ms);
-    // <the_interface, the_class, the_test_class, constants> = muRascal2Java(muMod, tmodels, ms.moduleLocs, pcfg);
+    <the_interface, the_class, the_test_class, constants> = muRascal2Java(muMod, tmodels, ms);
      
     writeFile(interfaceFile, the_interface);
     writeFile(classFile, the_class);
