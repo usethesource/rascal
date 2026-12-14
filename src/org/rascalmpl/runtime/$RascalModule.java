@@ -226,11 +226,6 @@ public abstract class $RascalModule {
 				else if (formals[i].isAssignableFrom(IValueFactory.class)) {
                     args[i] = $RVF;
                 }
-				else if (formals[i].isAssignableFrom(RascalSearchPath.class)) {
-					// we set an empty dummy because in the compiled context,
-					// there is no Rascal search path.
-					args[i] = new RascalSearchPath();
-				}
                 else if (formals[i].isAssignableFrom(TypeStore.class)) {
                     args[i] = $TS;
                 }
