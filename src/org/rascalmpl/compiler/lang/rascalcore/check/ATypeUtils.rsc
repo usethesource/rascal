@@ -241,6 +241,9 @@ Symbol atype2symbol1(\alt(set[AType] alternatives)) = Symbol::\alt({ atype2symbo
 Symbol atype2symbol1(\seq(list[AType] sequence)) = Symbol::\seq([atype2symbol(a) | a <- sequence ]);
 Symbol atype2symbol1(\conditional(AType symbol, set[ACondition] conditions)) = Symbol::\conditional(atype2symbol(symbol), { acond2cond(cond) | cond <- conditions });
 
+Symbol atype2symbol1(aprod(ac:achoice(AType def, set[AProduction] _)))
+    =  atype2symbol(def);
+
 Symbol atype2symbol1(aprod(p:prod(AType def, list[AType] atypes))) {
     return atype2symbol(def);
 //    t0 = atypes[0];
@@ -1220,6 +1223,7 @@ list[AType] getFormals(aprod(\associativity(AType def, AAssociativity \assoc, se
 list[AType] getFormals(aprod(achoice(AType def, set[AProduction] alternatives)) ) = getFormals(aprod(getFirstFrom(alternatives)));
 
 list[AType] getFormals(overloadedAType(rel[loc, IdRole, AType] overloads)) = (getFormals(getFirstFrom(overloads<2>)) | alubList(it, getFormals(tp) )| tp <- overloads<2>);
+list[AType] getFormals(a:aadt(_,params,_)) = params;
 default list[AType] getFormals(AType t){
     iprintln(t);
     throw rascalCheckerInternalError("Can only get formals from function or constructor type, got <prettyAType(t)>");
@@ -1232,7 +1236,7 @@ AType getResult(aprod(\associativity(AType def, AAssociativity \assoc, set[AProd
 AType getResult(aprod(achoice(AType def, set[AProduction] alternatives)) ) = getResult(aprod(getFirstFrom(alternatives)));
 
 AType getResult(overloadedAType(rel[loc, IdRole, AType] overloads)) = (avoid() | alub(it, getResult(tp) )| tp <- overloads<2>);
-
+AType getResult(a:aadt(_,_,_)) = a;
 default AType getResult(AType t){
     throw rascalCheckerInternalError("Can only get result type from function or constructor type, got <prettyAType(t)>");
 }
