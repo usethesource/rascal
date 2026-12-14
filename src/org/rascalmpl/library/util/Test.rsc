@@ -13,7 +13,7 @@ with tests, but also to query larger volumes of failing tests.
 @deprecated{Use ((util::Eval)) instead for better efficiency/configurability.}
 module util::Test
 
-import util::Eval;
+extend util::Eval;
 
 @synopsis{Run all tests for the given module name}
 @description{
