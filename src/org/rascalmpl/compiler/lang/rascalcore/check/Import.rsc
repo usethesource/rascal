@@ -484,7 +484,7 @@ ModuleStatus doSaveModule(set[MODID] component, map[MODID,set[MODID]] m_imports,
         m1.specializedFacts = (key : specializedFacts[key] | key <- specializedFacts, isContainedInComponentScopes(key, logical2physical), isContainedInFilteredModuleScopes(key, logical2physical));
         m1.facts += m1.specializedFacts;
 
-        m1.messages = [msg | msg <- tm.messages, isContainedIn(msg.at, currentModule, logical2physical)];
+        m1.messages = [isRascalLogicalLoc(msg.at) ? msg[at = logical2physical[msg.at]] : msg | msg <- tm.messages, isContainedIn(msg.at, currentModule, logical2physical)];
         ms.messages[currentModule] = toSet(m1.messages);
 
         m1.scopes = (s1: scopes[s1] | s1 <- scopes, isContainedInFilteredModuleScopes(s1, logical2physical));
