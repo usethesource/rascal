@@ -194,13 +194,13 @@ tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports,
             }
             // println("<tm1.modelName>, productions: <tm1.store[key_productions] ? []>");
             //  println("<tm1.modelName>, start_productions: <tm1.store[key_start_productions] ? []>");
-            facts = tm1.facts;
-            prodLocs1 = { k | loc k <- facts, aprod(_) := facts[k] };
+            // facts = tm1.facts;
+            // prodLocs1 = { k | loc k <- facts, aprod(_) := facts[k] };
 
-            // filter out productions contained in priority/associativity declarations
-            prodLocs2 = removeStrictlyContained(prodLocs1, m = tm1.logical2physical);
+            // // filter out productions contained in priority/associativity declarations
+            // prodLocs2 = removeStrictlyContained(prodLocs1, m = tm1.logical2physical);
 
-            definedProductions += {<p.def, p> | loc k <- prodLocs2, aprod(p) := facts[k] };
+            // definedProductions += {<p.def, p> | loc k <- prodLocs2, aprod(p) := facts[k] };
 
             if (tm1.store[key_productions]?) {
                 if (lrel[AType, AProduction, loc] dp := tm1.store[key_productions]) {
@@ -216,7 +216,7 @@ tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports,
             // }
             }
             
-            allStarts += { t | loc k <- facts, \start(t, _) := facts[k] };
+            // allStarts += { t | loc k <- facts, \start(t, _) := facts[k] };
            
             if (tm1.store[key_start_productions]?) {
                 sps = tm1.store[key_start_productions];
@@ -229,24 +229,25 @@ tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports,
                 // }
             }
         }
-
-        if (definedProductions != definedProductions2) {
-                println("**** UNEQUAL **** <size(definedProductions)> vs <size(definedProductions2)>");
-                println("definedProductions:"); iprintln(definedProductions);
-                println("definedProductions2:"); iprintln(definedProductions2);
-                // println("MISSING:");
-                // for (p <- definedProductions - definedProductions2)
-                //     println(p);
-                println("*****");
-            //throw "productions UNEQUAL";
-            //  for(p <- definedProductions2) println(p);
-            }
-        if(allStarts != allStarts2){
-                println("***** allStarts unequal");
-                iprintln(allStarts);
-                iprintln(allStarts2);
-                //throw "start productions UNEQUAL"; 
-            }
+definedProductions = definedProductions2;
+allStarts = allStarts2;
+        // if (definedProductions != definedProductions2) {
+        //         println("**** UNEQUAL **** <size(definedProductions)> vs <size(definedProductions2)>");
+        //         println("definedProductions:"); iprintln(definedProductions);
+        //         println("definedProductions2:"); iprintln(definedProductions2);
+        //         // println("MISSING:");
+        //         // for (p <- definedProductions - definedProductions2)
+        //         //     println(p);
+        //         println("*****");
+        //     //throw "productions UNEQUAL";
+        //     //  for(p <- definedProductions2) println(p);
+        //     }
+        // if(allStarts != allStarts2){
+        //         println("***** allStarts unequal");
+        //         iprintln(allStarts);
+        //         iprintln(allStarts2);
+        //         //throw "start productions UNEQUAL"; 
+        //     }
         
         allStarts = uncloseTypeParams(allStarts);
         rel[AType,AProduction] allProductions = uncloseTypeParams(definedProductions);

@@ -206,7 +206,7 @@ void validateRascalTplVersion(TModel tm, loc tpl) throws RascalTplVersionError {
 str getCurrentRascalTplVersion() = currentRascalTplVersion;
 str getMinimumRascalVersion() = minimumRascalVersion;
 
-str currentRascalTplVersion = "3.0.0";
+str currentRascalTplVersion = "4.0.0";
 str minimumRascalVersion = "0.42.2";
 
 data TModel (
