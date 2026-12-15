@@ -58,6 +58,8 @@ import Relation;
 import Set;
 import String;
 
+import lang::csv::IO;
+
 import util::Reflective;
 import util::FileSystem;
 import util::Monitor;
@@ -114,6 +116,8 @@ bool errorsPresent(list[Message] msgs) = !isEmpty([ e | e:error(_,_) <- msgs ]);
 
 list[Message] dummy_compile1(MODID _moduleId, lang::rascal::\syntax::Rascal::Module _M, map[MODID,TModel] _transient_tms, ModuleStatus _ms, RascalCompilerConfig _compilerConfig)
     = [];
+
+alias ProfileStats = lrel[set[loc] component, int duration];
 
 // rascalTModelForLocs is the basic work horse
 // Essential assumption: all changed modules are included in mlocs.
@@ -226,6 +230,8 @@ ModuleStatus rascalTModelForLocs(
         jobName = "Compiling <intercalate(" ", [*topModuleNames])>";
         jobStart(jobName, totalWork=nmodules);
 
+        ProfileStats checkStats = [];
+
         while(mi < nmodules) {
           
             component = module2component[ordered[mi]];
@@ -291,6 +297,7 @@ ModuleStatus rascalTModelForLocs(
             recheckCond = !any_from_lib && all_rsc_found && (!compatible_with_all_imports || any_rsc_changed || !all_tmodels_uptodate);
 
              if(recheckCond){
+                int startCheckingTime = realTime();
                 // if(ms.compilerConfig.verbose){
                 //     println("recheck <component>: compatible_with_all_imports: <compatible_with_all_imports>, any_rsc_changed: <any_rsc_changed>, all_tmodels_uptodate: <all_tmodels_uptodate>");
                 // }
@@ -364,6 +371,8 @@ ModuleStatus rascalTModelForLocs(
                         ms = addProperty(m, ms, check_error());
                     }
                 }
+                checkStats += [<component, realTime() - startCheckingTime>];
+
                 // prepare the TModels of the modules in this component for compilation
 
                 <transient_tms, ms> = prepareForCompilation(component, m_imports, m_extends, ms, tm);
@@ -383,6 +392,9 @@ ModuleStatus rascalTModelForLocs(
                     ms = addProperty(m, ms, tpl_uptodate());
                 }
             }
+        }
+        if (compilerConfig.performanceProfile?) {
+            writeCSV(#ProfileStats, sort(checkStats), compilerConfig.performanceProfile);
         }
     } catch ParseError(loc src): {
         for(MODID mid <- topModuleIds){
@@ -653,7 +665,8 @@ int main(
    
     bool optimizeVisit            = true,         // Options for compiler developer
     bool enableAsserts            = true,
-    loc license                   = |unknown:///| // License header for generated code
+    loc license                   = |unknown:///|,// License header for generated code
+    loc performanceProfile       = |unknown:///| // store the time it takes to typecheck every component in a csv file
 ) {
     if (verbose) {
         println("PathConfig:");
@@ -689,6 +702,9 @@ int main(
         enableAsserts            = enableAsserts,
         license                  = license
     );
+    if (performanceProfile?) {
+        rascalCompilerConfig.performanceProfile = performanceProfile;
+    }
 
     list[ModuleMessages] messages = [];
     

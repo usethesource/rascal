@@ -31,6 +31,7 @@ import java.util.stream.Collectors;
 import org.apache.commons.io.FileExistsException;
 import org.jline.terminal.Terminal;
 import org.rascalmpl.debug.IRascalMonitor;
+import org.rascalmpl.exceptions.RuntimeExceptionFactory;
 import org.rascalmpl.interpreter.Evaluator;
 import org.rascalmpl.library.util.PathConfig;
 import org.rascalmpl.repl.streams.StreamUtil;
@@ -102,7 +103,7 @@ public class RascalCompile extends AbstractCommandlineTool {
 
 
 	private static Set<ModuleDependencyNode> calculateModuleDependencies(
-	        IList modules, IList preChecks, IConstructor pcfg, int parAmount, boolean useImportGraph,
+	        IList modules, IList preChecks, IConstructor pcfg, int parAmount, boolean useImportGraph, ISourceLocation profileFile,
 			Terminal term, IRascalMonitor monitor, PrintWriter err, PrintWriter out) throws IOException {
 		var eval = initializeEvaluator("CalculateOrder", imports, term, monitor, err, out);
 		var order = run(() -> (ISet)eval.call(monitor, "calculateModuleDependencies", modules, pcfg), vf.set(), err);
@@ -122,7 +123,8 @@ public class RascalCompile extends AbstractCommandlineTool {
     		return new HashSet<>(result.values());
 		}
 		else {
-		    var sizes = calculateFileSizes(order);
+		    var sizes = profileFile.getScheme().equals("unknown") ?  calculateFileSizes(order) : mapProfile(eval, monitor, err, order, pcfg, profileFile);
+
 			var preChecksSet = preChecks.stream().collect(vf.setWriter());
 			var chunks = run(() -> (IList)eval.call(monitor, "chunkGraph", order, preChecksSet, sizes, vf.integer(parAmount)), vf.list(), err);
 			var result = chunks.stream()
@@ -136,6 +138,20 @@ public class RascalCompile extends AbstractCommandlineTool {
 			}
 			return result;
 		}
+	}
+
+	private static IMap mapProfile(Evaluator eval, IRascalMonitor monitor, PrintWriter err, ISet order, IConstructor pcfg, ISourceLocation profileFile) {
+		var tf = TypeFactory.getInstance();
+		var signature = tf.functionType(tf.integerType(), tf.tupleType(tf.sourceLocationType()), tf.tupleEmpty());
+		var sizeGetter = eval.getFunctionValueFactory().function(signature, (a, _u) -> {
+			try {
+				return vf.integer(reg.size((ISourceLocation)a[0]));
+			}
+			catch (IOException e) {
+				throw RuntimeExceptionFactory.io(e);
+			}
+		});
+		return run(() -> (IMap)eval.call(monitor, "mapProfiledRuntimes", order, profileFile, pcfg, sizeGetter), vf.map(), err);
 	}
 
 	private static IMap calculateFileSizes(ISet order) throws IOException {
@@ -344,7 +360,7 @@ public class RascalCompile extends AbstractCommandlineTool {
 		var pcfg = (IConstructor)parsedArgs.get("pcfg");
 
 		monitor.jobStart("Calculate dependency graph");
-		var moduleDependencyGraph = calculateModuleDependencies(modules, preChecks, pcfg, parAmount, parallelGraphBased, term, monitor, err, out);
+		var moduleDependencyGraph = calculateModuleDependencies(modules, preChecks, pcfg, parAmount, parallelGraphBased, vf.sourceLocation("cwd", "", "/perf.csv"), term, monitor, err, out);
 		monitor.jobEnd("Calculate dependency graph", true);
 
 		// we order the work based on how many upstream modules depend on it
@@ -438,6 +454,7 @@ public class RascalCompile extends AbstractCommandlineTool {
 	 */
 	private static Type reproduceCheckerMainParameterTypes() {
 		var tf = TypeFactory.getInstance();
+		var l = tf.sourceLocationType();
 		var ll = tf.listType(tf.sourceLocationType());
 		var b = tf.boolType();
 		var i = tf.integerType();
@@ -459,6 +476,8 @@ public class RascalCompile extends AbstractCommandlineTool {
 			b, "parallel",
 			b, "parallelGraphBased",
 			i, "parallelMax",
-			ll, "parallelPreChecks");
+			ll, "parallelPreChecks",
+			l, "performanceProfile"
+		);
 	}
 }

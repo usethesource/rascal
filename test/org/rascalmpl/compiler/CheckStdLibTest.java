@@ -41,7 +41,7 @@ public class CheckStdLibTest {
             args.put("pcfg", buildPathConfig(stdLibRoot));
 
             args.put("parallel", vf.bool(true));
-            args.put("parallelGraphBased", vf.bool(true));
+            //args.put("parallelGraphBased", vf.bool(true));
             args.put("parallelMax", vf.integer(4));
             args.put("parallelPreChecks", vf.list(preludeModule));
 

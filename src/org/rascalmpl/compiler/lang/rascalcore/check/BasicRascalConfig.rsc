@@ -238,6 +238,7 @@ data TypePalConfig(
     bool logImports                 = false,        // log all imported files
     bool logWrittenFiles            = false,        // log all files written by compiler
     bool logPathConfig              = false,        // log PathConfig that is used
+    loc  performanceProfile         = |unknown:///|,// store the time it took to typecheck every module in a specific csv file
 
     // Code generation options
     bool optimizeVisit              = true,         // Options for compiler developer

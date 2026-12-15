@@ -14,6 +14,7 @@ import util::Monitor;
 import analysis::graphs::Graph;
 import util::PathConfig;
 import lang::rascal::\syntax::Rascal;
+import lang::csv::IO;
 
 
 Graph[set[loc]] calculateModuleDependencies(list[loc] modules, PathConfig pcfg) {
@@ -31,6 +32,32 @@ Graph[set[loc]] calculateModuleDependencies(list[loc] modules, PathConfig pcfg) 
     }, totalWork = 3);
 
 }
+
+
+map[loc, int] mapProfiledRuntimes(Graph[set[loc]] graph, loc profileFile, PathConfig pcfg, int (loc) sizeFallback) {
+    map[loc, int] result = ();
+    try {
+        result = (fixed : i / size(ll) | <ll, i> <- readCSV(#lrel[set[loc], int], profileFile), loc l <- ll, loc fixed := srcsFile(l.path[1..], pcfg, fileConfig(), force=true));
+    } catch e : {
+        println("Profile guided failed: <e>");
+    }
+    todo = { *c | c <- (graph<0> + graph<1>)};
+    missing = todo - domain(result);
+    if (missing != {}) {
+        println("! <size(missing)> modules had no a profile results, so falling back to size for those");
+        factor = 1.;
+        if (result != ()) {
+            // calculate the average factor between filesize and runtime, and use that to scale the missing modules
+            // such that they don't get penalized for not being in the profile
+            factor = ( 0. | it + sz | <_, sz> <- toList(result)) / (0 | it + sizeFallback(l) | l <- result);
+        }
+        for (loc l <- missing) {
+            result[l] = round(sizeFallback(l) * factor);
+        }
+    }
+    return result;
+}
+
 
 list[set[loc]] chunkGraph(Graph[set[loc]] graph, set[loc] preCompute, map[loc, int] fileSizes, int amountOfClusters) {
     return job("calulating parallel chunks", list[set[loc]] (void (str msg, int worked) step) {
