@@ -540,7 +540,7 @@ list[Message] compileMarkdownFile(loc m, PathConfig pcfg, CommandExecutor exec, 
    jobStep("Compiling concepts", "<m.file>");
 
   if (!exists(targetFile) || lastModified(m) > lastModified(targetFile)) {
-    list[OutputIntersection] output = compileMarkdown(m, pcfg[currentFile=m], exec, ind, sidebar_position=sidebar_position) + [Output::empty()];
+    list[OutputIntersection] output = compileMarkdown(m, pcfg[currentFile=m], exec, ind, sidebar_position=sidebar_position) + [OutputIntersection::empty()];
    
     writeFile(targetFile,
         "<for (line(x) <- output) {><x>
@@ -566,7 +566,7 @@ list[Message] compileMarkdownFile(loc m, PathConfig pcfg, CommandExecutor exec, 
 list[OutputIntersection] compileMarkdown(loc m, PathConfig pcfg, CommandExecutor exec, Index ind, int sidebar_position=-1) {
   order = createDetailsList(m, pcfg);
 
-  return compileMarkdown(readFileLines(m), 1, 0, pcfg[currentFile=m], exec, ind, order, sidebar_position=sidebar_position) + [Output::empty()];
+  return compileMarkdown(readFileLines(m), 1, 0, pcfg[currentFile=m], exec, ind, order, sidebar_position=sidebar_position) + [OutputIntersection::empty()];
 }
 
 @synopsis{Skip double quoted blocks}
@@ -581,10 +581,10 @@ list[OutputIntersection] compileMarkdown([str first:/^\s*``````/, *block, str se
 @synopsis{Include Rascal code from Rascal source files}
 list[OutputIntersection] compileMarkdown([str first:/^\s*```rascal-include<rest1:.*>$/, *str components, /^\s*```/, *str rest2], int line, int offset, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, int sidebar_position=-1) {
   return[ 
-      Output::empty(), // must have an empty line
+      OutputIntersection::empty(), // must have an empty line
       out("```rascal <rest1>"),
       *[*prepareModuleForInclusion(item, /includeHeaders/ := rest1, /includeTests/ := rest1, pcfg) | item <- components],
-      Output::empty(),
+      OutputIntersection::empty(),
       out("```"),
       *compileMarkdown(rest2, line + 1 + size(components) + 1, offset + length(first) + length(components), pcfg, exec, ind, dtls, sidebar_position=sidebar_position)
     ];
@@ -635,7 +635,7 @@ list[OutputIntersection] compileMarkdown([str first:/^\s*```rascal-commands<rest
     }
 
     return [ 
-        Output::empty(), // must have an empty line
+        OutputIntersection::empty(), // must have an empty line
         *[out(fl) | str fl <- splitc(block)],
         *[
           out(":::danger"),
@@ -654,9 +654,9 @@ list[OutputIntersection] compileMarkdown([str first:/^\s*```rascal-commands<rest
 
 @synopsis{execute _rascal-shell_ blocks on the REPL}
 list[OutputIntersection] compileMarkdown([str first:/^\s*```rascal-shell<rest1:.*>$/, *block, /^\s*```/, *str rest2], int line, int offset, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, int sidebar_position=-1)
-  = [ Output::empty(), // must have an empty line
+  = [ OutputIntersection::empty(), // must have an empty line
       *compileRascalShell(block, /error/ := rest1, /continue/ := rest1, rest1, line+1, offset + size(first) + 1, pcfg, exec, ind),
-      Output::empty(),
+      OutputIntersection::empty(),
       *compileMarkdown(rest2, line + 1 + size(block) + 1, offset + size(first) + length(block), pcfg, exec, ind, dtls, sidebar_position=sidebar_position)
     ];
 

@@ -92,19 +92,19 @@ list[OutputIntersection] declInfo2Doc(str parent, d:moduleInfo(), list[str] over
         out("id: <d.name>"),
         out("slug: <parent>/<d.name>"),
         out("---"),
-        Output::empty(),
+        OutputIntersection::empty(),
         out("\<div class=\"theme-doc-version-badge badge badge--secondary\"\>rascal-<getRascalVersion()>\</div\><if (pcfg.isPackageCourse) {> \<div class=\"theme-doc-version-badge badge badge--secondary\"\><pcfg.packageName>-<pcfg.packageVersion>\</div\><}>"),
-        Output::empty(),
+        OutputIntersection::empty(),
         *[*compileMarkdown([synopsis.content], synopsis.src.begin.line, synopsis.src.offset, pcfg, exec, ind, dtls) | synopsis:docTag(label="synopsis") <- d.docs],
         out("#### Usage"),
-        Output::empty(),
+        OutputIntersection::empty(),
         out("```rascal"),
         out("import <replaceAll(d.moduleName, "/", "::")>;"),
         out("```"),
-        Output::empty(),
+        OutputIntersection::empty(),
         *[out("#### Source code"),
           out("<(pcfg.sources + relativize(pcfg.packageRoot, pcfg.currentRoot).path) + relativize(pcfg.currentRoot, d.src).path>"[1..-1]),
-          Output::empty() | pcfg.isPackageCourse, pcfg.sources?, pcfg.packageRoot?
+          OutputIntersection::empty() | pcfg.isPackageCourse, pcfg.sources?, pcfg.packageRoot?
         ],
         *[
             out("#### Dependencies"),
@@ -113,32 +113,32 @@ list[OutputIntersection] declInfo2Doc(str parent, d:moduleInfo(), list[str] over
             out("```")
         | d.dependencies != []
         ],
-        Output::empty(),
+        OutputIntersection::empty(),
         *tags2Markdown(d.docs, pcfg, exec, ind, dtls, demo, descriptionHeader=((pcfg.sources? && pcfg.packageRoot?) || d.dependencies != [])),
-        Output::empty()
+        OutputIntersection::empty()
     ];
 
 list[OutputIntersection] declInfo2Doc(str parent, d:functionInfo(), list[str] overloads, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool demo) =
     [
         out("## function <d.name> {<moduleFragment(d.moduleName)>-<d.name>}"),
-        *[Output::empty(), *compileMarkdown([synopsis.content], synopsis.src.begin.line, synopsis.src.offset, pcfg, exec, ind, dtls) | synopsis:docTag(label="synopsis") <- d.docs],
+        *[OutputIntersection::empty(), *compileMarkdown([synopsis.content], synopsis.src.begin.line, synopsis.src.offset, pcfg, exec, ind, dtls) | synopsis:docTag(label="synopsis") <- d.docs],
         empty(),
         out("```rascal"),
         *([ *[out(defLine) | str defLine <- split("\n", ov)], empty() | ov <- overloads][..-1]),
         out("```"),
-        Output::empty(),
+        OutputIntersection::empty(),
         *tags2Markdown(d.docs, pcfg, exec, ind, dtls, demo)
     ];   
 
 list[OutputIntersection] declInfo2Doc(str parent, d:testInfo(), list[str] overloads, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool demo) =
     [
         out("## test <d.name> {<moduleFragment(d.moduleName)>-<d.name>}"),
-        *[Output::empty(), *compileMarkdown([synopsis.content], synopsis.src.begin.line, synopsis.src.offset, pcfg, exec, ind, dtls) | synopsis:docTag(label="synopsis") <- d.docs],
-        Output::empty(),
+        *[OutputIntersection::empty(), *compileMarkdown([synopsis.content], synopsis.src.begin.line, synopsis.src.offset, pcfg, exec, ind, dtls) | synopsis:docTag(label="synopsis") <- d.docs],
+        OutputIntersection::empty(),
         out("```rascal"),
         *[out(defLine) | str defLine <- split("\n", d.fullTest)],
         out("```"),
-        Output::empty(),
+        OutputIntersection::empty(),
         *tags2Markdown(d.docs, pcfg, exec, ind, dtls, demo)
     ];       
  
@@ -163,7 +163,7 @@ list[OutputIntersection] declInfo2Doc(str parent, d:testInfo(), list[str] overlo
 list[OutputIntersection] declInfo2Doc(str parent, d:syntaxInfo(), list[str] overloads, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool demo) =
     [
         out("## syntax <d.name> {<moduleFragment(d.moduleName)>-<d.name>}"),
-        *[Output::empty(), *compileMarkdown([synopsis.content], synopsis.src.begin.line, synopsis.src.offset, pcfg, exec, ind, dtls) | synopsis:docTag(label="synopsis") <- d.docs],
+        *[OutputIntersection::empty(), *compileMarkdown([synopsis.content], synopsis.src.begin.line, synopsis.src.offset, pcfg, exec, ind, dtls) | synopsis:docTag(label="synopsis") <- d.docs],
         empty(),
         *[
             out("```rascal"),
@@ -178,7 +178,7 @@ list[OutputIntersection] declInfo2Doc(str parent, d:syntaxInfo(), list[str] over
 list[OutputIntersection] declInfo2Doc(str parent, d:aliasInfo(), list[str] overloads, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool demo) =
     [
         out("## alias <d.name> {<moduleFragment(d.moduleName)>-<d.name>}"),
-        *[Output::empty(), *compileMarkdown([synopsis.content], synopsis.src.begin.line, synopsis.src.offset, pcfg, exec, ind, dtls) | synopsis:docTag(label="synopsis") <- d.docs],
+        *[OutputIntersection::empty(), *compileMarkdown([synopsis.content], synopsis.src.begin.line, synopsis.src.offset, pcfg, exec, ind, dtls) | synopsis:docTag(label="synopsis") <- d.docs],
         empty(),
         out("```rascal"),
         *[out(removeNewlines(ov)), empty() | ov <- overloads][..-1],
