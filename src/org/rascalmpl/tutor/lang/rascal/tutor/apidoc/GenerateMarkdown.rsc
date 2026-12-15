@@ -28,7 +28,7 @@ import Node;
     current line number inside those documentation tags to provide valuable feedback to the user
     of the tutor compiler.
 }
-list[Output] generateAPIMarkdown(str parent, loc moduleLoc, PathConfig pcfg, CommandExecutor exec, Index ind) {
+list[OutputIntersection] generateAPIMarkdown(str parent, loc moduleLoc, PathConfig pcfg, CommandExecutor exec, Index ind) {
     try {
         dinfo = extractInfo(moduleLoc);
 
@@ -85,7 +85,7 @@ list[Output] generateAPIMarkdown(str parent, loc moduleLoc, PathConfig pcfg, Com
 
 private map[str,str] escapes = ("\\": "\\\\", "\"": "\\\"");
 
-list[Output] declInfo2Doc(str parent, d:moduleInfo(), list[str] overloads, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool demo) =
+list[OutputIntersection] declInfo2Doc(str parent, d:moduleInfo(), list[str] overloads, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool demo) =
     [
         out("---"),
         out("title: \"module <"<[d.moduleName]>"[2..-2]>\""), // we make sure to escape backslashes here (e.g. lang::pico::\syntax::Main)
@@ -118,7 +118,7 @@ list[Output] declInfo2Doc(str parent, d:moduleInfo(), list[str] overloads, PathC
         Output::empty()
     ];
 
-list[Output] declInfo2Doc(str parent, d:functionInfo(), list[str] overloads, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool demo) =
+list[OutputIntersection] declInfo2Doc(str parent, d:functionInfo(), list[str] overloads, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool demo) =
     [
         out("## function <d.name> {<moduleFragment(d.moduleName)>-<d.name>}"),
         *[Output::empty(), *compileMarkdown([synopsis.content], synopsis.src.begin.line, synopsis.src.offset, pcfg, exec, ind, dtls) | synopsis:docTag(label="synopsis") <- d.docs],
@@ -130,7 +130,7 @@ list[Output] declInfo2Doc(str parent, d:functionInfo(), list[str] overloads, Pat
         *tags2Markdown(d.docs, pcfg, exec, ind, dtls, demo)
     ];   
 
-list[Output] declInfo2Doc(str parent, d:testInfo(), list[str] overloads, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool demo) =
+list[OutputIntersection] declInfo2Doc(str parent, d:testInfo(), list[str] overloads, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool demo) =
     [
         out("## test <d.name> {<moduleFragment(d.moduleName)>-<d.name>}"),
         *[Output::empty(), *compileMarkdown([synopsis.content], synopsis.src.begin.line, synopsis.src.offset, pcfg, exec, ind, dtls) | synopsis:docTag(label="synopsis") <- d.docs],
@@ -142,10 +142,10 @@ list[Output] declInfo2Doc(str parent, d:testInfo(), list[str] overloads, PathCon
         *tags2Markdown(d.docs, pcfg, exec, ind, dtls, demo)
     ];       
  
- list[Output] declInfo2Doc(str parent, constructorInfo(), list[str] overloads, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool demo) =
+ list[OutputIntersection] declInfo2Doc(str parent, constructorInfo(), list[str] overloads, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool demo) =
      [];
     
- list[Output] declInfo2Doc(str parent, d:dataInfo(), list[str] overloads, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool demo) =
+ list[OutputIntersection] declInfo2Doc(str parent, d:dataInfo(), list[str] overloads, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool demo) =
     [
         out("## data <d.name> {<moduleFragment(d.moduleName)>-<d.name>}"),
         *[*compileMarkdown([synopsis.content], synopsis.src.begin.line, synopsis.src.offset, pcfg, exec, ind, dtls) | synopsis:docTag(label="synopsis") <- d.docs],
@@ -160,7 +160,7 @@ list[Output] declInfo2Doc(str parent, d:testInfo(), list[str] overloads, PathCon
          *tags2Markdown(d.docs, pcfg, exec, ind, dtls, demo)
     ]; 
 
-list[Output] declInfo2Doc(str parent, d:syntaxInfo(), list[str] overloads, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool demo) =
+list[OutputIntersection] declInfo2Doc(str parent, d:syntaxInfo(), list[str] overloads, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool demo) =
     [
         out("## syntax <d.name> {<moduleFragment(d.moduleName)>-<d.name>}"),
         *[Output::empty(), *compileMarkdown([synopsis.content], synopsis.src.begin.line, synopsis.src.offset, pcfg, exec, ind, dtls) | synopsis:docTag(label="synopsis") <- d.docs],
@@ -175,7 +175,7 @@ list[Output] declInfo2Doc(str parent, d:syntaxInfo(), list[str] overloads, PathC
          *tags2Markdown(d.docs, pcfg, exec, ind, dtls, demo)
     ]; 
 
-list[Output] declInfo2Doc(str parent, d:aliasInfo(), list[str] overloads, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool demo) =
+list[OutputIntersection] declInfo2Doc(str parent, d:aliasInfo(), list[str] overloads, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool demo) =
     [
         out("## alias <d.name> {<moduleFragment(d.moduleName)>-<d.name>}"),
         *[Output::empty(), *compileMarkdown([synopsis.content], synopsis.src.begin.line, synopsis.src.offset, pcfg, exec, ind, dtls) | synopsis:docTag(label="synopsis") <- d.docs],
@@ -187,10 +187,10 @@ list[Output] declInfo2Doc(str parent, d:aliasInfo(), list[str] overloads, PathCo
         *tags2Markdown(d.docs, pcfg, exec, ind, dtls, demo)
     ];
        
-default list[Output] declInfo2Doc(str parent, DeclarationInfo d, list[str] overloads, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool demo) 
+default list[OutputIntersection] declInfo2Doc(str parent, DeclarationInfo d, list[str] overloads, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool demo) 
     = [err(info("No content generated for <d>", d.src))];
 
-list[Output] tags2Markdown(list[DocTag] tags, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool _demo, bool descriptionHeader=false) 
+list[OutputIntersection] tags2Markdown(list[DocTag] tags, PathConfig pcfg, CommandExecutor exec, Index ind, list[str] dtls, bool _demo, bool descriptionHeader=false) 
     = [
         // every doc tag has its own header title, except the "doc" tag which may contain them all (backward compatibility)
         // and description starts without a header to improver the ratio between content and structure in the documentation for smaller functions and modules
