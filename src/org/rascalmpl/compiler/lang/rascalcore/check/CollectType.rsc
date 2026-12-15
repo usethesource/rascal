@@ -965,13 +965,23 @@ private void collectSyntaxRoleModifiers(SyntaxRole role, Type current, tp:(Type)
     scope = c.getScope();
 
     c.calculate("syntax role", current, [tp], AType(Solver s) {
-        AType par = s.getTypeInScope(tp, scope, {id});
+        AType par = s.getTypeInScope(tp, scope, syntaxRoles);
 
-        if(!par is aparameter && !par is aadt && !par is asyntaxRoleModifier && overloadedAType({<_, _, aadt(_,_,_)>, *_}) !:= par) {
+        if (overloadedAType({*_, <_, _, AType a:aadt(_,_, role)>, *_}) := par) {
+            // found the target type
+            return asyntaxRoleModifier(role, a);
+        }
+        else if (overloadedAType({*_, <_, _, AType a:aadt(_,_,_)>, *_}) := par) {
+            // target type was not declared, but the modifier will do the work to any existing adt with the same name
+            return asyntaxRoleModifier(role, a);
+        }
+        else if(!par is aparameter && !par is aadt && !par is asyntaxRoleModifier && overloadedAType({<_, _, aadt(_,_,_)>, *_}) !:= par) {
+            // wrapped type is some unsupported kind
             s.report(error(current, "Unable to handle the parameter kind in `<current>`; only type parameters like `&T`, and abstract or concrete syntax names are understood."));
             return par;
         }
         else {
+            // wrapped type is a unique adt which will be modifier
             return asyntaxRoleModifier(role, par);
         }
     });
@@ -989,6 +999,7 @@ private void collectSyntaxRoleModifiers(SyntaxRole role, Type current, tp:(Type)
 }
 
 // parameterized ADTs, like `data[List[int]]` or `data[List[&T]]`
+// TODO: handle undeclared targets
 private void collectSyntaxRoleModifiers(SyntaxRole role, Type current, tp:(Type) `<QualifiedName _>[<{Type ","}+ _>]`, Collector c, IdRole id) {
     collectNameInRoleContext(tp, c, {id});
     requireSyntaxModifiableParameters(role, tp, c);
