@@ -360,7 +360,7 @@ public class RascalCompile extends AbstractCommandlineTool {
 		var pcfg = (IConstructor)parsedArgs.get("pcfg");
 
 		monitor.jobStart("Calculate dependency graph");
-		var moduleDependencyGraph = calculateModuleDependencies(modules, preChecks, pcfg, parAmount, parallelGraphBased, vf.sourceLocation("cwd", "", "/perf.csv"), term, monitor, err, out);
+		var moduleDependencyGraph = calculateModuleDependencies(modules, preChecks, pcfg, parAmount, parallelGraphBased, URIUtil.getChildLocation((ISourceLocation)pcfg.get("projectRoot"), "perf.csv"), term, monitor, err, out);
 		monitor.jobEnd("Calculate dependency graph", true);
 
 		// we order the work based on how many upstream modules depend on it
