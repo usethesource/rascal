@@ -118,7 +118,7 @@ private TplFiles tplFiles = TplFiles() {
     // Computes a `TModel` value when no such value has been memoized yet for
     // (the arguments of) the next `access` call. It must be set right before
     // each such a call.
-    TModel(loc, datetime) accessIfNotMemoizedNone = TModel(loc _l, datetime _stamp) { fail; };
+    TModel(loc, datetime) accessIfNotMemoizedNone = TModel(loc _l, datetime _stamp) { throw NotImplemented("`accessIfNotMemoized` should be set right before `access` is called"); };
     TModel(loc, datetime) accessIfNotMemoized = accessIfNotMemoizedNone;
 
     void TplFiles_write(loc l, TModel tm) {
