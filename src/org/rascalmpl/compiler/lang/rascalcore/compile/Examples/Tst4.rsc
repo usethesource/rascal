@@ -29,7 +29,7 @@ module lang::rascalcore::compile::Examples::Tst4
 
 // str foo(str s, str t="") = "";
 // str foo(int i) = "";
-
+ 
 start syntax A = "a";                 
                  
 start syntax E = anA: A the_ad

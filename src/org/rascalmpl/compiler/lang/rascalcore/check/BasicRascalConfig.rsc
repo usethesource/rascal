@@ -184,6 +184,7 @@ public str key_common_keyword_fields = "CommonKeywordFields";
 public str key_productions = "productions";
 public str key_start_productions = "start_productions";
 
+
 private str MD5_CONTRIB_SEPARATOR = "@";
 private map[str, str] MD5_ESCAPES = (MD5_CONTRIB_SEPARATOR: "\\<MD5_CONTRIB_SEPARATOR>");
 
@@ -206,7 +207,7 @@ void validateRascalTplVersion(TModel tm, loc tpl) throws RascalTplVersionError {
 str getCurrentRascalTplVersion() = currentRascalTplVersion;
 str getMinimumRascalVersion() = minimumRascalVersion;
 
-str currentRascalTplVersion = "4.0.0";
+str currentRascalTplVersion = "3.0.0";
 str minimumRascalVersion = "0.42.2";
 
 data TModel (
