@@ -143,21 +143,15 @@ ModuleStatus checkModule(str moduleText){
 }
 
 bool checkStatementsAndFilter(str stmts, list[str] expected, bool errorsAllowed = true) {
-     msgs = getAllMessages(checkStatements(stmts));
-	 if (verbose) {
-     	println(msgs);
-	 }
-	 if(!errorsAllowed && !isEmpty(msgs) && any(error(_,_) <- msgs)) return false;
-     for(eitem <- msgs, str exp <- expected){
-         if(matches(eitem.msg, exp))
-               return true;
-     }
-     throw abbrev("<msgs>");
+	 mloc = composeModule(stmts);
+	 return checkModuleAndFilter([mloc], expected, errorsAllowed=errorsAllowed);
 }
+
 bool checkModuleAndFilter(str moduleText, list[str] expected, bool matchAll = false, bool errorsAllowed = true, PathConfig pathConfig = pathConfigForTesting()) {
 	mloc = writeModule(moduleText);
 	return checkModuleAndFilter([mloc], expected, matchAll=matchAll, errorsAllowed=errorsAllowed, pathConfig=pathConfig);
 }
+
 bool checkModuleAndFilter(list[loc] mlocs, list[str] expected, bool matchAll = false, bool errorsAllowed = true, PathConfig pathConfig = pathConfigForTesting()) {
 	ms = rascalTModelForLocs(mlocs, rascalCompilerConfig(pathConfig)[infoModuleChecked=true][verbose=verbose], dummy_compile1);
 	msgs = getAllMessages(ms);
@@ -166,7 +160,7 @@ bool checkModuleAndFilter(list[loc] mlocs, list[str] expected, bool matchAll = f
 	 }
 	 if(!errorsAllowed && !isEmpty(msgs) && any(error(_,_) <- msgs)) return false;
 	 matched = {};
-     for(Message eitem <- msgs, str exp <- expected){
+     for(Message eitem <- msgs, eitem.at.top in mlocs, str exp <- expected){
          if(matches(eitem.msg, exp)){
 		 	if(matchAll){
 				matched += eitem.msg;

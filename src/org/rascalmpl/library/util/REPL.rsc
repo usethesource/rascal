@@ -23,9 +23,6 @@ private Completion noSuggestions(str _, str _) = ();
 alias Terminal = tuple[void() run, void(str) send];
 
 @javaClass{org.rascalmpl.library.util.TermREPL}
-@reflect{
-Makes closures
-}
 java Terminal newREPL(REPL repl, 
   
   // filling in defaults from the repl constructor, for use in the Java code:
