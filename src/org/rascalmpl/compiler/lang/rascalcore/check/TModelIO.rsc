@@ -118,18 +118,18 @@ private TplFiles tplFiles = TplFiles() {
     // Computes a `TModel` value when no such value has been memoized yet for
     // (the arguments of) the next `access` call. It must be set right before
     // each such a call.
-    TModel(loc, value) accessIfNotMemoizedNone = TModel(loc _l, value _stamp) { fail; };
-    TModel(loc, value) accessIfNotMemoized = accessIfNotMemoizedNone;
+    TModel(loc, datetime) accessIfNotMemoizedNone = TModel(loc _l, datetime _stamp) { fail; };
+    TModel(loc, datetime) accessIfNotMemoized = accessIfNotMemoizedNone;
 
     void TplFiles_write(loc l, TModel tm) {
         if (traceTPL) println("writeTplFile: Written `<tm.modelName>` to <l>");
         writeBinaryValueFile(l, tm, optimizeSharing = true);
-        accessIfNotMemoized = TModel(loc _l, value _stamp) { return tm; };
+        accessIfNotMemoized = TModel(loc _l, datetime _stamp) { return tm; };
         access(l, toStamp(l)); // Force caching through memoization
     }
 
     TModel TplFiles_read(loc l) {
-        accessIfNotMemoized = TModel(loc l, value _stamp) { 
+        accessIfNotMemoized = TModel(loc l, datetime _stamp) { 
             TModel tm = readBinaryValueFile(ReifiedTModel, l);
             if (traceTPL) println("readTplFile: Read `<tm.modelName>` from <l>");
             return tm;
@@ -138,13 +138,13 @@ private TplFiles tplFiles = TplFiles() {
     }
 
     @memo={expireAfter(hours=2), maximumSize(1000)}
-    private TModel access(loc l, value stamp) {
+    private TModel access(loc l, datetime stamp) {
         TModel tm = accessIfNotMemoized(l, stamp);
         accessIfNotMemoized = accessIfNotMemoizedNone; // Reset to ensure values referred to in the closure can be GC'ed
         return tm;
     }
 
-    private value toStamp(loc l) {
+    private datetime toStamp(loc l) {
         return lastModified(l);
     }
 
