@@ -118,7 +118,8 @@ private TplFiles tplFiles = TplFiles() {
     // Computes a `TModel` value when no such value has been memoized yet for
     // (the arguments of) the next `access` call. It must be set right before
     // each such a call.
-    TModel(loc, value) accessIfNotMemoized = TModel(loc _l, value _stamp) { return tmodel(); }; // Dummy implementation
+    TModel(loc, value) accessIfNotMemoizedNone = TModel(loc _l, value _stamp) { return tmodel(); };
+    TModel(loc, value) accessIfNotMemoized = accessIfNotMemoizedNone;
 
     void TplFiles_write(loc l, TModel tm) {
         if (traceTPL) println("writeTplFile: Written `<tm.modelName>` to <l>");
@@ -138,7 +139,9 @@ private TplFiles tplFiles = TplFiles() {
 
     @memo={expireAfter(hours=2), maximumSize(1000)}
     private TModel access(loc l, value stamp) {
-        return accessIfNotMemoized(l, stamp);
+        TModel tm = accessIfNotMemoized(l, stamp);
+        accessIfNotMemoized = accessIfNotMemoizedNone; // Reset to ensure values referred to in the closure can be GC'ed
+        return tm;
     }
 
     private value toStamp(loc l) {
