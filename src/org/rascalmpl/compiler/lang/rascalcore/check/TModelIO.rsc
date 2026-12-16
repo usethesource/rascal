@@ -99,13 +99,10 @@ tuple[bool, loc] getTPLReadLoc(MODID moduleId, PathConfig pcfg){
 
 private void writeTplFile(loc l, TModel tm) {
     tplFiles.write(l, tm);
-    if (traceTPL) println("writeTplFile: Written `<tm.modelName>` to <l>");
 }
 
 private TModel readTplFile(loc l) {
-    TModel tm = tplFiles.read(l);
-    if (traceTPL) println("readTplFile: Read `<tm.modelName>` from <l>");
-    return tm;
+    return tplFiles.read(l);
 }
 
 @synopsis{
@@ -124,13 +121,18 @@ private TplFiles tplFiles = TplFiles() {
     TModel(loc, value) accessIfNotMemoized = TModel(loc _l, value _stamp) { return tmodel(); }; // Dummy implementation
 
     void TplFiles_write(loc l, TModel tm) {
+        if (traceTPL) println("writeTplFile: Written `<tm.modelName>` to <l>");
         writeBinaryValueFile(l, tm, optimizeSharing = true);
         accessIfNotMemoized = TModel(loc _l, value _stamp) { return tm; };
         access(l, toStamp(l)); // Force caching through memoization
     }
 
     TModel TplFiles_read(loc l) {
-        accessIfNotMemoized = TModel(loc l, value _stamp) { return readBinaryValueFile(ReifiedTModel, l); };
+        accessIfNotMemoized = TModel(loc l, value _stamp) { 
+            TModel tm = readBinaryValueFile(ReifiedTModel, l);
+            if (traceTPL) println("readTplFile: Read `<tm.modelName>` from <l>");
+            return tm;
+        };
         return access(l, toStamp(l));
     }
 
