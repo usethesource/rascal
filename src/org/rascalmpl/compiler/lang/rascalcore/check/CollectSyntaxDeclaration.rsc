@@ -93,11 +93,11 @@ void declareSyntax(SyntaxDefinition current, SyntaxRole syntaxRole, IdRole idRol
 
         if (current is \language && current.\start is present) {
             collectStartRule(current.\start, nonterminalType, c);
-            c.calculate("start type", current, [current.production],
+            c.calculate("start type", current.\start, [current.production],
             AType(Solver s){
                 tp = s.getType(current.production);
-                contrib = <\start(nonterminalType, contextFreeSyntax()), tp.production, getLoc(current)>;
-                //println("<typeOf(contrib)>, <contrib>");
+                contrib = <\start(nonterminalType, contextFreeSyntax()), tp.production, getLoc(current.\start)>;
+                // println("<typeOf(contrib)>, <contrib>");
                 s.push(key_start_productions, contrib);
                 return tp;
             });
@@ -286,7 +286,7 @@ void collect(current: (Prod) `<Assoc ass> ( <Prod group> )`, Collector c){
             AType(Solver s){
                 adtType = s.getType(adt);
                 tp = aprod(associativity(adtType, asc, {getProd(adtType, group, s)}));
-                //s.push(key_productions, <tp, tp.production, getLoc(current)>);
+                s.push(key_productions, <tp, tp.production, getLoc(current)>);
                 return tp;
             });
         collect(group, c);
