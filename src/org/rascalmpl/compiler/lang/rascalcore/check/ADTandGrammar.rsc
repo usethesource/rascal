@@ -81,10 +81,6 @@ void addADTs(Solver s){
     s.push(key_ADTs, ADTs);
 }
 
- //TODO: remove after next typepal release, see analysis::typepal::LocationChecks
-bool isStrictlyContainedIn(loc inner, loc outer, map[loc,loc] m)
-    = isStrictlyContainedIn(inner in m ? m[inner] : inner, outer in m ? m[outer] : outer);
-
 void addCommonKeywordFields(Solver s){
     set[Define] definitions = s.getAllDefines();
     lrel[AType adtType, Keyword defaultType] commonKeywordFields = [];
@@ -169,12 +165,6 @@ list[&T <: node ] unsetRec(list[&T <: node] args) = [unsetRec(a) | a <- args];
 
 bool isManualLayout(AProduction p) = (p has attributes && atag("manual"()) in p.attributes);
 
-
- //TODO: remove after next typepal release, see analysis::typepal::LocationChecks
-bool isStrictlyContainedIn(loc inner, loc outer, map[loc,loc] m)
-    = isStrictlyContainedIn(inner in m ? m[inner] : inner, outer in m ? m[outer] : outer);
-
-
 tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports, set[MODID] extends, map[MODID,TModel] transient_tms, ModuleStatus ms){
     try {
         rel[AType,AProduction] definedProductions = {};
@@ -198,9 +188,7 @@ tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports,
             prodLocs1 = { k | loc k <- facts, aprod(_) := facts[k] };
 
             // filter out productions contained in priority/associativity declarations
-            // prodLocs2 = { k | k <- prodLocs1, !any(l <- prodLocs1, k != l, isStrictlyContainedIn(k, l)) };
-            prodLocs2 = { k | k <- prodLocs1, !any(l <- prodLocs1, k != l, isStrictlyContainedIn(k, l, tm1.logical2physical)) };
-
+            prodLocs2 = removeStrictlyContained(prodLocs1, m = tm1.logical2physical);
 
             definedProductions += {<p.def, p> | loc k <- prodLocs2, aprod(p) := facts[k] };
 
@@ -387,3 +375,60 @@ TModel checkKeywords(rel[AType, AProduction] allProductions, TModel tm){
     }
     return tm;
 }
+
+@synopsis{
+Removes from the provided list each location that is strictly contained in 
+another location in the provided list, optionally after applying a provided map
+(e.g., `logical2physical`). Optimized alternative for:
+```
+{inner | loc inner <- locs, !any(loc outer <- locs, inner != outer, isStrictlyContainedIn(inner, outer))}
+```
+}
+set[loc] removeStrictlyContained(set[loc] locs, map[loc, loc] m = ()) {
+    map[loc, loc] mInverted = invertUnique(m);
+
+    // Sort the locations such that `x` precedes `y` when one of the following is true:
+    //   - The URI of `x` is less than the URI of `y`.
+    //   - The URIs are equal, but the start offset of `x` is less than the start offset of `y`.
+    //   - The URIs and start offsets are equal, but the stop offset of `x` is **greater than** the stop offset of `y`.
+    //
+    // For instance, the following list is sorted according to these rules:
+    // ```
+    // [|bar:///|(0,10), |foo:///|(0,10), |foo:///(0,5)|, |foo:///|(1,11), |foo:///|(1,6), |foo:///|(11,3)]
+    // ```
+    // 
+    // In this way, if some location `outer` at position `i` in the sorted list strictly contains some location `inner`
+    // at position `j` in the sorted list, then it must be the case that `i < j < k`, where `k` is the first position in
+    // the sorted list such that the location at position `k` is completely after `outer`.
+    list[loc] sorted = sort([m[l] ? l | loc l <- locs], lessStrictlyContained);
+
+    for (int i <- [0..size(sorted)]) {
+        loc outer = sorted[i];
+        for (int j <- [i+1..size(sorted)]) {
+            loc inner = sorted[j];
+            if (inner.uri != outer.uri || begin(inner) > end(outer)) {
+                break; // No need to consider the locations after position `j`, because of how the list is sorted
+            }
+            if (isStrictlyContainedIn(inner, outer)) {
+                locs -= mInverted[inner] ? inner;
+            }
+        }
+    }
+
+    return locs;
+}
+
+// Auxiliary functions for `removeStrictlyContained`. See that function for comments.
+private bool lessStrictlyContained(loc x, loc y) {
+    if (x.uri == y.uri) {
+        if (begin(x) == begin(y)) {
+            return end(x) > end(y);
+        } else {
+            return begin(x) < begin(y);
+        }
+    } else {
+        return x.uri < y.uri;
+    }
+}
+private int begin(loc l) = l.offset;
+private int end(loc l) = l.offset + l.length - 1; // Inclusive

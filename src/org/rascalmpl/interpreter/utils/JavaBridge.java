@@ -202,7 +202,7 @@ public class JavaBridge {
 	}
 	
 
-	private Class<?>[] getJavaTypes(Parameters parameters, Environment env, boolean hasReflectiveAccess) {
+	private Class<?>[] getJavaTypes(Parameters parameters, Environment env) {
 		List<Expression> formals = parameters.getFormals().getFormals();
 		int arity = formals.size();
 		int kwArity = 0;
@@ -212,7 +212,7 @@ public class JavaBridge {
 			kwArity = keywordFormals.size();
 		}		
 		
-		Class<?>[] classes = new Class<?>[arity + kwArity + (hasReflectiveAccess ? 1 : 0)];
+		Class<?>[] classes = new Class<?>[arity + kwArity];
 		int i = 0;
 		while (i < arity) {
 			Class<?> clazz;
@@ -234,10 +234,6 @@ public class JavaBridge {
 			if (clazz != null) {
 				  classes[i++] = clazz;
 				}
-		}
-		
-		if (hasReflectiveAccess) {
-			classes[arity + kwArity] = IEvaluatorContext.class;
 		}
 		
 		return classes;
@@ -411,10 +407,6 @@ public class JavaBridge {
 					    if (formals[i].isAssignableFrom(IValueFactory.class)) {
 					        args[i] = vf;
 					    }
-						// TODO this is for interpreter debugging purposes. The compiled runtime can produce `null` for this.
-						else if (formals[i].isAssignableFrom(RascalSearchPath.class)) {
-							args[i] = ctx.getEvaluator().getRascalResolver();
-						}
 					    else if (formals[i].isAssignableFrom(TypeStore.class)) {
 					        args[i] = store;
 					    }
@@ -498,7 +490,7 @@ public class JavaBridge {
 		throw new JavaMethodLink(className, "class not found", null);
 	}
 
-	public Method lookupJavaMethod(IEvaluator<Result<IValue>> eval, FunctionDeclaration func, Environment env, boolean hasReflectiveAccess){
+	public Method lookupJavaMethod(IEvaluator<Result<IValue>> eval, FunctionDeclaration func, Environment env){
 		if(!func.isAbstract()){
 			throw new NonAbstractJavaFunction(func);
 		}
@@ -510,7 +502,7 @@ public class JavaBridge {
 			try {
 				Class<?> clazz = loader.loadClass(className);
 				Parameters parameters = func.getSignature().getParameters();
-				Class<?>[] javaTypes = getJavaTypes(parameters, env, hasReflectiveAccess);
+				Class<?>[] javaTypes = getJavaTypes(parameters, env);
 
 				try { 
 					Method m;

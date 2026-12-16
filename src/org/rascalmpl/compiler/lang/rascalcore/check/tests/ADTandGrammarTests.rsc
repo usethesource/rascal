@@ -1,5 +1,5 @@
 @license{
-Copyright (c) 2018-2025, NWO-I CWI, Swat.engineering and Paul Klint
+Copyright (c) 2018-2026, NWO-I CWI, Swat.engineering and Paul Klint
 All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
@@ -24,44 +24,24 @@ CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 }
-module lang::rascalcore::compile::Examples::ProfileExample
+module lang::rascalcore::check::tests::ADTandGrammarTests
 
-import lang::rascalcore::compile::Profile;   
-import IO; 
+import IO;
+import Location;
+import Set;
+import lang::rascalcore::check::ADTandGrammar;
 
-int fac(int n) = (n <= 1) ? 1 : n * fac(n-1);
- 
-void f(){
-	for(int _ <- [0..10]){
-		x = 13;
-		for(int _ <- [0 .. 10]){
-			x = x * x;
-		}
-	}
-}  
+test bool removeStrictlyContainedTest() {
+    int n = 4;
+    set[loc] population = {|<scheme>:///|(offset, length) | scheme <- ["foo", "bar"], offset <- [0..n], length <- [1..n-offset]};
 
-void g(){
-	x = "a";
-	for(int _ <- [0 .. 1000]){
-		y = x + x;
-	}
-} 
-                                                             
-public value main() {
-println("Start of program");
+    for (set[loc] locs <- power(population)) {
+        set[loc] actual = removeStrictlyContained(locs);
+        set[loc] expect = {inner | loc inner <- locs, !any(loc outer <- locs, inner != outer, isStrictlyContainedIn(inner, outer))};
+        if (actual != expect) {
+            return false;
+        }
+    }
 
-  fac(24);
-  startProfile();
-  f();
-  g();
-  f();
-  stopProfile();
-  
-  fac(24);
-  
-  prof = getProfile();
-  reportProfile();
-  reportProfile(prof);
-  fac(24);
-  return true;
+    return true;
 }
