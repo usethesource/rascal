@@ -165,13 +165,27 @@ list[&T <: node ] unsetRec(list[&T <: node] args) = [unsetRec(a) | a <- args];
 
 bool isManualLayout(AProduction p) = (p has attributes && atag("manual"()) in p.attributes);
 
+// Replace each `reference(def, name)` (from `:name` in a priority/associativity declaration)
+// by the labeled production `name` of `def`; it may be defined in another module.
+rel[AType,AProduction] resolveReferences(rel[AType,AProduction] prods){
+    map[tuple[str,str], AProduction] labeled
+        = (<p.def.adtName, p.alabel> : p | /AProduction p:prod(AType d, _) := prods, p.alabel != "", d has adtName);
+    return visit(prods){
+        case \reference(AType def, str name): {
+            if(def has adtName, labeled[<def.adtName, name>]?){
+                insert labeled[<def.adtName, name>];
+            } else {
+                throw "Cannot resolve production reference `:<name>` in <prettyAType(def)>";
+            }
+        }
+    };
+}
+
 tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports, set[MODID] extends, map[MODID,TModel] transient_tms, ModuleStatus ms){
     try {
         rel[AType,AProduction] definedProductions = {};
-        rel[AType,AProduction] definedProductions2 = {};
       
         allStarts = {};
-        allStarts2 = {};
         qualifiedModuleName = moduleId2moduleName(moduleId);
         
         for(m <- {moduleId, *imports, *extends}){
@@ -188,61 +202,30 @@ tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports,
                     return <false, tm1, ms>;
                 }
             }
-            // facts = tm1.facts;
-            // prodLocs1 = { k | loc k <- facts, aprod(_) := facts[k] };
-
-            // // filter out productions contained in priority/associativity declarations
-            // prodLocs2 = removeStrictlyContained(prodLocs1, m = tm1.logical2physical);
-
-            // definedProductions += {<p.def, p> | loc k <- prodLocs2, aprod(p) := facts[k] };
-
-            if (tm1.store[key_productions]?) {
-                if (lrel[AType, AProduction, loc] dp := tm1.store[key_productions]) {
-                    definedProductions2
-                        += {<t1.production.def, p1>
-                           | <t1, p1, l1> <- dp, !any(<t2, p2, l2> <- dp, p1 != p2, isStrictlyContainedIn(l1, l2, tm1.logical2physical))
-                           };
+            store = tm1.store;
+            if (store[key_productions]?) {
+                if(list[AProduction] dp := store[key_productions]){
+                    // iprintln(dp);
+                    definedProductions += { <p.def, p> | p <- dp };
                 }
                 else {
                     throw "No productions found for <qualifiedModuleName>";
                 }
             }
             
-            // allStarts += { t | loc k <- facts, \start(t, _) := facts[k] };
-           
-            if (tm1.store[key_start_productions]?) {
-                sps = tm1.store[key_start_productions];
-                //println("<typeOf(sps)>, <sps>");
-                if (lrel[AType, AProduction, loc] dp := tm1.store[key_start_productions]) {
-                    allStarts2 += {t| <\start(t, _), _, _> <- dp};
+            if (store[key_start_productions]?) {
+                if (list[AType] sp := store[key_start_productions]) {
+                    allStarts += toSet(sp);
                 }
                 else {
                     throw "No start productions found for <qualifiedModuleName>";
                 }
             }
         }
-definedProductions = definedProductions2;
-allStarts = allStarts2;
-        if (definedProductions != definedProductions2) {
-                println("**** UNEQUAL **** <size(definedProductions)> vs <size(definedProductions2)>");
-                println("definedProductions:"); iprintln(definedProductions);
-                println("definedProductions2:"); iprintln(definedProductions2);
-                // println("MISSING:");
-                // for (p <- definedProductions - definedProductions2)
-                //     println(p);
-                println("*****");
-            //throw "productions UNEQUAL";
-            //  for(p <- definedProductions2) println(p);
-            }
-        if(allStarts != allStarts2){
-                println("***** allStarts unequal");
-                iprintln(allStarts);
-                iprintln(allStarts2);
-                //throw "start productions UNEQUAL"; 
-            }
         
         allStarts = uncloseTypeParams(allStarts);
         rel[AType,AProduction] allProductions = uncloseTypeParams(definedProductions);
+        allProductions = resolveReferences(allProductions);
         set[AType] allLayouts = {};
         set[AType] allManualLayouts = {};
         map[AType,AProduction] syntaxDefinitions = ();
