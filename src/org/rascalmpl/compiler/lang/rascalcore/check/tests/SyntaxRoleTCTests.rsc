@@ -28,6 +28,8 @@ module lang::rascalcore::check::tests::SyntaxRoleTCTests
 
 import lang::rascalcore::check::tests::StaticTestingUtils;
 import List;
+import Node;
+import lang::rascalcore::check::ATypeBase;
 
 private str exampleGrammar
    = "lexical Z = [a-z]+;
@@ -245,13 +247,16 @@ test bool UndeclaredParameterizedNameInModifier() = undeclaredTypeInModule(
 
 // ---- all combinations of two syntax roles (tests already covered above are left out)
 
-private map[str,str] roleDeclaration = (
-   "data"    : "data E = e();",
-   "syntax"  : "syntax E = \"e\";",
-   "lexical" : "lexical E = \"e\";",
-   "keyword" : "keyword E = \"e\";",
-   "layout"  : "layout E = \" \";"
+private map[SyntaxRole, str] roleDeclaration = (
+   dataSyntax()        : "data E = e();",
+   contextFreeSyntax() : "syntax E = \"e\";",
+   lexicalSyntax()     : "lexical E = \"e\";",
+   keywordSyntax()     : "keyword E = \"e\";",
+   layoutSyntax()      : "layout E = \" \";"
 );
+
+@synopsis{Short for `prettySyntaxRole`: the type `name` modified to syntax role `r`, as in `lexical[E]`}
+private str role(str name, SyntaxRole r) = prettySyntaxRole(name, r);
 
 @synopsis{This function is used for implementing test templates for different combinations of modifier roles.}
 @description{
@@ -263,197 +268,197 @@ is declared in its own extra module, which `name` imports. Syntax definitions mu
 Actual test templates can import the generated modules and use the ambiguous definitions of `E` for different
 types of tests.
 }
-private str declareE(str name, set[str] roles) {
-   list[str] syntaxRolesOfE = [r | r <- ["syntax", "lexical", "keyword", "layout"], r in roles];
+private str declareE(str name, set[SyntaxRole] roles) {
+   list[SyntaxRole] syntaxRolesOfE = [r | r <- [contextFreeSyntax(), lexicalSyntax(), keywordSyntax(), layoutSyntax()], r in roles];
 
    if (size(syntaxRolesOfE) > 1) {
       for (r <- syntaxRolesOfE) {
-         writeModule("module <name><r>
+         writeModule("module <name><getName(r)>
                      '<roleDeclaration[r]>
                      '");
       }
-      return intercalate("\n", ["import <name><r>;" | r <- syntaxRolesOfE] + [roleDeclaration["data"] | "data" in roles]);
+      return intercalate("\n", ["import <name><getName(r)>;" | r <- syntaxRolesOfE] + [roleDeclaration[dataSyntax()] | dataSyntax() in roles]);
    }
 
-   return intercalate("\n", [roleDeclaration[r] | r <- syntaxRolesOfE + ["data"], r in roles]);
+   return intercalate("\n", [roleDeclaration[r] | r <- syntaxRolesOfE + [dataSyntax()], r in roles]);
 }
 
 @synopsis{Test template for modifying a declaration to an undeclared role with the same name}
-private bool modifyRole(str name, str declared, str target) = checkModuleOK(
+private bool modifyRole(str name, SyntaxRole declared, SyntaxRole target) = checkModuleOK(
    "module <name>
    '<declareE(name, {declared})>
-   '<target>[E] f(<target>[E] x) = x;
+   '<role("E", target)> f(<role("E", target)> x) = x;
    ");
 
 @synopsis{Test template that checks that if a declaration exists for the modified type, this one is selected even though there are other declarations for the same name}
-private bool preferTargetRole(str name, str other, str target) = checkModuleOK(
+private bool preferTargetRole(str name, SyntaxRole other, SyntaxRole target) = checkModuleOK(
    "module <name>
    '<declareE(name, {other, target})>
-   '<target>[E] f(<target>[E] x) = x;
+   '<role("E", target)> f(<role("E", target)> x) = x;
    ");
 
 @synopsis{Test templatye that checks for incompatible roles for E}
-private bool incompatibleRoles(str name, str other, str target) = unexpectedTypeInModule(
+private bool incompatibleRoles(str name, SyntaxRole other, SyntaxRole target) = unexpectedTypeInModule(
    "module <name>
    '<declareE(name, {other, target})>
-   '<target>[E] f(<other>[E] x) = x;
+   '<role("E", target)> f(<role("E", other)> x) = x;
    ");
 
 @synopsis{Test template which checks if modified type parameters which are lubbed can be modified back to the expected return type}
-private bool genericModifiers(str name, str r1, str r2) = checkModuleOK(
+private bool genericModifiers(str name, SyntaxRole r1, SyntaxRole r2) = checkModuleOK(
    "module <name>
-   '<r1>[&T] id(<r1>[&T] a, <r2>[&T] _b) = a;
+   '<role("&T", r1)> id(<role("&T", r1)> a, <role("&T", r2)> _b) = a;
    ");
 
 @synopsis{Test template that checks if a modified type parameter is lubbed, the return type must be modified or you get an error}
-private bool unmodifiedGenericReturnType(str name, str r1, str r2) = unexpectedTypeInModule(
+private bool unmodifiedGenericReturnType(str name, SyntaxRole r1, SyntaxRole r2) = unexpectedTypeInModule(
    "module <name>
-   '&T id(<r1>[&T] a, <r2>[&T] _b) = a; // return type is unmodified
+   '&T id(<role("&T", r1)> a, <role("&T", r2)> _b) = a; // return type is unmodified
    ");
 
 @synopsis{Test template that checks if the outermost modifier always wins, no matter what combination of modifiers is used.}
-private bool nestedModifiers(str name, str outer, str inner) = checkModuleOK(
+private bool nestedModifiers(str name, SyntaxRole outer, SyntaxRole inner) = checkModuleOK(
    "module <name>
-   '<declareE(name, {"syntax"})>
-   '<outer>[<inner>[E]] f(<outer>[<inner>[E]] x) = x;
-   '<outer>[E] g(<outer>[<inner>[E]] x) = x;
+   '<declareE(name, {contextFreeSyntax()})>
+   '<role(role("E", inner), outer)> f(<role(role("E", inner), outer)> x) = x;
+   '<role("E", outer)> g(<role(role("E", inner), outer)> x) = x;
    ");
 
 
-test bool ModifyDataToLexical() = modifyRole("ModifyDataToLexical", "data", "lexical");
-test bool ModifyDataToKeyword() = modifyRole("ModifyDataToKeyword", "data", "keyword");
-test bool ModifyDataToLayout() = modifyRole("ModifyDataToLayout", "data", "layout");
-test bool ModifySyntaxToSyntax() = modifyRole("ModifySyntaxToSyntax", "syntax", "syntax");
-test bool ModifySyntaxToKeyword() = modifyRole("ModifySyntaxToKeyword", "syntax", "keyword");
-test bool ModifySyntaxToLayout() = modifyRole("ModifySyntaxToLayout", "syntax", "layout");
-test bool ModifyLexicalToData() = modifyRole("ModifyLexicalToData", "lexical", "data");
-test bool ModifyLexicalToSyntax() = modifyRole("ModifyLexicalToSyntax", "lexical", "syntax");
-test bool ModifyLexicalToLexical() = modifyRole("ModifyLexicalToLexical", "lexical", "lexical");
-test bool ModifyLexicalToKeyword() = modifyRole("ModifyLexicalToKeyword", "lexical", "keyword");
-test bool ModifyLexicalToLayout() = modifyRole("ModifyLexicalToLayout", "lexical", "layout");
-test bool ModifyKeywordToData() = modifyRole("ModifyKeywordToData", "keyword", "data");
-test bool ModifyKeywordToSyntax() = modifyRole("ModifyKeywordToSyntax", "keyword", "syntax");
-test bool ModifyKeywordToLexical() = modifyRole("ModifyKeywordToLexical", "keyword", "lexical");
-test bool ModifyKeywordToKeyword() = modifyRole("ModifyKeywordToKeyword", "keyword", "keyword");
-test bool ModifyKeywordToLayout() = modifyRole("ModifyKeywordToLayout", "keyword", "layout");
-test bool ModifyLayoutToData() = modifyRole("ModifyLayoutToData", "layout", "data");
-test bool ModifyLayoutToSyntax() = modifyRole("ModifyLayoutToSyntax", "layout", "syntax");
-test bool ModifyLayoutToLexical() = modifyRole("ModifyLayoutToLexical", "layout", "lexical");
-test bool ModifyLayoutToKeyword() = modifyRole("ModifyLayoutToKeyword", "layout", "keyword");
-test bool ModifyLayoutToLayout() = modifyRole("ModifyLayoutToLayout", "layout", "layout");
+test bool ModifyDataToLexical() = modifyRole("ModifyDataToLexical", dataSyntax(), lexicalSyntax());
+test bool ModifyDataToKeyword() = modifyRole("ModifyDataToKeyword", dataSyntax(), keywordSyntax());
+test bool ModifyDataToLayout() = modifyRole("ModifyDataToLayout", dataSyntax(), layoutSyntax());
+test bool ModifySyntaxToSyntax() = modifyRole("ModifySyntaxToSyntax", contextFreeSyntax(), contextFreeSyntax());
+test bool ModifySyntaxToKeyword() = modifyRole("ModifySyntaxToKeyword", contextFreeSyntax(), keywordSyntax());
+test bool ModifySyntaxToLayout() = modifyRole("ModifySyntaxToLayout", contextFreeSyntax(), layoutSyntax());
+test bool ModifyLexicalToData() = modifyRole("ModifyLexicalToData", lexicalSyntax(), dataSyntax());
+test bool ModifyLexicalToSyntax() = modifyRole("ModifyLexicalToSyntax", lexicalSyntax(), contextFreeSyntax());
+test bool ModifyLexicalToLexical() = modifyRole("ModifyLexicalToLexical", lexicalSyntax(), lexicalSyntax());
+test bool ModifyLexicalToKeyword() = modifyRole("ModifyLexicalToKeyword", lexicalSyntax(), keywordSyntax());
+test bool ModifyLexicalToLayout() = modifyRole("ModifyLexicalToLayout", lexicalSyntax(), layoutSyntax());
+test bool ModifyKeywordToData() = modifyRole("ModifyKeywordToData", keywordSyntax(), dataSyntax());
+test bool ModifyKeywordToSyntax() = modifyRole("ModifyKeywordToSyntax", keywordSyntax(), contextFreeSyntax());
+test bool ModifyKeywordToLexical() = modifyRole("ModifyKeywordToLexical", keywordSyntax(), lexicalSyntax());
+test bool ModifyKeywordToKeyword() = modifyRole("ModifyKeywordToKeyword", keywordSyntax(), keywordSyntax());
+test bool ModifyKeywordToLayout() = modifyRole("ModifyKeywordToLayout", keywordSyntax(), layoutSyntax());
+test bool ModifyLayoutToData() = modifyRole("ModifyLayoutToData", layoutSyntax(), dataSyntax());
+test bool ModifyLayoutToSyntax() = modifyRole("ModifyLayoutToSyntax", layoutSyntax(), contextFreeSyntax());
+test bool ModifyLayoutToLexical() = modifyRole("ModifyLayoutToLexical", layoutSyntax(), lexicalSyntax());
+test bool ModifyLayoutToKeyword() = modifyRole("ModifyLayoutToKeyword", layoutSyntax(), keywordSyntax());
+test bool ModifyLayoutToLayout() = modifyRole("ModifyLayoutToLayout", layoutSyntax(), layoutSyntax());
 
-test bool PreferLexicalOverData() = preferTargetRole("PreferLexicalOverData", "data", "lexical");
-test bool PreferKeywordOverData() = preferTargetRole("PreferKeywordOverData", "data", "keyword");
-test bool PreferLayoutOverData() = preferTargetRole("PreferLayoutOverData", "data", "layout");
-test bool PreferDataOverLexical() = preferTargetRole("PreferDataOverLexical", "lexical", "data");
-test bool PreferDataOverKeyword() = preferTargetRole("PreferDataOverKeyword", "keyword", "data");
-test bool PreferDataOverLayout() = preferTargetRole("PreferDataOverLayout", "layout", "data");
+test bool PreferLexicalOverData() = preferTargetRole("PreferLexicalOverData", dataSyntax(), lexicalSyntax());
+test bool PreferKeywordOverData() = preferTargetRole("PreferKeywordOverData", dataSyntax(), keywordSyntax());
+test bool PreferLayoutOverData() = preferTargetRole("PreferLayoutOverData", dataSyntax(), layoutSyntax());
+test bool PreferDataOverLexical() = preferTargetRole("PreferDataOverLexical", lexicalSyntax(), dataSyntax());
+test bool PreferDataOverKeyword() = preferTargetRole("PreferDataOverKeyword", keywordSyntax(), dataSyntax());
+test bool PreferDataOverLayout() = preferTargetRole("PreferDataOverLayout", layoutSyntax(), dataSyntax());
 // different syntax roles of the same name, declared in two imported modules
-test bool PreferLexicalOverSyntax() = preferTargetRole("PreferLexicalOverSyntax", "syntax", "lexical");
-test bool PreferKeywordOverSyntax() = preferTargetRole("PreferKeywordOverSyntax", "syntax", "keyword");
-test bool PreferLayoutOverSyntax() = preferTargetRole("PreferLayoutOverSyntax", "syntax", "layout");
-test bool PreferSyntaxOverLexical() = preferTargetRole("PreferSyntaxOverLexical", "lexical", "syntax");
-test bool PreferKeywordOverLexical() = preferTargetRole("PreferKeywordOverLexical", "lexical", "keyword");
-test bool PreferLayoutOverLexical() = preferTargetRole("PreferLayoutOverLexical", "lexical", "layout");
-test bool PreferSyntaxOverKeyword() = preferTargetRole("PreferSyntaxOverKeyword", "keyword", "syntax");
-test bool PreferLexicalOverKeyword() = preferTargetRole("PreferLexicalOverKeyword", "keyword", "lexical");
-test bool PreferLayoutOverKeyword() = preferTargetRole("PreferLayoutOverKeyword", "keyword", "layout");
-test bool PreferSyntaxOverLayout() = preferTargetRole("PreferSyntaxOverLayout", "layout", "syntax");
-test bool PreferLexicalOverLayout() = preferTargetRole("PreferLexicalOverLayout", "layout", "lexical");
-test bool PreferKeywordOverLayout() = preferTargetRole("PreferKeywordOverLayout", "layout", "keyword");
+test bool PreferLexicalOverSyntax() = preferTargetRole("PreferLexicalOverSyntax", contextFreeSyntax(), lexicalSyntax());
+test bool PreferKeywordOverSyntax() = preferTargetRole("PreferKeywordOverSyntax", contextFreeSyntax(), keywordSyntax());
+test bool PreferLayoutOverSyntax() = preferTargetRole("PreferLayoutOverSyntax", contextFreeSyntax(), layoutSyntax());
+test bool PreferSyntaxOverLexical() = preferTargetRole("PreferSyntaxOverLexical", lexicalSyntax(), contextFreeSyntax());
+test bool PreferKeywordOverLexical() = preferTargetRole("PreferKeywordOverLexical", lexicalSyntax(), keywordSyntax());
+test bool PreferLayoutOverLexical() = preferTargetRole("PreferLayoutOverLexical", lexicalSyntax(), layoutSyntax());
+test bool PreferSyntaxOverKeyword() = preferTargetRole("PreferSyntaxOverKeyword", keywordSyntax(), contextFreeSyntax());
+test bool PreferLexicalOverKeyword() = preferTargetRole("PreferLexicalOverKeyword", keywordSyntax(), lexicalSyntax());
+test bool PreferLayoutOverKeyword() = preferTargetRole("PreferLayoutOverKeyword", keywordSyntax(), layoutSyntax());
+test bool PreferSyntaxOverLayout() = preferTargetRole("PreferSyntaxOverLayout", layoutSyntax(), contextFreeSyntax());
+test bool PreferLexicalOverLayout() = preferTargetRole("PreferLexicalOverLayout", layoutSyntax(), lexicalSyntax());
+test bool PreferKeywordOverLayout() = preferTargetRole("PreferKeywordOverLayout", layoutSyntax(), keywordSyntax());
 
-test bool IncompatibleDataAsLexical() = incompatibleRoles("IncompatibleDataAsLexical", "data", "lexical");
-test bool IncompatibleDataAsKeyword() = incompatibleRoles("IncompatibleDataAsKeyword", "data", "keyword");
-test bool IncompatibleDataAsLayout() = incompatibleRoles("IncompatibleDataAsLayout", "data", "layout");
-test bool IncompatibleLexicalAsData() = incompatibleRoles("IncompatibleLexicalAsData", "lexical", "data");
-test bool IncompatibleKeywordAsData() = incompatibleRoles("IncompatibleKeywordAsData", "keyword", "data");
-test bool IncompatibleLayoutAsData() = incompatibleRoles("IncompatibleLayoutAsData", "layout", "data");
+test bool IncompatibleDataAsLexical() = incompatibleRoles("IncompatibleDataAsLexical", dataSyntax(), lexicalSyntax());
+test bool IncompatibleDataAsKeyword() = incompatibleRoles("IncompatibleDataAsKeyword", dataSyntax(), keywordSyntax());
+test bool IncompatibleDataAsLayout() = incompatibleRoles("IncompatibleDataAsLayout", dataSyntax(), layoutSyntax());
+test bool IncompatibleLexicalAsData() = incompatibleRoles("IncompatibleLexicalAsData", lexicalSyntax(), dataSyntax());
+test bool IncompatibleKeywordAsData() = incompatibleRoles("IncompatibleKeywordAsData", keywordSyntax(), dataSyntax());
+test bool IncompatibleLayoutAsData() = incompatibleRoles("IncompatibleLayoutAsData", layoutSyntax(), dataSyntax());
 // different syntax roles of the same name, declared in two imported modules
-test bool IncompatibleSyntaxAsLexical() = incompatibleRoles("IncompatibleSyntaxAsLexical", "syntax", "lexical");
-test bool IncompatibleSyntaxAsKeyword() = incompatibleRoles("IncompatibleSyntaxAsKeyword", "syntax", "keyword");
-test bool IncompatibleSyntaxAsLayout() = incompatibleRoles("IncompatibleSyntaxAsLayout", "syntax", "layout");
-test bool IncompatibleLexicalAsSyntax() = incompatibleRoles("IncompatibleLexicalAsSyntax", "lexical", "syntax");
-test bool IncompatibleLexicalAsKeyword() = incompatibleRoles("IncompatibleLexicalAsKeyword", "lexical", "keyword");
-test bool IncompatibleLexicalAsLayout() = incompatibleRoles("IncompatibleLexicalAsLayout", "lexical", "layout");
-test bool IncompatibleKeywordAsSyntax() = incompatibleRoles("IncompatibleKeywordAsSyntax", "keyword", "syntax");
-test bool IncompatibleKeywordAsLexical() = incompatibleRoles("IncompatibleKeywordAsLexical", "keyword", "lexical");
-test bool IncompatibleKeywordAsLayout() = incompatibleRoles("IncompatibleKeywordAsLayout", "keyword", "layout");
-test bool IncompatibleLayoutAsSyntax() = incompatibleRoles("IncompatibleLayoutAsSyntax", "layout", "syntax");
-test bool IncompatibleLayoutAsLexical() = incompatibleRoles("IncompatibleLayoutAsLexical", "layout", "lexical");
-test bool IncompatibleLayoutAsKeyword() = incompatibleRoles("IncompatibleLayoutAsKeyword", "layout", "keyword");
+test bool IncompatibleSyntaxAsLexical() = incompatibleRoles("IncompatibleSyntaxAsLexical", contextFreeSyntax(), lexicalSyntax());
+test bool IncompatibleSyntaxAsKeyword() = incompatibleRoles("IncompatibleSyntaxAsKeyword", contextFreeSyntax(), keywordSyntax());
+test bool IncompatibleSyntaxAsLayout() = incompatibleRoles("IncompatibleSyntaxAsLayout", contextFreeSyntax(), layoutSyntax());
+test bool IncompatibleLexicalAsSyntax() = incompatibleRoles("IncompatibleLexicalAsSyntax", lexicalSyntax(), contextFreeSyntax());
+test bool IncompatibleLexicalAsKeyword() = incompatibleRoles("IncompatibleLexicalAsKeyword", lexicalSyntax(), keywordSyntax());
+test bool IncompatibleLexicalAsLayout() = incompatibleRoles("IncompatibleLexicalAsLayout", lexicalSyntax(), layoutSyntax());
+test bool IncompatibleKeywordAsSyntax() = incompatibleRoles("IncompatibleKeywordAsSyntax", keywordSyntax(), contextFreeSyntax());
+test bool IncompatibleKeywordAsLexical() = incompatibleRoles("IncompatibleKeywordAsLexical", keywordSyntax(), lexicalSyntax());
+test bool IncompatibleKeywordAsLayout() = incompatibleRoles("IncompatibleKeywordAsLayout", keywordSyntax(), layoutSyntax());
+test bool IncompatibleLayoutAsSyntax() = incompatibleRoles("IncompatibleLayoutAsSyntax", layoutSyntax(), contextFreeSyntax());
+test bool IncompatibleLayoutAsLexical() = incompatibleRoles("IncompatibleLayoutAsLexical", layoutSyntax(), lexicalSyntax());
+test bool IncompatibleLayoutAsKeyword() = incompatibleRoles("IncompatibleLayoutAsKeyword", layoutSyntax(), keywordSyntax());
 
-test bool GenericModifiersDataData() = genericModifiers("GenericModifiersDataData", "data", "data");
-test bool GenericModifiersDataLexical() = genericModifiers("GenericModifiersDataLexical", "data", "lexical");
-test bool GenericModifiersDataKeyword() = genericModifiers("GenericModifiersDataKeyword", "data", "keyword");
-test bool GenericModifiersDataLayout() = genericModifiers("GenericModifiersDataLayout", "data", "layout");
-test bool GenericModifiersSyntaxData() = genericModifiers("GenericModifiersSyntaxData", "syntax", "data");
-test bool GenericModifiersSyntaxSyntax() = genericModifiers("GenericModifiersSyntaxSyntax", "syntax", "syntax");
-test bool GenericModifiersSyntaxLexical() = genericModifiers("GenericModifiersSyntaxLexical", "syntax", "lexical");
-test bool GenericModifiersSyntaxKeyword() = genericModifiers("GenericModifiersSyntaxKeyword", "syntax", "keyword");
-test bool GenericModifiersSyntaxLayout() = genericModifiers("GenericModifiersSyntaxLayout", "syntax", "layout");
-test bool GenericModifiersLexicalData() = genericModifiers("GenericModifiersLexicalData", "lexical", "data");
-test bool GenericModifiersLexicalSyntax() = genericModifiers("GenericModifiersLexicalSyntax", "lexical", "syntax");
-test bool GenericModifiersLexicalLexical() = genericModifiers("GenericModifiersLexicalLexical", "lexical", "lexical");
-test bool GenericModifiersLexicalKeyword() = genericModifiers("GenericModifiersLexicalKeyword", "lexical", "keyword");
-test bool GenericModifiersLexicalLayout() = genericModifiers("GenericModifiersLexicalLayout", "lexical", "layout");
-test bool GenericModifiersKeywordData() = genericModifiers("GenericModifiersKeywordData", "keyword", "data");
-test bool GenericModifiersKeywordSyntax() = genericModifiers("GenericModifiersKeywordSyntax", "keyword", "syntax");
-test bool GenericModifiersKeywordLexical() = genericModifiers("GenericModifiersKeywordLexical", "keyword", "lexical");
-test bool GenericModifiersKeywordKeyword() = genericModifiers("GenericModifiersKeywordKeyword", "keyword", "keyword");
-test bool GenericModifiersKeywordLayout() = genericModifiers("GenericModifiersKeywordLayout", "keyword", "layout");
-test bool GenericModifiersLayoutData() = genericModifiers("GenericModifiersLayoutData", "layout", "data");
-test bool GenericModifiersLayoutSyntax() = genericModifiers("GenericModifiersLayoutSyntax", "layout", "syntax");
-test bool GenericModifiersLayoutLexical() = genericModifiers("GenericModifiersLayoutLexical", "layout", "lexical");
-test bool GenericModifiersLayoutKeyword() = genericModifiers("GenericModifiersLayoutKeyword", "layout", "keyword");
-test bool GenericModifiersLayoutLayout() = genericModifiers("GenericModifiersLayoutLayout", "layout", "layout");
+test bool GenericModifiersDataData() = genericModifiers("GenericModifiersDataData", dataSyntax(), dataSyntax());
+test bool GenericModifiersDataLexical() = genericModifiers("GenericModifiersDataLexical", dataSyntax(), lexicalSyntax());
+test bool GenericModifiersDataKeyword() = genericModifiers("GenericModifiersDataKeyword", dataSyntax(), keywordSyntax());
+test bool GenericModifiersDataLayout() = genericModifiers("GenericModifiersDataLayout", dataSyntax(), layoutSyntax());
+test bool GenericModifiersSyntaxData() = genericModifiers("GenericModifiersSyntaxData", contextFreeSyntax(), dataSyntax());
+test bool GenericModifiersSyntaxSyntax() = genericModifiers("GenericModifiersSyntaxSyntax", contextFreeSyntax(), contextFreeSyntax());
+test bool GenericModifiersSyntaxLexical() = genericModifiers("GenericModifiersSyntaxLexical", contextFreeSyntax(), lexicalSyntax());
+test bool GenericModifiersSyntaxKeyword() = genericModifiers("GenericModifiersSyntaxKeyword", contextFreeSyntax(), keywordSyntax());
+test bool GenericModifiersSyntaxLayout() = genericModifiers("GenericModifiersSyntaxLayout", contextFreeSyntax(), layoutSyntax());
+test bool GenericModifiersLexicalData() = genericModifiers("GenericModifiersLexicalData", lexicalSyntax(), dataSyntax());
+test bool GenericModifiersLexicalSyntax() = genericModifiers("GenericModifiersLexicalSyntax", lexicalSyntax(), contextFreeSyntax());
+test bool GenericModifiersLexicalLexical() = genericModifiers("GenericModifiersLexicalLexical", lexicalSyntax(), lexicalSyntax());
+test bool GenericModifiersLexicalKeyword() = genericModifiers("GenericModifiersLexicalKeyword", lexicalSyntax(), keywordSyntax());
+test bool GenericModifiersLexicalLayout() = genericModifiers("GenericModifiersLexicalLayout", lexicalSyntax(), layoutSyntax());
+test bool GenericModifiersKeywordData() = genericModifiers("GenericModifiersKeywordData", keywordSyntax(), dataSyntax());
+test bool GenericModifiersKeywordSyntax() = genericModifiers("GenericModifiersKeywordSyntax", keywordSyntax(), contextFreeSyntax());
+test bool GenericModifiersKeywordLexical() = genericModifiers("GenericModifiersKeywordLexical", keywordSyntax(), lexicalSyntax());
+test bool GenericModifiersKeywordKeyword() = genericModifiers("GenericModifiersKeywordKeyword", keywordSyntax(), keywordSyntax());
+test bool GenericModifiersKeywordLayout() = genericModifiers("GenericModifiersKeywordLayout", keywordSyntax(), layoutSyntax());
+test bool GenericModifiersLayoutData() = genericModifiers("GenericModifiersLayoutData", layoutSyntax(), dataSyntax());
+test bool GenericModifiersLayoutSyntax() = genericModifiers("GenericModifiersLayoutSyntax", layoutSyntax(), contextFreeSyntax());
+test bool GenericModifiersLayoutLexical() = genericModifiers("GenericModifiersLayoutLexical", layoutSyntax(), lexicalSyntax());
+test bool GenericModifiersLayoutKeyword() = genericModifiers("GenericModifiersLayoutKeyword", layoutSyntax(), keywordSyntax());
+test bool GenericModifiersLayoutLayout() = genericModifiers("GenericModifiersLayoutLayout", layoutSyntax(), layoutSyntax());
 
-test bool UnmodifiedGenericReturnDataData() = unmodifiedGenericReturnType("UnmodifiedGenericReturnDataData", "data", "data");
-test bool UnmodifiedGenericReturnDataLexical() = unmodifiedGenericReturnType("UnmodifiedGenericReturnDataLexical", "data", "lexical");
-test bool UnmodifiedGenericReturnDataKeyword() = unmodifiedGenericReturnType("UnmodifiedGenericReturnDataKeyword", "data", "keyword");
-test bool UnmodifiedGenericReturnDataLayout() = unmodifiedGenericReturnType("UnmodifiedGenericReturnDataLayout", "data", "layout");
-test bool UnmodifiedGenericReturnSyntaxData() = unmodifiedGenericReturnType("UnmodifiedGenericReturnSyntaxData", "syntax", "data");
-test bool UnmodifiedGenericReturnSyntaxSyntax() = unmodifiedGenericReturnType("UnmodifiedGenericReturnSyntaxSyntax", "syntax", "syntax");
-test bool UnmodifiedGenericReturnSyntaxLexical() = unmodifiedGenericReturnType("UnmodifiedGenericReturnSyntaxLexical", "syntax", "lexical");
-test bool UnmodifiedGenericReturnSyntaxKeyword() = unmodifiedGenericReturnType("UnmodifiedGenericReturnSyntaxKeyword", "syntax", "keyword");
-test bool UnmodifiedGenericReturnSyntaxLayout() = unmodifiedGenericReturnType("UnmodifiedGenericReturnSyntaxLayout", "syntax", "layout");
-test bool UnmodifiedGenericReturnLexicalData() = unmodifiedGenericReturnType("UnmodifiedGenericReturnLexicalData", "lexical", "data");
-test bool UnmodifiedGenericReturnLexicalSyntax() = unmodifiedGenericReturnType("UnmodifiedGenericReturnLexicalSyntax", "lexical", "syntax");
-test bool UnmodifiedGenericReturnLexicalLexical() = unmodifiedGenericReturnType("UnmodifiedGenericReturnLexicalLexical", "lexical", "lexical");
-test bool UnmodifiedGenericReturnLexicalKeyword() = unmodifiedGenericReturnType("UnmodifiedGenericReturnLexicalKeyword", "lexical", "keyword");
-test bool UnmodifiedGenericReturnLexicalLayout() = unmodifiedGenericReturnType("UnmodifiedGenericReturnLexicalLayout", "lexical", "layout");
-test bool UnmodifiedGenericReturnKeywordData() = unmodifiedGenericReturnType("UnmodifiedGenericReturnKeywordData", "keyword", "data");
-test bool UnmodifiedGenericReturnKeywordSyntax() = unmodifiedGenericReturnType("UnmodifiedGenericReturnKeywordSyntax", "keyword", "syntax");
-test bool UnmodifiedGenericReturnKeywordLexical() = unmodifiedGenericReturnType("UnmodifiedGenericReturnKeywordLexical", "keyword", "lexical");
-test bool UnmodifiedGenericReturnKeywordKeyword() = unmodifiedGenericReturnType("UnmodifiedGenericReturnKeywordKeyword", "keyword", "keyword");
-test bool UnmodifiedGenericReturnKeywordLayout() = unmodifiedGenericReturnType("UnmodifiedGenericReturnKeywordLayout", "keyword", "layout");
-test bool UnmodifiedGenericReturnLayoutData() = unmodifiedGenericReturnType("UnmodifiedGenericReturnLayoutData", "layout", "data");
-test bool UnmodifiedGenericReturnLayoutSyntax() = unmodifiedGenericReturnType("UnmodifiedGenericReturnLayoutSyntax", "layout", "syntax");
-test bool UnmodifiedGenericReturnLayoutLexical() = unmodifiedGenericReturnType("UnmodifiedGenericReturnLayoutLexical", "layout", "lexical");
-test bool UnmodifiedGenericReturnLayoutKeyword() = unmodifiedGenericReturnType("UnmodifiedGenericReturnLayoutKeyword", "layout", "keyword");
-test bool UnmodifiedGenericReturnLayoutLayout() = unmodifiedGenericReturnType("UnmodifiedGenericReturnLayoutLayout", "layout", "layout");
+test bool UnmodifiedGenericReturnDataData() = unmodifiedGenericReturnType("UnmodifiedGenericReturnDataData", dataSyntax(), dataSyntax());
+test bool UnmodifiedGenericReturnDataLexical() = unmodifiedGenericReturnType("UnmodifiedGenericReturnDataLexical", dataSyntax(), lexicalSyntax());
+test bool UnmodifiedGenericReturnDataKeyword() = unmodifiedGenericReturnType("UnmodifiedGenericReturnDataKeyword", dataSyntax(), keywordSyntax());
+test bool UnmodifiedGenericReturnDataLayout() = unmodifiedGenericReturnType("UnmodifiedGenericReturnDataLayout", dataSyntax(), layoutSyntax());
+test bool UnmodifiedGenericReturnSyntaxData() = unmodifiedGenericReturnType("UnmodifiedGenericReturnSyntaxData", contextFreeSyntax(), dataSyntax());
+test bool UnmodifiedGenericReturnSyntaxSyntax() = unmodifiedGenericReturnType("UnmodifiedGenericReturnSyntaxSyntax", contextFreeSyntax(), contextFreeSyntax());
+test bool UnmodifiedGenericReturnSyntaxLexical() = unmodifiedGenericReturnType("UnmodifiedGenericReturnSyntaxLexical", contextFreeSyntax(), lexicalSyntax());
+test bool UnmodifiedGenericReturnSyntaxKeyword() = unmodifiedGenericReturnType("UnmodifiedGenericReturnSyntaxKeyword", contextFreeSyntax(), keywordSyntax());
+test bool UnmodifiedGenericReturnSyntaxLayout() = unmodifiedGenericReturnType("UnmodifiedGenericReturnSyntaxLayout", contextFreeSyntax(), layoutSyntax());
+test bool UnmodifiedGenericReturnLexicalData() = unmodifiedGenericReturnType("UnmodifiedGenericReturnLexicalData", lexicalSyntax(), dataSyntax());
+test bool UnmodifiedGenericReturnLexicalSyntax() = unmodifiedGenericReturnType("UnmodifiedGenericReturnLexicalSyntax", lexicalSyntax(), contextFreeSyntax());
+test bool UnmodifiedGenericReturnLexicalLexical() = unmodifiedGenericReturnType("UnmodifiedGenericReturnLexicalLexical", lexicalSyntax(), lexicalSyntax());
+test bool UnmodifiedGenericReturnLexicalKeyword() = unmodifiedGenericReturnType("UnmodifiedGenericReturnLexicalKeyword", lexicalSyntax(), keywordSyntax());
+test bool UnmodifiedGenericReturnLexicalLayout() = unmodifiedGenericReturnType("UnmodifiedGenericReturnLexicalLayout", lexicalSyntax(), layoutSyntax());
+test bool UnmodifiedGenericReturnKeywordData() = unmodifiedGenericReturnType("UnmodifiedGenericReturnKeywordData", keywordSyntax(), dataSyntax());
+test bool UnmodifiedGenericReturnKeywordSyntax() = unmodifiedGenericReturnType("UnmodifiedGenericReturnKeywordSyntax", keywordSyntax(), contextFreeSyntax());
+test bool UnmodifiedGenericReturnKeywordLexical() = unmodifiedGenericReturnType("UnmodifiedGenericReturnKeywordLexical", keywordSyntax(), lexicalSyntax());
+test bool UnmodifiedGenericReturnKeywordKeyword() = unmodifiedGenericReturnType("UnmodifiedGenericReturnKeywordKeyword", keywordSyntax(), keywordSyntax());
+test bool UnmodifiedGenericReturnKeywordLayout() = unmodifiedGenericReturnType("UnmodifiedGenericReturnKeywordLayout", keywordSyntax(), layoutSyntax());
+test bool UnmodifiedGenericReturnLayoutData() = unmodifiedGenericReturnType("UnmodifiedGenericReturnLayoutData", layoutSyntax(), dataSyntax());
+test bool UnmodifiedGenericReturnLayoutSyntax() = unmodifiedGenericReturnType("UnmodifiedGenericReturnLayoutSyntax", layoutSyntax(), contextFreeSyntax());
+test bool UnmodifiedGenericReturnLayoutLexical() = unmodifiedGenericReturnType("UnmodifiedGenericReturnLayoutLexical", layoutSyntax(), lexicalSyntax());
+test bool UnmodifiedGenericReturnLayoutKeyword() = unmodifiedGenericReturnType("UnmodifiedGenericReturnLayoutKeyword", layoutSyntax(), keywordSyntax());
+test bool UnmodifiedGenericReturnLayoutLayout() = unmodifiedGenericReturnType("UnmodifiedGenericReturnLayoutLayout", layoutSyntax(), layoutSyntax());
 
-test bool NestedModifiersDataData() = nestedModifiers("NestedModifiersDataData", "data", "data");
-test bool NestedModifiersDataSyntax() = nestedModifiers("NestedModifiersDataSyntax", "data", "syntax");
-test bool NestedModifiersDataLexical() = nestedModifiers("NestedModifiersDataLexical", "data", "lexical");
-test bool NestedModifiersDataKeyword() = nestedModifiers("NestedModifiersDataKeyword", "data", "keyword");
-test bool NestedModifiersDataLayout() = nestedModifiers("NestedModifiersDataLayout", "data", "layout");
-test bool NestedModifiersSyntaxData() = nestedModifiers("NestedModifiersSyntaxData", "syntax", "data");
-test bool NestedModifiersSyntaxSyntax() = nestedModifiers("NestedModifiersSyntaxSyntax", "syntax", "syntax");
-test bool NestedModifiersSyntaxLexical() = nestedModifiers("NestedModifiersSyntaxLexical", "syntax", "lexical");
-test bool NestedModifiersSyntaxKeyword() = nestedModifiers("NestedModifiersSyntaxKeyword", "syntax", "keyword");
-test bool NestedModifiersSyntaxLayout() = nestedModifiers("NestedModifiersSyntaxLayout", "syntax", "layout");
-test bool NestedModifiersLexicalData() = nestedModifiers("NestedModifiersLexicalData", "lexical", "data");
-test bool NestedModifiersLexicalSyntax() = nestedModifiers("NestedModifiersLexicalSyntax", "lexical", "syntax");
-test bool NestedModifiersLexicalLexical() = nestedModifiers("NestedModifiersLexicalLexical", "lexical", "lexical");
-test bool NestedModifiersLexicalKeyword() = nestedModifiers("NestedModifiersLexicalKeyword", "lexical", "keyword");
-test bool NestedModifiersLexicalLayout() = nestedModifiers("NestedModifiersLexicalLayout", "lexical", "layout");
-test bool NestedModifiersKeywordData() = nestedModifiers("NestedModifiersKeywordData", "keyword", "data");
-test bool NestedModifiersKeywordSyntax() = nestedModifiers("NestedModifiersKeywordSyntax", "keyword", "syntax");
-test bool NestedModifiersKeywordLexical() = nestedModifiers("NestedModifiersKeywordLexical", "keyword", "lexical");
-test bool NestedModifiersKeywordKeyword() = nestedModifiers("NestedModifiersKeywordKeyword", "keyword", "keyword");
-test bool NestedModifiersKeywordLayout() = nestedModifiers("NestedModifiersKeywordLayout", "keyword", "layout");
-test bool NestedModifiersLayoutData() = nestedModifiers("NestedModifiersLayoutData", "layout", "data");
-test bool NestedModifiersLayoutSyntax() = nestedModifiers("NestedModifiersLayoutSyntax", "layout", "syntax");
-test bool NestedModifiersLayoutLexical() = nestedModifiers("NestedModifiersLayoutLexical", "layout", "lexical");
-test bool NestedModifiersLayoutKeyword() = nestedModifiers("NestedModifiersLayoutKeyword", "layout", "keyword");
-test bool NestedModifiersLayoutLayout() = nestedModifiers("NestedModifiersLayoutLayout", "layout", "layout");
+test bool NestedModifiersDataData() = nestedModifiers("NestedModifiersDataData", dataSyntax(), dataSyntax());
+test bool NestedModifiersDataSyntax() = nestedModifiers("NestedModifiersDataSyntax", dataSyntax(), contextFreeSyntax());
+test bool NestedModifiersDataLexical() = nestedModifiers("NestedModifiersDataLexical", dataSyntax(), lexicalSyntax());
+test bool NestedModifiersDataKeyword() = nestedModifiers("NestedModifiersDataKeyword", dataSyntax(), keywordSyntax());
+test bool NestedModifiersDataLayout() = nestedModifiers("NestedModifiersDataLayout", dataSyntax(), layoutSyntax());
+test bool NestedModifiersSyntaxData() = nestedModifiers("NestedModifiersSyntaxData", contextFreeSyntax(), dataSyntax());
+test bool NestedModifiersSyntaxSyntax() = nestedModifiers("NestedModifiersSyntaxSyntax", contextFreeSyntax(), contextFreeSyntax());
+test bool NestedModifiersSyntaxLexical() = nestedModifiers("NestedModifiersSyntaxLexical", contextFreeSyntax(), lexicalSyntax());
+test bool NestedModifiersSyntaxKeyword() = nestedModifiers("NestedModifiersSyntaxKeyword", contextFreeSyntax(), keywordSyntax());
+test bool NestedModifiersSyntaxLayout() = nestedModifiers("NestedModifiersSyntaxLayout", contextFreeSyntax(), layoutSyntax());
+test bool NestedModifiersLexicalData() = nestedModifiers("NestedModifiersLexicalData", lexicalSyntax(), dataSyntax());
+test bool NestedModifiersLexicalSyntax() = nestedModifiers("NestedModifiersLexicalSyntax", lexicalSyntax(), contextFreeSyntax());
+test bool NestedModifiersLexicalLexical() = nestedModifiers("NestedModifiersLexicalLexical", lexicalSyntax(), lexicalSyntax());
+test bool NestedModifiersLexicalKeyword() = nestedModifiers("NestedModifiersLexicalKeyword", lexicalSyntax(), keywordSyntax());
+test bool NestedModifiersLexicalLayout() = nestedModifiers("NestedModifiersLexicalLayout", lexicalSyntax(), layoutSyntax());
+test bool NestedModifiersKeywordData() = nestedModifiers("NestedModifiersKeywordData", keywordSyntax(), dataSyntax());
+test bool NestedModifiersKeywordSyntax() = nestedModifiers("NestedModifiersKeywordSyntax", keywordSyntax(), contextFreeSyntax());
+test bool NestedModifiersKeywordLexical() = nestedModifiers("NestedModifiersKeywordLexical", keywordSyntax(), lexicalSyntax());
+test bool NestedModifiersKeywordKeyword() = nestedModifiers("NestedModifiersKeywordKeyword", keywordSyntax(), keywordSyntax());
+test bool NestedModifiersKeywordLayout() = nestedModifiers("NestedModifiersKeywordLayout", keywordSyntax(), layoutSyntax());
+test bool NestedModifiersLayoutData() = nestedModifiers("NestedModifiersLayoutData", layoutSyntax(), dataSyntax());
+test bool NestedModifiersLayoutSyntax() = nestedModifiers("NestedModifiersLayoutSyntax", layoutSyntax(), contextFreeSyntax());
+test bool NestedModifiersLayoutLexical() = nestedModifiers("NestedModifiersLayoutLexical", layoutSyntax(), lexicalSyntax());
+test bool NestedModifiersLayoutKeyword() = nestedModifiers("NestedModifiersLayoutKeyword", layoutSyntax(), keywordSyntax());
+test bool NestedModifiersLayoutLayout() = nestedModifiers("NestedModifiersLayoutLayout", layoutSyntax(), layoutSyntax());
