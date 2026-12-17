@@ -703,7 +703,7 @@ int main(
         license                  = license
     );
     if (performanceProfile?) {
-        rascalCompilerConfig.performanceProfile = performanceProfile;
+        rascalConfig.performanceProfile = performanceProfile;
     }
 
     list[ModuleMessages] messages = [];
