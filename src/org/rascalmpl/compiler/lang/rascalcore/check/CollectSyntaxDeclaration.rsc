@@ -93,10 +93,8 @@ void declareSyntax(SyntaxDefinition current, SyntaxRole syntaxRole, IdRole idRol
 
         if (current is \language && current.\start is present) {
             collectStartRule(current.\start, nonterminalType, c);
-            c.require("start type", current.\start, [current.production], void (Solver s) {
-                tp = s.getType(current.production);
-                s.push(key_start_productions, tp);
-            });
+            // Register the start non-terminal itself (not the type of its production)
+            c.push(key_start_productions, nonterminalType);
         }
 
         adtParentScope = c.getScope();
