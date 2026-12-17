@@ -230,7 +230,7 @@ test bool FIELDSUB3() = unexpectedTypeInModule("
 test bool TUPLE1() = checkOK("void main(){ tuple[str s, int n] x = \<\"a\", 1\>; \<a, b\> = x; a == \"a\"; b == 1;}");
 
 test bool TUPLE2() = checkOK("void main(){ \<a, b\> = \<\"a\", 1\>; a == \"a\"; b == 1;}");
-test bool TUPLE3() = unexpectedType("void main(){ \<a, b\> = \<\"a\", 1\>; b == \"a\"; }");
+test bool TUPLE3() = constantComparison("void main(){ \<a, b\> = \<\"a\", 1\>; b == \"a\"; }");
 
 test bool TUPLE4() = checkOK("
                int head(list[int] l) = l[0];
@@ -263,7 +263,7 @@ test bool Or2() = unexpectedType("value zz = 1 || false; ");
 test bool Or3() = unexpectedType("value zz = true || \"abc\"; ");
 
 test bool Eq1() = checkOK("value zz = 1 == 1; ");
-test bool Eq2() = unexpectedType("value zz = 1 == \"a\"; ");
+test bool Eq2() = constantComparison("value zz = 1 == \"a\"; ");
 
 test bool Lst1() = checkOK("value zz = []; ");
 test bool Lst2() = checkOK("value zz = [1,2] + 1; ");

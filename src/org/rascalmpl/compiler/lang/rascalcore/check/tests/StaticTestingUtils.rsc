@@ -275,7 +275,6 @@ bool useDefOK(str moduleText, map[str, tuple[int, set[int]]] defuses, PathConfig
 list[str] unexpectedTypeMsgs = [
 	   
 	    "Incompatible type _",
-	    "Comparison not defined on _",
 	    "Initialization of _ should be _",
 	    "Undefined anno _",
 	    "No definition found for _",
@@ -555,6 +554,18 @@ bool deprecationInModule(loc mloc, PathConfig pathConfig = getDefaultTestingPath
 
 bool deprecated(str stmts) =
     checkStatementsAndFilter(stmts, deprecationMsgs, errorsAllowed=false);
+
+// ---- constant comparison ---------------------------------------------------
+
+list[str] constantComparisonMsgs = [
+	"Comparison of _ and _ has a constant result_"
+];
+
+bool constantComparisonInModule(str moduleText, PathConfig pathConfig = getDefaultTestingPathConfig())
+	= checkModuleAndFilter(moduleText, constantComparisonMsgs, pathConfig=pathConfig, errorsAllowed=false);
+
+bool constantComparison(str stmts) =
+    checkStatementsAndFilter(stmts, constantComparisonMsgs, errorsAllowed=false);
 
 // ---- nonVoidType ----------------------------------------------------------
 

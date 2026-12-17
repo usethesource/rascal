@@ -528,9 +528,8 @@ private AType do_computeComparisonType(Tree current, AType t1, AType t2, Solver 
     if(comparable(t1, t2) || (isNumericType(t1) && isNumericType(t2)))
        return abool();
         
-    if(t1 == avoid() || t2 == avoid())
-       s.report(error(current, "Comparison not defined on %t and %t", t1, t2));
-        
+    // void operands have already been reported by `binaryOp`
+
     if (isListRelAType(t1) && isListRelAType(t2) && comparableOrNum(getListRelElementType(t1),getListRelElementType(t2)))
         return abool();
     if (isListAType(t1) && isListAType(t2) && comparableOrNum(getListElementType(t1),getListElementType(t2)))
@@ -546,8 +545,10 @@ private AType do_computeComparisonType(Tree current, AType t1, AType t2, Solver 
         
     if (isValueAType(t1) || isValueAType(t2))
         return abool();
-    
-    s.report(error(current, "Comparison not defined on %t and %t", t1, t2));
+
+    // Comparison is defined on all values, but here the outcome is a degenerate compile-time constant:
+    // `==` is always false, `!=` is always true, and `<`, `<=`, `>`, `>=` have an arbitrary but stable result.
+    s.report(warning(current, "Comparison of %t and %t has a constant result, because these types have no values in common", t1, t2));
     return abool();
 }
     
