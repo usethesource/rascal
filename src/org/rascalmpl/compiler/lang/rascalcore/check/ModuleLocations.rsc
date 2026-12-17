@@ -154,8 +154,6 @@ private str _getRascalModuleName(loc moduleLoc, PathConfig pcfg){
                 return prettyPrintName(header.name);
             }
         }
-
-        throw "No module name found for <moduleLoc>; source file does not exist.";
     }
 
     // Find longest matching .tpl file in library directories
