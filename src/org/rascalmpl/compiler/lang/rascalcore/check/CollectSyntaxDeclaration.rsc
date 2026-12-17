@@ -62,6 +62,9 @@ void collect (current: (SyntaxDefinition) `<Start strt> syntax <Sym defined> = <
 public int nalternatives = 0;
 public int syndefCounter = 0;
 
+@synopsis{Collector stack of all syntax definitions seen so far: <module scope, name, syntax role, location>}
+private str syntaxRoleDefinitionsKey = "syntaxRoleDefinitions";
+
 
 void declareSyntax(SyntaxDefinition current, SyntaxRole syntaxRole, IdRole idRole, Collector c, Vis vis=publicVis()){
     // println("declareSyntax: <current>");
@@ -77,6 +80,15 @@ void declareSyntax(SyntaxDefinition current, SyntaxRole syntaxRole, IdRole idRol
 
     if(isADTAType(nonterminalType)){
         adtName = nonterminalType.adtName;
+
+        // Different syntax roles may share a name, but only when declared in different modules
+        // (and then syntax role modifiers like `lexical[E]` disambiguate between them).
+        moduleScope = c.getScope();
+        for (<moduleScope, adtName, SyntaxRole otherRole, loc other> <- [d | tuple[loc, str, SyntaxRole, loc] d <- c.getStack(syntaxRoleDefinitionsKey)], otherRole != syntaxRole) {
+            c.report(error(defined, "Double declaration of %q as %q and %q; different syntax roles of the same name must be declared in different modules",
+                adtName, prettySyntaxRole(adtName, syntaxRole), prettySyntaxRole(adtName, otherRole), causes=[info("Other declaration of `<adtName>`", other)]));
+        }
+        c.push(syntaxRoleDefinitionsKey, <moduleScope, adtName, syntaxRole, getLoc(defined)>);
 
         typeParameters = getTypeParameters(defined);
         if(!isEmpty(typeParameters)){
