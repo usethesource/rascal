@@ -95,12 +95,7 @@ void declareSyntax(SyntaxDefinition current, SyntaxRole syntaxRole, IdRole idRol
             collectStartRule(current.\start, nonterminalType, c);
             c.require("start type", current.\start, [current.production], void (Solver s) {
                 tp = s.getType(current.production);
-                if (isNonTerminalAType(tp)) {
-                    if (tp has atype) {
-                        tp = tp.atype;
-                    }
-                    s.push(key_start_productions, tp);
-                }
+                s.push(key_start_productions, tp);
             });
         }
 
