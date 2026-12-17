@@ -34,10 +34,15 @@ Graph[set[loc]] calculateModuleDependencies(list[loc] modules, PathConfig pcfg) 
 }
 
 
-map[loc, int] mapProfiledRuntimes(Graph[set[loc]] graph, loc profileFile, PathConfig pcfg, int (loc) sizeFallback) {
+map[loc, int] mapProfiledRuntimes(Graph[set[loc]] graph, PathConfig pcfg, int (loc) sizeFallback) {
     map[loc, int] result = ();
     try {
-        result = (fixed : i / size(ll) | <ll, i> <- readCSV(#lrel[set[loc], int], profileFile), loc l <- ll, loc fixed := srcsFile(l.path[1..], pcfg, fileConfig(), force=true));
+        for (loc s <- pcfg.srcs) {
+            perfLoc = s + "perf.csv";
+            if (exists(perfLoc)) {
+                result += (fixed : i / size(ll) | <ll, i> <- readCSV(#lrel[set[loc], int], perfLoc), loc l <- ll, loc fixed := srcsFile(l.path[1..], pcfg, fileConfig(), force=true));
+            }
+        }
     } catch e : {
         println("Profile guided failed: <e>");
     }
