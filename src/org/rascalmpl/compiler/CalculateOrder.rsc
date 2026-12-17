@@ -63,6 +63,29 @@ map[loc, int] mapProfiledRuntimes(Graph[set[loc]] graph, PathConfig pcfg, int (l
     return result;
 }
 
+list[int] calculateCrossClusterDependencies(Graph[set[loc]] graph, list[set[loc]] clusters) {
+    map[loc, set[int]] clusterContained = ();
+    for (int i <- [0..size(clusters)]) {
+        for (loc l <- clusters[i]) {
+            clusterContained[l] ? {i} += {i};
+        }
+    }
+
+    map[tuple[int,int], int] counts = ();
+    for (<frm, to> <- graph, to != {}) {
+        clusterMatches = (clusterContained[getFirstFrom(frm)] ?{}) * (clusterContained[getFirstFrom(to)]?{});
+        for (pair:<int f, int t> <- clusterMatches, f != t) {
+            counts[pair] ? 0 += 1;
+        }
+    }
+
+    return sort([counts[k] | k <- counts]);
+}
+
+list[int] crossClusterSizes(list[set[loc]] clusters, map[loc, int] fileSizes) {
+    return sort([totalFileSize(a & b, fileSizes) | a <- clusters, b <- clusters, a != b]);
+}
+
 
 list[set[loc]] chunkGraph(Graph[set[loc]] graph, set[loc] preCompute, map[loc, int] fileSizes, int amountOfClusters) {
     return job("calulating parallel chunks", list[set[loc]] (void (str msg, int worked) step) {
@@ -79,9 +102,9 @@ list[set[loc]] chunkGraph(Graph[set[loc]] graph, set[loc] preCompute, map[loc, i
         best = [{*c | c <- allClusters}];
         bestScore = (0 | it + fileSizes[f] | c <- allClusters, f <- c);
         bestAllSharedSize = bestScore;
-        bestSomeSharedSize = bestScore;
+        bestInterGraphDeps = bestScore;
         for (_ <- [0..1000]) {
-            step("best unbalance: <bestScore> and <bestAllSharedSize> <bestSomeSharedSize>", 1);
+            step("best unbalance: <bestScore> and <bestAllSharedSize> <bestInterGraphDeps>", 1);
             option = tryChunk(imports, allClusters, fileSizes, amountOfClusters);
             if (size(option) < amountOfClusters) {
                 continue;
@@ -100,18 +123,19 @@ list[set[loc]] chunkGraph(Graph[set[loc]] graph, set[loc] preCompute, map[loc, i
 
             // now let's calculate secondary score based on the size of the common modules
             allShared = (option[0] | it & clus | clus <- option[1..]);
-            someShared = { m | cc <- allClusters, m <- cc, (0 | it + (m in op ? 1 : 0) | op <- option) >= 2 };
             allSharedSize = totalFileSize(allShared, fileSizes);
-            someSharedSize = totalFileSize(someShared, fileSizes);
+            interGraphDeps = crossClusterSizes(option, fileSizes)[-1];
+
             if (score * 5 < bestScore // we realy got a lot better
                 || ( // or we improved mostly
                         score < bestScore
                         && betterApprox(allSharedSize, bestAllSharedSize)
-                        && betterApprox(someSharedSize, bestSomeSharedSize))) {
+                        && betterApprox(interGraphDeps, bestInterGraphDeps))) {
+                println("Better: <score> <allSharedSize> <interGraphDeps>");
                 best = option;
                 bestScore = score;
                 bestAllSharedSize = allSharedSize;
-                bestSomeSharedSize = someSharedSize;
+                bestInterGraphDeps = interGraphDeps;
             }
         }
         println("Split the work into clusters: <[size(b) | b <- best]>");
