@@ -145,15 +145,17 @@ private str _getRascalModuleName(loc moduleLoc, PathConfig pcfg){
         throw "Not a Rascal .rsc or .tpl file: <moduleLoc>";
     }
 
-    if (rscFile && exists(moduleLoc)) {
-        try {
+    if (rscFile) {
+        if(exists(moduleLoc)) {
             // We cannot use the cached lang::rascalcore::check::CheckerCommon::getModuleParseTree
             // here, since that requires that we know the logical location of a module.
             m = parseModuleWithSpaces(moduleLoc);
             if ((start[Module]) `<Header header> <Body _>` := m) {
                 return prettyPrintName(header.name);
             }
-        } catch _: { ; }
+        }
+
+        throw "No module name found for <moduleLoc>; source file does not exist.";
     }
 
     // Find longest matching .tpl file in library directories
