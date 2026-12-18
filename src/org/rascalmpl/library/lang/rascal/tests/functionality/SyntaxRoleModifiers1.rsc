@@ -64,7 +64,7 @@ test bool namePreservation1() {
 test bool namePreservation2() {
     // this is a simple ad-hoc mock for the real explode function:
     syntax[&T] explode(data[&T] t) {
-        if (a() := t, syntax[&T] r := [A] "a") {
+        if (a() := t, syntax[&T] r := [syntax[A]] "a") {
             return r;
         }
         throw "not supported";
