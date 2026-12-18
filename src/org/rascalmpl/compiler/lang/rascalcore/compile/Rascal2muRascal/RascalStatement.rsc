@@ -710,7 +710,21 @@ MuExp translateCatches(MuExp rethrow, MuExp thrown, list[Catch] catches, BTSCOPE
           } else {
               ifname = nextLabel();
               btscopes = getBTScopes(c.pattern, ifname, btscopes);
-              exp = translatePat(c.pattern, patType, thrown, btscopes, trBody, catch_code);
+              if(backtrackFree(c.pattern)){
+                  exp = translatePat(c.pattern, patType, thrown, btscopes, trBody, catch_code);
+              } else {
+                  // The pattern may backtrack (e.g., a list pattern) and then fails via `continue <ifname>`:
+                  // that label must be introduced by an enclosing muExists. Since a failing muExists just
+                  // terminates, record whether the pattern matched and execute catch_code afterwards when it did not.
+                  matched = muTmpBool(nextTmp("catch_matched"), topFunctionScope());
+                  bodyCode = noSequentialExit(trBody) ? trBody : muBlock([trBody, muSucceed(ifname)]);
+                  exp = muBlock([ muVarInit(matched, muCon(false)),
+                                  muExists(ifname, translatePat(c.pattern, patType, thrown, btscopes,
+                                                                muBlock([muAssign(matched, muCon(true)), bodyCode]),
+                                                                muBlock([]))),
+                                  muIfElse(matched, muBlock([]), catch_code)
+                                ]);
+              }
           }
           catch_code = asubtype(getType(thrown), patType) ? exp : muIfElse(muValueIsSubtypeOf(thrown, patType), exp, catch_code);
       } else {
