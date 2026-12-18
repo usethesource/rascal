@@ -842,6 +842,17 @@ MuExp mkVar(str name, loc l) {
   defs = useDef[l];
   if(size(defs) > 1){
     if(all(d <- defs, definitions[d].idRole in {functionId(), constructorId()})){ //: "Only functions or constructors can have multiple definitions" ;
+        // The same constructor may be declared in several modules (e.g., to add different keyword fields).
+        // When all definitions are constructors with identical ADT, name and positional fields,
+        // they denote one and the same constructor: generate a direct constructor call.
+        if(all(d <- defs, definitions[d].idRole == constructorId(), definitions[d].defInfo has atype, acons(_,_,_) := definitions[d].defInfo.atype)){
+            ctypes = { unsetRec(definitions[d].defInfo.atype)[kwFields=[]] | d <- defs };
+            if(size(ctypes) == 1){
+                AType ctype = definitions[getFirstFrom(defs)].defInfo.atype;
+                ctype.kwFields = [ *definitions[d].defInfo.atype.kwFields | d <- defs ];
+                return muConstr(ctype);
+            }
+        }
         ftype = unsetRec(getType(l));
         return muOFun([definitions[d].defined | d <- defs], ftype);
     }
