@@ -22,6 +22,8 @@ test bool testTuple1() {int a = 1; int b = 2; <a, b> = <b, a>; return (a == 2) &
 test bool testTuple2() {<a, b> = <1, 2>; return (a == 1) && (b == 2);}
 test bool testTuple3() {tuple[str name, int cnt] T = <"abc", 1>; T.name = "def"; return T.name == "def";}
 test bool testTuple4() {tuple[str name, int cnt] T = <"abc", 1>; return T[name = "def"] == <"def", 1>;}
+test bool testTuple5() {tuple[value v] T = <1>; return T[v = 2] == <2>;}
+test bool testTuple6() {tuple[num n, str s] T = <1, "a">; return T[n = 2.5] == <2.5, "a">;}
   
 // testList
   

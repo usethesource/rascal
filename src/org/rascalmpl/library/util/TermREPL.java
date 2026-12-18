@@ -14,7 +14,6 @@ import org.jline.reader.EndOfFileException;
 import org.rascalmpl.exceptions.RuntimeExceptionFactory;
 import org.rascalmpl.ideservices.IDEServices;
 import org.rascalmpl.interpreter.Evaluator;
-import org.rascalmpl.interpreter.IEvaluatorContext;
 import org.rascalmpl.interpreter.result.AbstractFunction;
 import org.rascalmpl.library.lang.json.internal.JsonValueWriter;
 import org.rascalmpl.repl.BaseREPL;
@@ -74,7 +73,7 @@ public class TermREPL {
     }
 
     public ITuple newREPL(IConstructor repl, IString title, IString welcome, IString prompt, IString quit,
-        ISourceLocation history, IFunction handler, IFunction completor, IFunction stacktrace, IEvaluatorContext eval) {
+        ISourceLocation history, IFunction handler, IFunction completor, IFunction stacktrace) {
         var term = service.activeTerminal();
         if (term == null) {
             throw RuntimeExceptionFactory.io("No terminal found in IDE service, we cannot allocate a REPL");
