@@ -618,9 +618,10 @@ JGenie makeJGenie(MuModule m,
                         }  
                         else if (asyntaxRoleModifier(SyntaxRole role, p:aparameter(_,_)) := s) {
                             // all other cases of this constructor have been rewritten to aadt(...) instances,
-                            // or caused a fatal error in the type-checker.
+                            // or caused an error in the type-checker.
                             isLocal = isEmpty(_getATypeAccessor(s));
                             if (isLocal) {
+                                str r = "Data";
                                 switch (role) {
                                     case contextFreeSyntax() : r = "Syntax";
                                     case lexicalSyntax()     : r = "Lexical";
@@ -632,7 +633,7 @@ JGenie makeJGenie(MuModule m,
                                 // TODO: must be checked by @paulklint
                                 // Note that `p` is always an open type parameter
                                 tdecls += "public final io.usethesource.vallang.type.Type <type2id[s]>;\t/*<s>*/\n";
-                                tinits += "<type2id[s]> = $modifyTo<r>(<type2id(p)>)";
+                                tinits += "<type2id[s]> = $modifyTo<r>(<type2id[p]>)";
                             }
                         }
                         else {

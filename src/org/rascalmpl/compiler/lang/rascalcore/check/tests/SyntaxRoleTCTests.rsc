@@ -130,6 +130,17 @@ test bool WrongGenericUseOfModifiers2()         = unexpectedTypeInModule(
    '  data[E] example = id(e(), (E) `e`);
    ");
 
+test bool DataModifierDoesNotPreserveSyntaxRole() = unexpectedTypeInModule(
+   "module DataModifierDoesNotPreserveSyntaxRole
+   '  syntax A = \"a\";
+   '  data A = a();
+   '  // even though this is a type-preserving function,
+   '  // it will up-cast &T to Tree if called with a non-terminal
+   '  data[&T] castIt(data[&T] i) = i;
+   '  // here &T should be bound to adt(\"Tree\",[]) and not to sort(\"A\"), statically.
+   '  syntax[A] shouldNotAssignStatically = castIt([syntax[A]] \"a\");
+   ");
+
 
 test bool ParameterizedADTAsModifierParameter() = checkModuleOK(
    "module ParameterizedADTAsModifierParameter

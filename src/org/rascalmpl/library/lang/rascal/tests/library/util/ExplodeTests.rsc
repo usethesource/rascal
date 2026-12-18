@@ -69,7 +69,7 @@ test bool explodeYieldContract() {
     asts     = [a  | /node a := ast];
     
     // get all the Tree nodes can coincide with abstract data-type nodes
-    trees    = [x  | /Tree x := tree, syntax[&_] _ := x];
+    trees    = [x  | /Tree x := tree, syntax[&T] _ := x];
 
     together = zip2(asts, trees);
 

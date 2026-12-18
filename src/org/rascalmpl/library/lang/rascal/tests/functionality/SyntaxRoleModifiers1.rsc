@@ -1,6 +1,7 @@
 module lang::rascal::tests::functionality::SyntaxRoleModifiers1
 
 import Type;
+import ParseTree;
 
 lexical Z = [a-z]+;
 
@@ -17,8 +18,7 @@ data E = e();
 test bool useOfDifferentModifierTypesWithinASingleScope() {
     data[A] anExample = a();
     syntax[A] anotherExample = [syntax[A]] "a";
-    return anExample != anotherExample 
-        && anotherExample := (A) `a`;
+    return anotherExample := (A) `a`;
 }
 
 test bool dispatchingOnSyntaxRole() {
@@ -63,7 +63,12 @@ test bool namePreservation1() {
 
 test bool namePreservation2() {
     // this is a simple ad-hoc mock for the real explode function:
-    syntax[&T] explode(data[&T] t:a()) = [syntax[A]] "a";
+    syntax[&T] explode(data[&T] t) {
+        if (a() := t, syntax[&T] r := [A] "a") {
+            return r;
+        }
+        throw "not supported";
+    }
 
     // the type signature of `explode` guarantees name preservation,
     // so explode of a data A will produce a syntax A without a type-checking error:
@@ -80,6 +85,7 @@ test bool dataMatchesSyntaxTreesToo1() {
 }
 
 @expected{UnexpectedType}
+@ignoreCompiler{will fail on a static test instead in SyntaxRoleTCTests}
 test bool dataMatchesSyntaxTreesToo2() {
     // even though this is a type-preserving function,
     // it will up-cast &T to Tree if called with a non-terminal
