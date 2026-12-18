@@ -2294,8 +2294,26 @@ BTINFO getBTInfo(Expression e:(Expression) `<Expression condition> ? <Expression
 
 MuExp translate(e: (Expression) `<Expression condition> ? <Expression thenExp> : <Expression elseExp>`) {
 	btscopes = getBTScopes(condition, nextTmp("COND"));
-	res = translateBool(condition, btscopes,  translate(thenExp), translate(elseExp));
+    res = translateBool(condition, btscopes,  translate(thenExp), translate(elseExp));
 	return res;
+    // TODO: Potential improvement
+	// if(backtrackFree(condition)){
+	//    return translateBool(condition, btscopes,  translate(thenExp), translate(elseExp));
+	// }
+	// // The condition may backtrack (e.g., a pattern match) and then fails via `continue <enter>`:
+	// // that label must be introduced by an enclosing muExists. The else branch is evaluated
+	// // after the muExists, when the condition did not succeed.
+	// enter = getEnter(condition, btscopes);
+	// resultType = getType(e);
+	// result = muTmpIValue(nextTmp("cond_result"), topFunctionScope(), resultType);
+	// found = muTmpIValue(nextTmp("cond_found"), topFunctionScope(), abool());
+	// thenCode = muBlock([ muAssign(result, translate(thenExp)), muAssign(found, muCon(true)), muSucceed(enter) ]);
+	// return muValueBlock(resultType,
+	//                     [ muVarDecl(result),
+	//                       muVarInit(found, muCon(false)),
+	//                       muExists(enter, translateBool(condition, btscopes, thenCode, muBlock([]))),
+	//                       muIfExp(found, result, translate(elseExp))
+	//                     ]);
 }
 
 bool isConditional((Expression) `<Expression condition> ? <Expression thenExp> : <Expression elseExp>`) = true;

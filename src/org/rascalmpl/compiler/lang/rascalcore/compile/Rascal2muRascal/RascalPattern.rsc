@@ -159,6 +159,15 @@ BTINFO registerBTScope(Tree t, BTSCOPE btscope, BTSCOPES btscopes){
     btscopes[getLoc(t)] = btscope;
     return <btscope, btscopes>;
 }
+//TODO; Potential improvement
+// BTINFO registerBTScopeIfAbsent(Tree t, BTSCOPE btscope, BTSCOPES btscopes){
+//     l = getLoc(t);
+//     if(btscopes[l]?){
+//         return <btscope, btscopes>;
+//     }
+//     btscopes[l] = btscope;
+//     return <btscope, btscopes>;
+// }
 
 BTSCOPES getBTScopes(Tree t, str enter) = getBTInfo(t, <enter, enter, enter>, ()).btscopes;
 BTSCOPES getBTScopes(Tree t, str enter, BTSCOPES btscopes) = getBTInfo(t, <enter, enter, enter>, btscopes).btscopes;
@@ -522,6 +531,11 @@ BTINFO getBTInfoConcrete(t:appl(Production prod, list[Tree] args),  BTSCOPE btsc
       btscopeLast.enter += "_<i>";
     }
     return registerBTScope(t, <enterAppl, btscopeLast.resume, btscope.resume>, btscopes);
+    //TODO: Potential improvement
+    // An appl may have the same source location as one of its descendants (e.g., when all its other
+    // children are empty). Do not overwrite the descendant's backtracking scope: it is used to
+    // generate labels (e.g., for a list variable), while the scope of the appl itself is not.
+    //return registerBTScopeIfAbsent(t, <enterAppl, btscopeLast.resume, btscope.resume>, btscopes);
 }
 
 default BTINFO getBTInfoConcrete(Tree p, BTSCOPE btscope, BTSCOPES btscopes) = <btscope, btscopes>;  
