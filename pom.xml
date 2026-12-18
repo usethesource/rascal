@@ -3,7 +3,7 @@
 
     <groupId>org.rascalmpl</groupId>
     <artifactId>rascal</artifactId>
-    <version>0.43.5-RC1-BOOT-SYNTAX-ROLES</version>
+    <version>0.43.5-RC2-BOOT-SYNTAX-ROLES-SNAPSHOT</version>
     <packaging>jar</packaging>
 
     <scm>
