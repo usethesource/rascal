@@ -432,13 +432,13 @@ void collect(current: (FunctionType) `<Type t> ( <{TypeArg ","}* tas> )`, Collec
 
 // ---- user defined type -----------------------------------------------------
 
-tuple[list[FailMessage] msgs, AType atype] handleUserType(QualifiedName n, AType baseType){
+tuple[list[FailMessage] msgs, AType atype] handleUserType(QualifiedName n, AType baseType, Solver s){
     if(aadt(adtName, _, _) := baseType){
-        nformals = size(baseType.parameters);
+        nformals = size([p | p <- baseType.parameters, !s.isFullyInstantiated(p)]);
         if(nformals > 0) return <[error(n, "Expected %v type parameter(s) for %q, found 0", nformals, adtName)], baseType>;
         return <[], baseType>;
     } else if(aalias(aname, _, aliased) := baseType){
-        nformals = size(baseType.parameters);
+        nformals = size([p | p <- baseType.parameters, !s.isFullyInstantiated(p)]);
         msgs = [];
         if(nformals > 0) msgs += error(n, "Expected %v type parameter(s) for %q, found 0", nformals, aname);
         neededTypeParams = collectRascalTypeParams(aliased);
@@ -459,16 +459,11 @@ void collect(current:(UserType) `<QualifiedName n>`, Collector c){
         c.useQualified([qualifier, base], n, {dataId(), aliasId(), lexicalId(), nonterminalId(), keywordId(), layoutId()}, dataOrSyntaxRoles + {moduleId()});
     }
 
-    try {
-        <msgs, result> = handleUserType(n,  c.getType(n));
-        for(m <- msgs) c.report(m);
-        c.fact(current, result);
-    } catch TypeUnavailable():
-
     c.calculate("type without parameters", current, [n],
         AType(Solver s){
-            <msgs, result> = handleUserType(n, s.getType(n));
+            <msgs, result> = handleUserType(n, s.getType(n), s);
             for(m <- msgs) s.report(m);
+            s.fact(current, result);
             return result;
         });
 }

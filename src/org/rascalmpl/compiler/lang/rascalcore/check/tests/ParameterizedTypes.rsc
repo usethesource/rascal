@@ -227,3 +227,11 @@ test bool circular()
  
  test bool circularBoundsViolated()
     = unexpectedType("bool strange(&A \<: &B \<: str _, &B \<: &A \<: num _) = false;");
+
+test bool issue3070()
+    = checkModuleOK("
+        'module AliasedInstantiated
+        'data D[&T] = d(&T t);
+        'alias Hello = D[int];
+        'Hello h = d(1);
+    ");
