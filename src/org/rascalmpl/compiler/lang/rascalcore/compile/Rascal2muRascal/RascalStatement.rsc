@@ -710,7 +710,29 @@ MuExp translateCatches(MuExp rethrow, MuExp thrown, list[Catch] catches, BTSCOPE
           } else {
               ifname = nextLabel();
               btscopes = getBTScopes(c.pattern, ifname, btscopes);
-              exp = translatePat(c.pattern, patType, thrown, btscopes, trBody, catch_code);
+              if(translatableWithoutEnter(c.pattern)){
+                  exp = translatePat(c.pattern, patType, thrown, btscopes, trBody, catch_code);
+              } else {
+                  // The pattern may backtrack and then fails via `continue <ifname>`:
+                  // that label must be introduced by an enclosing muExists. Since a failing muExists just
+                  // terminates, execute catch_code afterwards when the pattern did not match.
+                  if(noSequentialExit(trBody)){
+                      // The body always exits (return, throw, ...): reaching the end of the muExists
+                      // implies that the pattern did not match.
+                      exp = muBlock([ muExists(ifname, translatePat(c.pattern, patType, thrown, btscopes, trBody, muBlock([]))),
+                                      catch_code
+                                    ]);
+                  } else {
+                      // Record whether the pattern matched
+                      matched = muTmpBool(nextTmp("catch_matched"), topFunctionScope());
+                      exp = muBlock([ muVarInit(matched, muCon(false)),
+                                      muExists(ifname, translatePat(c.pattern, patType, thrown, btscopes,
+                                                                    muBlock([muAssign(matched, muCon(true)), trBody, muSucceed(ifname)]),
+                                                                    muBlock([]))),
+                                      muIfElse(matched, muBlock([]), catch_code)
+                                    ]);
+                  }
+              }
           }
           catch_code = asubtype(getType(thrown), patType) ? exp : muIfElse(muValueIsSubtypeOf(thrown, patType), exp, catch_code);
       } else {

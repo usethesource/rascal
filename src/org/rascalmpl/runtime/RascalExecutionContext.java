@@ -98,11 +98,8 @@ public class RascalExecutionContext implements IRascalMonitor {
 	    	reg.registerLogical(new TargetURIResolver(projectRoot, projectName));
 	    }
 	    
-	    String projectPath =  projectRoot.getPath();
-	    String projectsDirPath = projectPath.substring(0, projectPath.length() - projectName.length()-1);
-	    
 		try {
-			ISourceLocation projectsDir = $RVF.sourceLocation(projectRoot.getScheme(), projectRoot.getAuthority(),projectsDirPath);
+			ISourceLocation projectsDir = URIUtil.getParentLocation(URIUtil.createFileLocation(System.getProperty("user.dir")));
 			String[]entries = URIResolverRegistry.getInstance().listEntries(projectsDir);
 			if (entries != null) {
 				//System.err.print("INFO adding projects: ");
