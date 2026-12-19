@@ -295,6 +295,12 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
         }
     }
     resolver_name = "<inner_scope><asJavaName(functionName)>";
+    if(!isEmpty(inner_scope)){
+        // Distinguish same-named nested functions in different scopes of the same enclosing function
+        if(Define def <- relevant_fun_defs, def in local_fun_defs){
+            resolver_name += jg.getInnerFunctionSuffix(def.defined);
+        }
+    }
 
     fun_kwFormals = acons_kwfields;
     for(def <- relevant_fun_defs, isModuleId(def.scope), def notin cons_defs, defType(AType tp) := def.defInfo){

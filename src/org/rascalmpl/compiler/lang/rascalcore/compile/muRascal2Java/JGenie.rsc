@@ -76,7 +76,8 @@ data JGenie
         void(str) addImportedLibrary,
         list[str] () getImportedLibraries,
         bool (loc,loc) isContainedIn,
-        str(FUNID funId, str name) getFunctionNameInContext
+        str(FUNID funId, str name) getFunctionNameInContext,
+        str(loc defined) getInnerFunctionSuffix
       )
     ;
     
@@ -250,7 +251,7 @@ JGenie makeJGenie(MuModule m,
                     } else if(_isContainedIn(def.defined, currentModuleScope)){
                         if(def.scope != currentModuleScope){    // inner function
                             fun = muFunctions[def.defined];
-                            return _getFunctionNameInContext(fun.scopeIn, fun.name);
+                            return _getFunctionNameInContext(fun.scopeIn, fun.name) + _getInnerFunctionSuffix(def.defined);
                         }
                         return baseName;
                     } else {
@@ -311,7 +312,7 @@ JGenie makeJGenie(MuModule m,
                     return "<module2field(scope)>.<jname>";
                 }
             } else if(isFunctionId(scope)){
-                return _getFunctionNameInContext(scope, jname);
+                return _getFunctionNameInContext(scope, jname) + _getInnerFunctionSuffix(getOneFrom(fun_defs).defined);
             }
         }
        
@@ -332,6 +333,23 @@ JGenie makeJGenie(MuModule m,
        return jname;
     }
 
+    // Nested functions with the same name may be declared in different (block) scopes of the same
+    // enclosing function, e.g. in the two branches of an if-then-else. They get the same
+    // name in context and hence their resolvers would clash. Give each such scope a unique suffix.
+    @memo
+    str _getInnerFunctionSuffix(loc defined){
+        if(!currentTModel.definitions[defined]? || !muFunctions[defined]?) return "";
+        def = currentTModel.definitions[defined];
+        if(isModuleId(def.scope)) return "";
+        enclosing = muFunctions[defined].scopeIn;
+        if(!isFunctionId(enclosing)) return "";
+        scopes = sort({ d.scope | Define d <- range(currentTModel.definitions),
+                                  d.idRole == functionId(), d.id == def.id,
+                                  muFunctions[d.defined]?, muFunctions[d.defined].scopeIn == enclosing });
+        if(size(scopes) <= 1) return "";
+        return "_<indexOf(scopes, def.scope)>";
+    }
+
     str _getFunctionNameInContext(FUNID context, str jname){
         assert isFunctionId(context);
         current = context;
@@ -343,7 +361,9 @@ JGenie makeJGenie(MuModule m,
                 prefix = "<getFunctionName(current)>_<prefix>";
             }
         }
-        return "<prefix>_<jname>";
+        // Escape the inner function name like the resolver does (e.g., yield => $yield);
+        // asJavaName is idempotent on already escaped names
+        return "<prefix>_<asJavaName(jname)>";
     }
     
     loc definedInInnerScope(list[loc] srcs){
@@ -716,7 +736,8 @@ JGenie makeJGenie(MuModule m,
                 _addImportedLibrary,
                 _getImportedLibraries,
                 _isContainedIn,
-                _getFunctionNameInContext
+                _getFunctionNameInContext,
+                _getInnerFunctionSuffix
             );
     
      //thisJGenie.shareType(anode([]));   // Add types that can be implicitly defined by lubbing overloaded functions

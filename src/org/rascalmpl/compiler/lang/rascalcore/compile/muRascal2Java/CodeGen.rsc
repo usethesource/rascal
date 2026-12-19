@@ -1010,7 +1010,7 @@ JCode trans(muOCall(MuExp fun, AType ftype, list[MuExp] largs, lrel[str kwpName,
                             ? (isMainName(fn.name) ? fn.name : "$me.<asJavaName(getFunctionName(fn))>")
                             : (isClosureName(fn.name) 
                                     ? fn.name 
-                                    : jg.getFunctionNameInContext(fn.scopeIn, fn.name)
+                                    : jg.getFunctionNameInContext(fn.scopeIn, fn.name) + jg.getInnerFunctionSuffix(uid)
                               );           
 
             result = "<asJavaName(fun_name)><arg_list>";
