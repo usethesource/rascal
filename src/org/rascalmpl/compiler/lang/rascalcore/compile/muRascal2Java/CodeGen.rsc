@@ -614,16 +614,22 @@ JCode trans(muOFun(list[FUNID] funIds, AType ftype), JGenie jg){
     actualsWithCast = ["(<atype2javatype(getFormals(ftype)[i])>)<formals[i]>" | int i <- index(formals)];
     
     fun_kwFormals = [];
-    ext_actuals = [];
+    // Collect the external references of all overloads as a set (like the resolver does, see getExternalRefs
+    // in Resolvers): an external variable used by several overloads should be passed only once
+    set[MuExp] allExternalRefs = {};
     for(funId <- funIds){
         if(muFunctions[funId]?){
             fun = muFunctions[funId];
             fun_kwFormals += fun.ftype.kwFormals;
-            if(!isEmpty(fun.externalRefs)){
-                //ext_actuals += [varName(v, jg) | v <- fun.externalRefs]; 
-                ext_actuals += [newValueRef(varName(v, jg), getType(v), v, jg) | v <- fun.externalRefs];
-            }
+            allExternalRefs += { ev | ev <- fun.externalRefs, ev.pos? ? ev.pos >= 0 : true, ev notin fun.formals };
         }
+    }
+    // Pass the shared ValueRef itself (not a copy), so that assignments by the inner function are visible
+    // in the enclosing function, as for direct calls (see muOCall)
+    ext_actuals = [];
+    if(!isEmpty(allExternalRefs)){
+        loc scopeIn = muFunctions[[funId | funId <- funIds, muFunctions[funId]?][0]].scopeIn;
+        ext_actuals = [getExternalAsArg(v, scopeIn, jg) | v <- sort(allExternalRefs)];
     }
     
     if(!isEmpty(fun_kwFormals)){
