@@ -488,9 +488,18 @@ public tuple[list[MuExp] formalVars, MuExp funBody] translateFunction(str fname,
      //iprintln(when_body);
      enterSignatureSection();
      params_when_body = ( when_body
-                        | isEmpty(parameters) ? translatePat(formalsList[i], getType(formalsList[i]), formalVars[i], my_btscopes, it, muFailReturn(ftype), subjectAssigned=hasParameterName(formalsList, i) )
-                                              : translatePatInSignatureWithTypeParameters(formalsList[i], getType(formalsList[i]), formalVars[i], my_btscopes, it, muFailReturn(ftype), subjectAssigned=hasParameterName(formalsList, i) )
+                        | translatePat(formalsList[i], getType(formalsList[i]), formalVars[i], my_btscopes, it, muFailReturn(ftype), subjectAssigned=hasParameterName(formalsList, i) )
                         | i <- reverse(index(formalsList)));
+     if(!isEmpty(parameters)){
+        // Bind the type parameters in the formals before matching the formal patterns.
+        // The formals are matched from right to left (the last formal is the outermost test),
+        // as in TupleType.match in vallang (and the interpreter): this is essential for
+        // self-application of higher-order generic functions like curry(curry, f)
+        params_when_body = ( params_when_body
+                           | muIfElse(muMatchAndBind(formalVars[i], getType(formalsList[i])), it, muFailReturn(ftype))
+                           | i <- index(formalsList), !isEmpty(getTypeParameters(getType(formalsList[i])))
+                           );
+     }
                         
      funCode = functionBody(isVoidAType(ftype.ret) || !addReturn ? params_when_body : muReturn1(ftype.ret, params_when_body), ftype, formalVars, isMemo);
      funCode = visit(funCode) { case muFail(fname) => muFailReturn(ftype) };
