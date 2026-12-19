@@ -360,16 +360,28 @@ public abstract class $RascalModule {
 	protected final boolean $isComparable(Type t1, Type t2) {
 		return $isSubtypeOf(t1, t2) || $isSubtypeOf(t2, t1);
 	}
-	
-	// private final boolean checkRightValueOrParam(Type left, Type right) {
-	// 	if(right.isTop()) {
-	// 		return true;
-	// 	}
-	// 	if(right.isParameter()) {
-	// 		return $isSubtypeOf(left, right.getBound());
-	// 	}
-	// 	return false;
-	// }
+
+	private static final java.util.concurrent.atomic.AtomicInteger $renameCounter = new java.util.concurrent.atomic.AtomicInteger();
+
+	/**
+	 * Give the type parameters in the (actual) type t fresh names, before matching it against
+	 * a formal type with type parameters. This keeps type bindings hygienic, e.g., when a generic
+	 * function is applied to itself, as in curry(curry, f): otherwise &T would be bound to a type
+	 * that contains &T, leading to cyclic bindings (see AbstractFunction.renameType in the interpreter).
+	 */
+	protected static Type $renameTypeParameters(Type t) {
+		if (!t.isOpen()) {
+			return t;
+		}
+		Map<Type, Type> renamings = new HashMap<>();
+		t.match(TypeFactory.getInstance().voidType(), renamings);
+		String suffix = ":" + $renameCounter.incrementAndGet();
+		for (Entry<Type, Type> entry : renamings.entrySet()) {
+			Type key = entry.getKey();
+			entry.setValue(TypeFactory.getInstance().parameterType(key.getName() + suffix, key.getBound()));
+		}
+		return t.instantiate(renamings);
+	}
 	
 	//TODO: consider caching this method
 	
