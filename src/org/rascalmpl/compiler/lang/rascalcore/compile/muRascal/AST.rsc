@@ -1283,7 +1283,11 @@ MuExp muIfExp(MuExp cond, MuExp thenPart, muFailReturn(AType t))
     
 MuExp muIfExp(muValueBlock(AType t, [*MuExp exps, MuExp exp]), MuExp thenPart, MuExp elsePart)
     = muValueBlock(t, [*exps, muIfExp(exp, thenPart, elsePart)]);
-    
+
+// The last expression of the block determines the choice between thenPart and elsePart
+MuExp muIfExp(muBlock([*MuExp exps, MuExp exp]), MuExp thenPart, MuExp elsePart)
+    = muValueBlock(avalue(), [*exps, muIfExp(exp, thenPart, elsePart)]);
+
 //MuExp muIfExp(MuExp cond, muValueBlock([*MuExp exps, MuExp exp]), MuExp elsePart)
 //    = muValueBlock(t, cond, muValueBlock([*exps, muIfExp(cond, exp, elsePart), elsePart);
 //    
@@ -1433,14 +1437,16 @@ MuExp muIfElse(muCon(true), MuExp thenPart, MuExp elsePart) = thenPart
 MuExp muIfElse(muSucceed(str label), MuExp thenPart, MuExp elsePart) = thenPart;
 //MuExp muIfElse(muBlock([*MuExp exps, muSucceed(str label)]), MuExp thenPart, MuExp elsePart) = muBlock([*exps, thenPart]);
 
+// The value of the inner condition (i.e., of thenPart1 or elsePart1) determines the choice between thenPart2 and elsePart2
 MuExp muIfElse(muIfElse(MuExp cond, MuExp thenPart1, MuExp elsePart1), MuExp thenPart2, MuExp elsePart2)
-    = muIfElse(cond, muBlock([thenPart1, thenPart2]), muBlock([elsePart1, elsePart2]));
+    = muIfElse(cond, muIfElse(thenPart1, thenPart2, elsePart2), muIfElse(elsePart1, thenPart2, elsePart2));
 
 MuExp muIfElse(muIfExp(MuExp cond, MuExp thenPart1, MuExp elsePart1), MuExp thenPart2, MuExp elsePart2)
-    = muIfElse(cond, muBlock([thenPart1, thenPart2]), muBlock([elsePart1, elsePart2]));
+    = muIfElse(cond, muIfElse(thenPart1, thenPart2, elsePart2), muIfElse(elsePart1, thenPart2, elsePart2));
     
+// The value of the muIfElse (i.e., of thenPart1 or elsePart1) determines the choice between thenPart2 and elsePart2
 MuExp muIfExp(muIfElse(MuExp cond, MuExp thenPart1, MuExp elsePart1), MuExp thenPart2, MuExp elsePart2)
-    = muIfElse(cond, muBlock([thenPart1, thenPart2]), muBlock([elsePart1, elsePart2]));
+    = muIfElse(cond, muIfExp(thenPart1, thenPart2, elsePart2), muIfExp(elsePart1, thenPart2, elsePart2));
     
 MuExp muIfElse(muIf(MuExp cond, MuExp thenPart1), MuExp thenPart2, MuExp elsePart2)
     = muIfElse(cond, muBlock([thenPart1, thenPart2]), elsePart2);
