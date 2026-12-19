@@ -540,6 +540,7 @@ JGenie makeJGenie(MuModule m,
         str kwpTypeDecls = "";
         done = {};
         declared_ADT_names = {};
+        declared_NT_names = {};   // ADT names for which also an NT_ type has been declared
         parameterized_ADTs = { a | a:aadt(str adtName, list[AType] parameters, SyntaxRole _) <- getADTs(), !isEmpty(parameters), all(p <- parameters, isTypeParameter(p)) };
         instantiated_Cons = { c | /c:acons(AType adtType, list[AType] fields, list[Keyword] kwpFields) := currentTModel.facts + currentTModel.specializedFacts, !isEmpty(adtType.parameters), all(p <- adtType.parameters, !isTypeParameter(p)) };
         
@@ -579,6 +580,7 @@ JGenie makeJGenie(MuModule m,
                                 asr = smap[sr];
                                 tdecls += "public final io.usethesource.vallang.type.Type <type2id[s]>;\t/*<s>*/\n";
                                 if(asr in {"$sort", "$lex"}){
+                                    declared_NT_names += {aname};
                                     tdecls += "public final io.usethesource.vallang.type.Type <asNTName(type2id[s])>;\t/*<s>*/\n";
                                 }
                                 adtdef = "";
@@ -619,6 +621,13 @@ JGenie makeJGenie(MuModule m,
                                         adtinits_instantiate += "<prefixADT(aname)> = <_getATypeAccessor(padt)><asADTName(adtName)>_<size(parameters)>.instantiate(java.util.Map.of(<intercalate(", ", bindings)>));\n";
                                     }
                                 }
+                            } else if(isEmpty(parameters), smap[sr] in {"$sort", "$lex"}, aname notin declared_NT_names){
+                                // A data type and a nonterminal with the same name (e.g. data SExp in lang::sexp::SExp
+                                // and syntax SExp in lang::sexp::syntax::SExp): the ADT_ type is already declared,
+                                // but the NT_ type is still needed.
+                                declared_NT_names += {aname};
+                                tdecls += "public final io.usethesource.vallang.type.Type <asNTName(type2id[s])>;\t/*<s>*/\n";
+                                adtinits_noparam += "<asNTName(type2id[s])> = <smap[sr]>(\"<adtName>\");\n";
                             }
                         } else if(c:acons(AType adtType, list[AType] fields, list[Keyword] kwpFields) := s,
                                 !isSyntaxType(adtType)){
