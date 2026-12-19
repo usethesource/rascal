@@ -675,6 +675,11 @@ bool noSequentialExit1(m:muFailReturn(_)){
     return reportResult(m, res);
 }
 
+bool noSequentialExit1(m:muFilterReturn()){   // filter statement always throws Filtered
+    res = true;
+    return reportResult(m, res);
+}
+
 bool noSequentialExit1(m: muCheckMemo(_,_,_)){
     res = true;
     return reportResult(m, res);
