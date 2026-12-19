@@ -326,7 +326,7 @@ default str newValueRef(str name, AType atype, MuExp exp, JGenie jg)
     = "new ValueRef\<<atype2javatype(atype)>\>(\"<asJavaName(name)>\", <transWithCast(atype,exp,jg)>)";
     
 set[MuExp] filteredExternalRefs(MuFunction fun)
-    = { ev | ev <- fun.externalRefs, !isVarDeclaredInFun(ev, fun) } - toSet(fun.extendedFormalVars);
+    = { ev | ev <- fun.externalRefs, !isVarDeclaredInFun(ev, fun), !isExtendedFormal(ev, fun) };
     
 MuFunction addTransitiveRefs(MuFunction fun){
     usedFunDefs = {};
@@ -384,12 +384,13 @@ tuple[str argTypes, str constantKwpDefaults, str constantKwpDefaultsInit, str no
 
     argTypeList = [];
     refInits = "";
-    formalsUsedAsRef =  {ev | ev <- fun.externalRefs + fun.localRefs, ev in fun.extendedFormalVars};
+    formalsUsedAsRef =  {ev | ev <- fun.externalRefs + fun.localRefs, isExtendedFormal(ev, fun)};
     for(i <- index(fun.formals)){
         formal = fun.formals[i];
         jtype = atype2javatype(fun.ftype.formals[i]);
         vname = varName(fun.formals[i], jg);
-        if(formal in formalsUsedAsRef){
+        if(muVar(str fname, loc ffuid, int fpos, _, _) := formal,
+           any(muVar(fname, ffuid, fpos, _, _) <- formalsUsedAsRef)){
             aux = "$aux_<vname>";
             argTypeList += "<jtype> <aux>";
             refInits += "ValueRef\<<jtype>\> <vname> = <newValueRef(vname, jtype, aux, jg)>;\n";
@@ -448,7 +449,7 @@ tuple[str argTypes, str constantKwpDefaults, str constantKwpDefaultsInit, str no
         externals = intercalate(", ", [ "ValueRef\<<atype2javatype(var.atype)>\> <varName(var, jg)>" 
                                        | var <- sort(fun.externalRefs)
                                        , var.pos? ? var.pos >= 0 : true
-                                       , var notin fun.extendedFormalVars
+                                       , !isExtendedFormal(var, fun)
                                        , !isVarDeclaredInFun(var, fun)
                                       ]);
     }
