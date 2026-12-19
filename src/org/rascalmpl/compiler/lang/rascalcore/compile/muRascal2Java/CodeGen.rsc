@@ -1254,6 +1254,15 @@ JCode trans2Void(MuExp exp, JGenie jg)
    =  semi_nl(trans(exp, jg))
    when getName(exp) in {"muOCall", "muCallJava", "muReturn0", "muReturn1"};
    
+// Expressions that only produce a value (and may throw, e.g., NoSuchField) but whose translation is
+// not a valid Java statement (e.g., it is wrapped in a cast): evaluate them and discard their value.
+// The variable is local to its own block, so multiple occurrences do not clash.
+JCode trans2Void(MuExp exp, JGenie jg)
+   = "{ final Object $discarded = <trans(exp, jg)>; }\n"
+   when getName(exp) in {"muGetField", "muGuardedGetField", "muGetKwField", "muGuardedGetKwField",
+                         "muGetFieldFromConstructor", "muGetKwFieldFromConstructor", "muGetKwp",
+                         "muGetAnno", "muSetField", "muSubscript"};
+
 JCode trans2Void(muBlock(list[MuExp] exps), JGenie jg)
     = "<for(exp <- exps){><trans2Void(exp, jg)><}>";
     
@@ -1391,15 +1400,17 @@ JCode trans(muIsKwpConstructorDefined(MuExp exp, str kwpName), JGenie jg)
 JCode trans(muHasKwp(MuExp exp, str kwName), JGenie jg)
     = "<trans(exp, jg)>.asWithKeywordParameters().hasParameter(\"<unescape(kwName)>\")";
 
-JCode trans(muGetKwp(MuExp exp, AType atype, str kwpName), JGenie jg){
+JCode trans(muGetKwp(MuExp exp, AType atype, str kwpName, str moduleName), JGenie jg){
+   // The getter is declared in the module that declares the keyword field; fall back to the type's accessor
+   getterAccessor = isEmpty(moduleName) ? jg.getATypeAccessor(atype) : prefix(moduleName, jg);
    if(acons(AType adtType, list[AType] _, list[Keyword] _) := atype){
         adtName = getUniqueADTName(adtType);
-        return "<jg.getATypeAccessor(atype)>$getkw_<adtName>_<asJavaName(kwpName,completeId=false)>(<transWithCast(adtType, exp, jg)>)";
+        return "<getterAccessor>$getkw_<adtName>_<asJavaName(kwpName,completeId=false)>(<transWithCast(adtType, exp, jg)>)";
    } else if(anode(_) := atype){
        return "<trans(exp, jg)>.asWithKeywordParameters().getParameter(\"<unescape(kwpName)>\")";
    } else if(a: aadt(str _, list[AType] _, SyntaxRole _) := atype){
        adtName = getUniqueADTName(a);
-       return "<jg.getATypeAccessor(atype)>$getkw_<adtName>_<asJavaName(kwpName,completeId=false)>(<transWithCast(a, exp, jg)>)";
+       return "<getterAccessor>$getkw_<adtName>_<asJavaName(kwpName,completeId=false)>(<transWithCast(a, exp, jg)>)";
    } else {
         return "((<atype2javatype(atype)>)<trans(exp, jg)>.asWithKeywordParameters().getParameter(\"<unescape(kwpName)>\"))";
    }
@@ -1826,9 +1837,9 @@ JCode trans(muThrow(MuExp exp, loc src), JGenie jg)
       : "throw new Throw(<trans(exp, jg)>);";
 
 JCode trans(muTry(MuExp exp, MuCatch \catch, MuExp \finally), JGenie jg){
-    finallyCode = semi(trans(\finally, jg));
+    finallyCode = trans2Void(\finally, jg);
     return "try {
-           '     <semi(trans(exp, jg))>
+           '     <trans2Void(exp, jg)>
            '}<trans(\catch, jg)>
            '<if(!isEmpty(finallyCode)){>finally { 
            '    <finallyCode>} <}>
@@ -1839,7 +1850,7 @@ JCode trans(muCatch(MuExp thrown_as_exception, MuExp thrown, MuExp body), JGenie
     return " catch (Throw <thrown_as_exception.name>) {
            '    IValue <thrown.name> = <thrown_as_exception.name>.getException();
            '   
-           '    <semi(trans(body, jg))>
+           '    <trans2Void(body, jg)>
            '}";
 }
 
