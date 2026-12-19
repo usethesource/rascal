@@ -159,15 +159,23 @@ BTINFO registerBTScope(Tree t, BTSCOPE btscope, BTSCOPES btscopes){
     btscopes[getLoc(t)] = btscope;
     return <btscope, btscopes>;
 }
-//TODO; Potential improvement
-// BTINFO registerBTScopeIfAbsent(Tree t, BTSCOPE btscope, BTSCOPES btscopes){
-//     l = getLoc(t);
-//     if(btscopes[l]?){
-//         return <btscope, btscopes>;
-//     }
-//     btscopes[l] = btscope;
-//     return <btscope, btscopes>;
-// }
+
+BTINFO registerBTScopeIfAbsent(Tree t, BTSCOPE btscope, BTSCOPES btscopes){
+    l = getLoc(t);
+    if(btscopes[l]?){
+        return <btscope, btscopes>;
+    }
+    btscopes[l] = btscope;
+    return <btscope, btscopes>;
+}
+
+// Can't be translated with direct true/false continuations, i.e., without failing via `continue <enter>`?
+// Concrete patterns are excluded: even when backtrackFree, their translation (e.g., of lexical
+// or separated lists) may fail via the enter label of the enclosing backtracking scope.
+bool translatableWithoutEnter(Expression e) = backtrackFree(e) && !containsConcretePattern(e);
+bool translatableWithoutEnter(Pattern p)    = backtrackFree(p) && !containsConcretePattern(p);
+
+bool containsConcretePattern(Tree t) = /Pattern p := t && p is concrete;
 
 BTSCOPES getBTScopes(Tree t, str enter) = getBTInfo(t, <enter, enter, enter>, ()).btscopes;
 BTSCOPES getBTScopes(Tree t, str enter, BTSCOPES btscopes) = getBTInfo(t, <enter, enter, enter>, btscopes).btscopes;
@@ -530,12 +538,10 @@ BTINFO getBTInfoConcrete(t:appl(Production prod, list[Tree] args),  BTSCOPE btsc
       <btscopeLast, btscopes> = getBTInfoConcrete(arg, btscopeLast, btscopes);
       btscopeLast.enter += "_<i>";
     }
-    return registerBTScope(t, <enterAppl, btscopeLast.resume, btscope.resume>, btscopes);
-    //TODO: Potential improvement
     // An appl may have the same source location as one of its descendants (e.g., when all its other
     // children are empty). Do not overwrite the descendant's backtracking scope: it is used to
     // generate labels (e.g., for a list variable), while the scope of the appl itself is not.
-    //return registerBTScopeIfAbsent(t, <enterAppl, btscopeLast.resume, btscope.resume>, btscopes);
+    return registerBTScopeIfAbsent(t, <enterAppl, btscopeLast.resume, btscope.resume>, btscopes);
 }
 
 default BTINFO getBTInfoConcrete(Tree p, BTSCOPE btscope, BTSCOPES btscopes) = <btscope, btscopes>;  
@@ -839,13 +845,18 @@ MuExp translateConcreteListPat(p:appl(Production _prod, list[Tree] lpats), AType
     if(!(npats == 0 || char(_) := lpats[-1])){
         failLab = getResume(lpats[-1], btscopes);
     }
-    trueCont = muIfElse(muGreaterEqNativeInt(cursor, sublen), trueCont, muFail(failLab));
+    // When no element can backtrack (no multi-variables), every failure of this list pattern is
+    // a failure of the pattern as a whole: use falseCont and do not fail via an enclosing label,
+    // since callers that consider this pattern backtrackFree do not introduce that label.
+    allBacktrackFree = all(lpat <- lpats, backtrackFreeConcrete(lpat));
+    trueCont = muIfElse(muGreaterEqNativeInt(cursor, sublen), trueCont, allBacktrackFree ? falseCont : muFail(failLab));
     //TODO: simplified for compiler: trueCont = muIfElse(muGreaterEqNativeInt(cursor, sublen), trueCont, muFail((npats == 0 || char(_) := lpats[-1]) ? my_fail : getResume(lpats[-1], btscopes)));
     int i = size(lpats) - 1;
     while(i >= 0){
         trueCont = translatePatAsConcreteListElem(lpats[i], lookahead[i], subjectType, subject, sublen, cursor, i, btscopes, 
                                                             trueCont, 
-                                                            backtrackFreeConcrete(lpats[i-1]) ? muFail(my_fail) : computeFail(p, lpats, i-1, btscopes, falseCont),
+                                                            allBacktrackFree ? falseCont
+                                                                             : (backtrackFreeConcrete(lpats[i-1]) ? muFail(my_fail) : computeFail(p, lpats, i-1, btscopes, falseCont)),
                                                             restore=restore,
                                                             delta=delta);
         i -= delta;
@@ -1152,9 +1163,18 @@ MuExp translatePat(p:(Pattern) `<Pattern expression> ( <{Pattern ","}* arguments
    expType = getType(expression);
  
    if((KeywordArguments[Pattern]) `<OptionalComma _> <{KeywordArgument[Pattern] ","}+ keywordArgumentList>` := keywordArguments){
+        AType kwAdtType = patType;
+        if(acons(AType adt, _, _) := subjectType){
+            kwAdtType = adt;
+        } else if(isADTAType(subjectType)){
+            kwAdtType = subjectType;
+        } else if(acons(AType adt, _, _) := patType){
+            kwAdtType = adt;
+        }
         for(kwarg <- keywordArgumentList){
             kwname = prettyPrintName(kwarg.name);
-            contExp = translatePat(kwarg.expression, getType(kwarg.expression), muGetKwp(subject, subjectType, kwname), btscopes, contExp, falseCont, restore=restore);                 
+            kwDefiningModule = getKeywordFieldDefiningModule(kwAdtType, unescape(kwname));
+            contExp = translatePat(kwarg.expression, getType(kwarg.expression), muGetKwp(subject, subjectType, kwname, kwDefiningModule), btscopes, contExp, falseCont, restore=restore);                 
         }
    }
    
