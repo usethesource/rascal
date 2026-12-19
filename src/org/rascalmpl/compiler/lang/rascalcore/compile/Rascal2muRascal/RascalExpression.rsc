@@ -705,8 +705,8 @@ MuExp translate (e:(Expression) `<Parameters parameters> { <Statement* statement
    
 
     leaveSignatureSection();
-    // Like for named functions: formals of the closure that are used by nested functions must be
-    // recognized as such, so that they are wrapped in a ValueRef (see getArgTypes in CodeGen)
+    // Formals of the closure that are used by nested functions must be
+    // recognized as such, so that they are wrapped in a ValueRef
     extendedFormalVars = hasExtendedFunctionFormals(fuid) ? getExtendedFunctionFormals(fuid, fuid) : formalVars;
     addFunctionToModule(muFunction(cname,
                                    fuid,

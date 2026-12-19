@@ -286,7 +286,7 @@ tuple[JCode, JCode, JCode, list[value]] muRascal2Java(MuModule m, map[MODID,TMod
                         '
                         '<module_imports>
                         '
-                        '@SuppressWarnings(\"all\") // generated code: avoids \"unnecessary @SuppressWarnings\" for tokens that do not apply to this module
+                        '@SuppressWarnings(\"all\")
                         'public class <baseClassName> 
                         '    extends
                         '        org.rascalmpl.runtime.$RascalModule
@@ -614,8 +614,6 @@ JCode trans(muOFun(list[FUNID] funIds, AType ftype), JGenie jg){
     actualsWithCast = ["(<atype2javatype(getFormals(ftype)[i])>)<formals[i]>" | int i <- index(formals)];
     
     fun_kwFormals = [];
-    // Collect the external references of all overloads as a set (like the resolver does, see getExternalRefs
-    // in Resolvers): an external variable used by several overloads should be passed only once
     set[MuExp] allExternalRefs = {};
     for(funId <- funIds){
         if(muFunctions[funId]?){
