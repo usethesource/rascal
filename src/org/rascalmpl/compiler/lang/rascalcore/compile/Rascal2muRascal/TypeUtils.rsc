@@ -658,6 +658,8 @@ KeywordParamMap getKeywords(Parameters parameters){
     return ("<kwf.name>" : kwtp | kwf <- kwfs.keywordFormalList, kwtp := getType(kwf));
 }
 
+bool hasExtendedFunctionFormals(loc funsrc) = vars_per_fun[funsrc]?;
+
 list[MuExp] getExtendedFunctionFormals(loc funsrc, loc scopeId){
     vars = vars_per_fun[funsrc];
     return  [muVar(var.id, scopeId, i, unsetRec(getTypeFromDef(var), "alabel"), formalId()) | i <- index(vars), var := vars[i]];
