@@ -97,10 +97,12 @@ public map[IdRole, set[IdRole]] forbiddenIdRoleOverloading =
      keywordFormalId():     variableOrFunctionRoles,
      patternVariableId():   variableOrFunctionRoles,
 
-     nonterminalId():       baseSyntaxRoles - nonterminalId(),
-     lexicalId():           baseSyntaxRoles - lexicalId(),
-     layoutId():            baseSyntaxRoles - layoutId(),
-     keywordId():           baseSyntaxRoles - keywordId(),
+     // different syntax roles may share a name (like `data` and syntax roles do); syntax role
+     // modifiers like `lexical[E]` disambiguate, and the parser generator uses different names for them
+     nonterminalId():       { },
+     lexicalId():           { },
+     layoutId():            { },
+     keywordId():           { },
 
      fieldId():             { },
      keywordFieldId():      { },
