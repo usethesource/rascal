@@ -627,6 +627,30 @@ tuple[str moduleName, AType atype, bool isKwp] getConstructorInfo(AType adtType,
     //throw "getConstructorInfo, no constructor found for <adtType1>, <fieldType>, <fieldName>";
 }
 
+// Find the module that declares keyword field fieldName of adtType ("" if not found).
+// The getter $getkw_<adt>_<fieldName> is only generated in that module.
+str getKeywordFieldDefiningModule(AType adtType, str fieldName){
+    if(!isADTAType(adtType)) return "";
+    adtType1 = unsetRec(adtType);
+    int arity = size(adtType1.parameters ? []);
+    for(AType adt <- adt_constructors, aadt(_,_,_) := adt, adt.adtName == adtType1.adtName, size(adt.parameters ? []) == arity){
+        for(AType consType <- adt_constructors[adt], Keyword kw <- consType.kwFields, unescape(kw.fieldName) == fieldName){
+            return kw.definingModule;
+        }
+    }
+    for(AType adt <- adt_common_keyword_fields, aadt(_,_,_) := adt, adt.adtName == adtType1.adtName, size(adt.parameters ? []) == arity){
+        for(Keyword kw <- adt_common_keyword_fields[adt], unescape(kw.fieldName) == fieldName){
+            return kw.definingModule;
+        }
+    }
+    if(asubtype(adtType1, treeType)){
+        for(Keyword kw <- adt_common_keyword_fields[treeType] ? [], unescape(kw.fieldName) == fieldName){
+            return kw.definingModule;
+        }
+    }
+    return "";
+}
+
 alias KeywordParamMap = map[str kwName, AType kwType];
 
 KeywordParamMap getKeywords(Parameters parameters){
