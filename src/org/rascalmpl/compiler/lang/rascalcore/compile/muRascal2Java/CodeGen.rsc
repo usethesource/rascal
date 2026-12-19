@@ -837,9 +837,11 @@ JCode trans(muVarInit(var: muTmpNative(str name, loc fuid, NativeKind nkind), Mu
     if(isSameVarModuloRole(v, exp)){
         return "";
     }
-    jtype = atype2javatype(alub(atype, getType(exp)));
+    lubType = alub(atype, getType(exp));
+    jtype = atype2javatype(lubType);
     if(jg.isRef(v)){  
-        return "final ValueRef\<<jtype>\> <varName(v, jg)> = <newValueRef(name, atype, exp, jg)>;\n"; //new ValueRef\<<jtype>\>(<transWithCast(atype,exp,jg)>);\n";
+        // Use the same (lubbed) type for the declared ValueRef and the created ValueRef
+        return "final ValueRef\<<jtype>\> <varName(v, jg)> = <newValueRef(name, lubType, exp, jg)>;\n"; //new ValueRef\<<jtype>\>(<transWithCast(atype,exp,jg)>);\n";
     }
     return "<jtype> <varName(v, jg)> = (<jtype>)<transWithCast(atype, exp, jg)>;\n";
 }
