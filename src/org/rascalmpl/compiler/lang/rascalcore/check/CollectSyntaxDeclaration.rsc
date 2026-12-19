@@ -93,6 +93,8 @@ void declareSyntax(SyntaxDefinition current, SyntaxRole syntaxRole, IdRole idRol
 
         if (current is \language && current.\start is present) {
             collectStartRule(current.\start, nonterminalType, c);
+            // Register the start non-terminal itself (not the type of its production)
+            c.push(key_start_productions, nonterminalType);
         }
 
         adtParentScope = c.getScope();
@@ -107,6 +109,14 @@ void declareSyntax(SyntaxDefinition current, SyntaxRole syntaxRole, IdRole idRol
                     collect(production, c);
                 endUseTypeParameters(c);
             c.pop(currentAdt);
+
+            // Register only the outermost production of this syntax definition: it contains
+            // all nested choices, priorities and associativity groups. Registering nested
+            // productions separately would create duplicates (e.g. with and without assoc attributes)
+            c.require("syntax definition productions", current, [current, production],
+                void (Solver s) {
+                    s.push(key_productions, getProd(s.getType(current), production, s));
+                });
         c.leaveScope(current);
     } else {
         c.report(error(defined, "Lhs of syntax definition not supported"));
@@ -154,6 +164,9 @@ void collectStartRule(Start current, AType nonterminalType, Collector c) {
 AProduction getProd(AType adtType, Tree tree, Solver s){
     symType = s.getType(tree);
     if(aprod(AProduction p) := symType) return p;
+    // `:name` in a priority/associativity refers to an existing labeled production;
+    // it is resolved in ADTandGrammar once all productions are known
+    if(acons(_, _, _) := symType) return \reference(adtType, symType.alabel);
     return prod(adtType, [symType]/*, src=getLoc(tree)*/);
 }
 
@@ -174,7 +187,6 @@ AProduction computeProd(Tree current, str name, AType adtType, ProdModifier* mod
     if(name != ""){
         p.alabel = name;
     }
-
     forbidConsecutiveLayout(current, args, s);
     if(!isEmpty(args)){
         requireNonLayout(current, args[0], "at begin of production", s);
@@ -198,7 +210,8 @@ void collect(current: (Prod) `<ProdModifier* modifiers> <Name name> : <Sym* syms
                 try {
                     return s.getType(current);
                 } catch _: {
-                    return aprod(computeProd(current, uname, s.getType(adt), modifiers, symbols, s) /* no labels on assoc groups [label=unescape("<name>")]*/);
+                    tp =  aprod(computeProd(current, uname, s.getType(adt), modifiers, symbols, s) /* no labels on assoc groups [label=unescape("<name>")]*/);
+                    return tp;
                 }
             });
         inLexicalAdt = false;
@@ -245,8 +258,8 @@ void collect(current: (Prod) `<ProdModifier* modifiers> <Sym* syms>`, Collector 
     if(<Tree adt, _, _, _> := c.top(currentAdt)){
         c.calculate("unnamed production", current, adt + symbols,
             AType(Solver s){
-                res = aprod(computeProd(current, "", s.getType(adt), modifiers, symbols, s));
-                return res;
+                tp = aprod(computeProd(current, "", s.getType(adt), modifiers, symbols, s));
+                return tp;
             });
         beginUseTypeParameters(c,closed=true);
             c.push(currentAlternative, <adt, "", syms>);
@@ -274,7 +287,8 @@ void collect(current: (Prod) `<Assoc ass> ( <Prod group> )`, Collector c){
         c.calculate("assoc", current, [adt, group],
             AType(Solver s){
                 adtType = s.getType(adt);
-                return aprod(associativity(adtType, asc, {getProd(adtType, group, s)}));
+                tp = aprod(associativity(adtType, asc, {getProd(adtType, group, s)}));
+                 return tp;
             });
         collect(group, c);
     } else {
@@ -293,7 +307,8 @@ void collect(current: (Prod) `<Prod lhs> | <Prod rhs>`,  Collector c){
         c.calculate("alt production", current, [adt, *alts],
             AType(Solver s){
                 adtType = s.getType(adt);
-                return aprod(achoice(adtType, {getProd(adtType, p, s) | p <- alts}));
+                tp = aprod(achoice(adtType, {getProd(adtType, p, s) | p <- alts}));
+                return tp;
             });
         c.push(inAlternative, true);
             collect(alts, c);
@@ -312,7 +327,8 @@ void collect(current: (Prod) `<Prod lhs> \> <Prod rhs>`,  Collector c){
         c.calculate("first production", current, [adt, lhs, rhs],
             AType(Solver s){
                 adtType = s.getType(adt);
-                return aprod(priority(adtType, [getProd(adtType, lhs, s), getProd(adtType, rhs, s)]));
+                tp = aprod(priority(adtType, [getProd(adtType, lhs, s), getProd(adtType, rhs, s)]));
+                return tp;
             });
         collect(lhs, rhs, c);
     } else {

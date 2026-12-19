@@ -468,8 +468,27 @@ private str atype2IValue1(AType::\seq(list[AType] symbols) , map[AType, set[ATyp
 private str atype2IValue1(AType::\start(AType symbol, _), map[AType, set[AType]] defs)
     = "$RVF.constructor(RascalValueFactory.Symbol_Start, <atype2IValue(symbol, defs)>)";   
 
-//private str atype2IValue1(AType::\conditional(AType symbol, set[ACondition] conditions), map[AType, set[AType]] defs)
-//    = "$conditional(<atype2IValue(symbol, defs)>, <cond2IValue(conditions, defs)>)";   
+private str atype2IValue1(AType::\conditional(AType symbol, set[ACondition] conditions), map[AType, set[AType]] defs)
+    = "$RVF.constructor(RascalValueFactory.Symbol_Conditional, <atype2IValue(symbol, defs)>, $RVF.set(<intercalate(", ", [ acond2IValue(c, defs) | c <- conditions ])>))";
+
+private str acond2IValue(ACondition::\follow(AType s), map[AType, set[AType]] defs)
+    = "$RVF.constructor(RascalValueFactory.Condition_Follow, <atype2IValue(s, defs)>)";
+private str acond2IValue(ACondition::\not-follow(AType s), map[AType, set[AType]] defs)
+    = "$RVF.constructor(RascalValueFactory.Condition_NotFollow, <atype2IValue(s, defs)>)";
+private str acond2IValue(ACondition::\precede(AType s), map[AType, set[AType]] defs)
+    = "$RVF.constructor(RascalValueFactory.Condition_Precede, <atype2IValue(s, defs)>)";
+private str acond2IValue(ACondition::\not-precede(AType s), map[AType, set[AType]] defs)
+    = "$RVF.constructor(RascalValueFactory.Condition_NotPrecede, <atype2IValue(s, defs)>)";
+private str acond2IValue(ACondition::\delete(AType s), map[AType, set[AType]] defs)
+    = "$RVF.constructor(RascalValueFactory.Condition_Delete, <atype2IValue(s, defs)>)";
+private str acond2IValue(\a-at-column(int column), map[AType, set[AType]] defs)
+    = "$RVF.constructor(RascalValueFactory.Condition_AtColumn, $RVF.integer(<column>))";
+private str acond2IValue(\a-begin-of-line(), map[AType, set[AType]] defs)
+    = "$RVF.constructor(RascalValueFactory.Condition_StartOfLine)";
+private str acond2IValue(\a-end-of-line(), map[AType, set[AType]] defs)
+    = "$RVF.constructor(RascalValueFactory.Condition_EndOfLine)";
+private str acond2IValue(\a-except(str label), map[AType, set[AType]] defs)
+    = "$RVF.constructor(RascalValueFactory.Condition_Except, $RVF.string(\"<escapeForJ(label)>\"))";
     
 // ---- Condition ------------------------------------------------------------
 

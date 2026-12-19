@@ -499,6 +499,12 @@ ModuleStatus doSaveModule(set[MODID] component, map[MODID,set[MODID]] m_imports,
         m1.store[key_common_keyword_fields]
                 = tm.store[key_common_keyword_fields] ? [];
 
+        m1.store[key_productions]
+                = tm.store[key_productions] ? [];
+        m1.store[key_start_productions]
+                = tm.store[key_start_productions] ? [];         
+                
+
         m1.paths = { tup | tuple[MODID from, PathRole pathRole, MODID to] tup <- paths, tup.from == currentModule || tup.from in filteredModuleScopes };
 
         keepRoles = variableRoles + keepInTModelRoles;
