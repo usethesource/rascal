@@ -253,15 +253,6 @@ void pretty(BTSCOPES btscopes){
 /*                  Patterns                                         */
 /*********************************************************************/
 
-MuExp translatePatInSignatureWithTypeParameters(Pattern p, AType subjectType, MuExp subject, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont, bool subjectAssigned=false, MuExp restore = muBlock([])){
-    res = translatePat(p, subjectType, subject, btscopes, trueCont, falseCont/*, subjectAssigned=subjectAssigned*/);
-    if(!isEmpty(getTypeParameters(subjectType))){
-        precond = muMatchAndBind(subject, subjectType);
-        return muIfElse(precond, res, falseCont);
-    }
-    return res;
-}
-
 // ==== literal pattern =======================================================
 
 default MuExp translatePat(p:(Pattern) `<Literal lit>`, AType subjectType, MuExp subject, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont, bool subjectAssigned=false, MuExp restore = muBlock([])) {
