@@ -187,7 +187,7 @@ public data MuExp =
           | muTreeGetProduction(MuExp tree)
           | muTreeIsProductionEqual(MuExp tree, MuExp production)
           | muTreeGetArgs(MuExp tree)
-          | muGetKwp(MuExp var, AType atype, str kwpName)
+          | muGetKwp(MuExp var, AType atype, str kwpName, str moduleName)   // moduleName: module that declares the keyword field ("" if unknown)
           | muHasKwp(MuExp var, str kwpName)
           
           | muInsert(AType atype, MuExp exp)				    // Insert statement
