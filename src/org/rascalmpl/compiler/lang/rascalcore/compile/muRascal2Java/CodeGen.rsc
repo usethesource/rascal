@@ -1065,6 +1065,7 @@ str prefix(str moduleName, JGenie jg){
     res = (isEmpty(moduleName) || moduleName == jg.getModuleName()) ? "" : (module2field(moduleName) + ".");
     return res;
 }
+
 JCode trans(muGetKwField(AType resultType,  adtType:aadt(_,_,_), MuExp cons, str fieldName, str moduleName), JGenie jg){
     adtName = isEmpty(adtType.parameters) ? adtType.adtName : "<adtType.adtName>_<size(adtType.parameters)>";
     if(asubtype(adtType, treeType)){
@@ -1086,6 +1087,10 @@ JCode trans(muGetKwField(AType resultType,  consType:acons(AType adt, list[AType
 JCode trans(muGetKwField(AType resultType,  aparameter(_, atp), MuExp cons, str fieldName, str moduleName), JGenie jg){
     return trans(muGetKwField(resultType,  atp, cons, fieldName, moduleName), jg);
 }
+
+// For a start[X] value use the keyword field getter of Tree
+JCode trans(muGetKwField(AType resultType,  startType:\start(_, _), MuExp cons, str fieldName, str moduleName), JGenie jg)
+    = "<prefix(moduleName,jg)>$getkw_Tree_<asJavaName(fieldName,completeId=false)>(<transWithCast(startType, cons, jg)>)";
 
 // ---- muGetField ---------------------------------------------------------
 
