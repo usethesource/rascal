@@ -409,6 +409,7 @@ tuple[str argTypes, str constantKwpDefaults, str constantKwpDefaultsInit, str no
     externals = "";
   
     if(!isEmpty(kwpDefaults)){
+        translatingKwpDefaults = true;
         kwpActuals = "java.util.Map\<java.lang.String,IValue\> $kwpActuals";
         if(constantDefaults(kwpDefaults)){
             
@@ -424,7 +425,8 @@ tuple[str argTypes, str constantKwpDefaults, str constantKwpDefaultsInit, str no
                 escapedName = asJavaName(name);
                 nonConstantKwpDefaults += "<trans(muConInit(muVar("$kwpDefault_<escapedName>",|global-scope:///|, 10, tp,  keywordFieldId()), defaultExp),jg)>$kwpDefaults.put(\"<escapedName>\", $kwpDefault_<escapedName>);";
             }
-         }   
+         }
+         translatingKwpDefaults = false;
     } else if(!isGlobalScope(fun.scopeIn) /*&& !isClosureName(fun.name)*/){
         ;
     }
@@ -553,6 +555,9 @@ JCode trans(muATypeCon(AType t, map[AType, set[AType]] definitions), JGenie jg) 
     return jg.shareReifiedConstant(atype2symbol(t), adefinitions2definitions(definitions));
 } 
                       
+// Keyword parameter defaults are computed before $typeBindings is declared (and before any type parameter is bound)
+bool translatingKwpDefaults = false;
+
 JCode trans(muFun(FUNID uid, AType ftype), JGenie jg){
     nformals = size(ftype.formals);
     sep = nformals > 0 ? "," : "";
@@ -568,17 +573,6 @@ JCode trans(muFun(FUNID uid, AType ftype), JGenie jg){
         // actuals = isEmpty(actuals) ?  "$kwpActuals" : "<actuals>, $kwpActuals";
         actuals = isEmpty(actuals) ?  " Util.kwpMap()" : "<actuals>,  Util.kwpMap()";
     } 
-    // else if(muFunctions[uid]?){
-    //     fun = muFunctions[uid];
-    //     if(isClosureName(fun.name)){
-    //         if(!isEmpty({mvk | mvk:muVarKwp(_,_,_) := fun.body} - fun.externalRefs)){
-    //             actuals = isEmpty(actuals) ?  "$kwpActuals, $kwpDefaults" : "<actuals>, $kwpActuals, $kwpDefaults";
-    //         }
-    //     } else
-    //     if(!isGlobalScope(fun.scopeIn)){
-    //         actuals = isEmpty(actuals) ?  "$kwpActuals" : "<actuals>, $kwpActuals";
-    //     }
-    // }
     
     externalRefs = jg.getExternalRefs(uid);
     ext_actuals = actuals;
@@ -597,7 +591,13 @@ JCode trans(muFun(FUNID uid, AType ftype), JGenie jg){
     
     reta = isVoidAType(ftype.ret) ? "" : "return ";
     retb = isVoidAType(ftype.ret) ? "return null;" : "";
-    res = "<funInstance>((<formals>) -\> { <reta><jg.getAccessor([uid])>(<ext_actuals>);<retb> }, <jg.accessType(ftype)>)";
+    // The type of a closure may contain type parameters of the enclosing function:
+    // instantiate them with the current type bindings (if the enclosing function has them)
+    ftypeCode = jg.accessType(ftype);
+    if(!needs_no_cast && !translatingKwpDefaults && !isEmpty(getTypeParameters(ftype)) && /muTypeParameterMap(_) := jg.getFunction().body){
+        ftypeCode = "<ftypeCode>.instantiate($typeBindings)";
+    }
+    res = "<funInstance>((<formals>) -\> { <reta><jg.getAccessor([uid])>(<ext_actuals>);<retb> }, <ftypeCode>)";
     return res;
 }          
 // ---- muOFun ----------------------------------------------------------------
@@ -686,7 +686,9 @@ str trans(muConstr(AType ctype), JGenie jg){
     funInstance = "new TypedFunctionInstance<nformals>\<<"IValue"><sep><intercalate(",", ["IValue" | _ <- ctype.fields])>\>";
     
     pos_formals = ["$P<i>" | i <- [0..nformals]];
-    return "<funInstance>((<intercalate(", ", pos_formals)>) -\> { return <makeConstructorCall(ctype,  pos_formals, [], jg)>;}, <jg.accessType(ctype)> )";
+    // A function instance requires a function type: use the function type of the constructor
+    ftype = afunc(ctype.adt, ctype.fields, ctype.kwFields);
+    return "<funInstance>((<intercalate(", ", pos_formals)>) -\> { return <makeConstructorCall(ctype,  pos_formals, [], jg)>;}, <jg.accessType(ftype)> )";
 }
 
 // ---- Tree operations -------------------------------------------------------
@@ -1939,7 +1941,8 @@ JCode trans(muMatch(MuExp exp1, MuExp exp2), JGenie jg)
     
     
 JCode trans(muMatchAndBind(MuExp exp1, AType tp), JGenie jg){
-   return "<jg.accessType(tp)>.match(<trans(exp1, jg)>.getType(), $typeBindings)";
+   // Rename the type parameters of the actual type to keep the bindings hygienic (e.g., for curry(curry, f))
+   return "<jg.accessType(tp)>.match($renameTypeParameters(<trans(exp1, jg)>.getType()), $typeBindings)";
 }
       
 JCode trans(muEqualNativeInt(MuExp exp1, MuExp exp2), JGenie jg)
