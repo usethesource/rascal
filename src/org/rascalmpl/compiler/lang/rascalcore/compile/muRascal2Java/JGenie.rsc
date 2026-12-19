@@ -205,6 +205,15 @@ JGenie makeJGenie(MuModule m,
                 found_defs += def;
             }
         }
+        // Prefer a declaration in the current module: a module may redeclare a constructor that is also
+        // declared in an imported module (e.g., ParseError in lang::json::IO and Exception).
+        // The current module is not part of sortedImportAndExtendScopes; without this check the type would
+        // then not be declared in the current module, while other modules may use it as accessor.
+        // Only do this for constructors: a module may also extend an imported ADT (e.g. data Box(int width=0)
+        // in Box2Text), while the getters for the imported keyword fields are only declared in the imported module.
+        if(isConstructorAType(t1), any(Define def <- found_defs, def.idRole == constructorId(), _isContainedIn(def.scope, currentModuleScope))){
+            return "";
+        }
         for(ms <- sortedImportAndExtendScopes){
             for(Define def <- found_defs){
                 if(_isContainedIn(def.scope, ms)){
@@ -215,16 +224,7 @@ JGenie makeJGenie(MuModule m,
                 }
             }
         }
-        //for(Define def <- found_defs){
-        //  println("def: <def>");
-        //  for(ms <- sortedImportAndExtendScopes, isContainedIn(def.scope, ms)){
-        //    //for(ms <- allLocs2Module, ms in importAndExtendScopes, isContainedIn(def.scope, ms)){
-        //        defMod = allLocs2Module[ms];
-        //        res = defMod == moduleName ? "" : "<_getImportViaExtend(ms, defMod)><module2field(defMod)>.";
-        //        if(b)println("getTypeAccessor(<t>) =\> <res>)");
-        //        return res;
-        //    }
-        //}
+        
         if(b)println("getTypeAccessor(<t>) =\> \"\"");
         return ""; //throw "No accessor found for <t>";
     }
