@@ -99,8 +99,6 @@ public class RascalExecutionContext implements IRascalMonitor {
 	    }
 	    
 		try {
-			// projectRoot is cwd:///, whose path is just "/"; the directory containing the projects
-			// is the parent of the physical current working directory
 			ISourceLocation projectsDir = URIUtil.getParentLocation(URIUtil.createFileLocation(System.getProperty("user.dir")));
 			String[]entries = URIResolverRegistry.getInstance().listEntries(projectsDir);
 			if (entries != null) {

@@ -207,11 +207,7 @@ JGenie makeJGenie(MuModule m,
             }
         }
         // Prefer a declaration in the current module: a module may redeclare a constructor that is also
-        // declared in an imported module (e.g., ParseError in lang::json::IO and Exception).
-        // The current module is not part of sortedImportAndExtendScopes; without this check the type would
-        // then not be declared in the current module, while other modules may use it as accessor.
-        // Only do this for constructors: a module may also extend an imported ADT (e.g. data Box(int width=0)
-        // in Box2Text), while the getters for the imported keyword fields are only declared in the imported module.
+        // declared in an imported module.
         if(isConstructorAType(t1), any(Define def <- found_defs, def.idRole == constructorId(), _isContainedIn(def.scope, currentModuleScope))){
             return "";
         }
@@ -333,9 +329,10 @@ JGenie makeJGenie(MuModule m,
        return jname;
     }
 
-    // Nested functions with the same name may be declared in different (block) scopes of the same
-    // enclosing function, e.g. in the two branches of an if-then-else. They get the same
+    // Nested functions with the same name may be declared in different scopes of the same
+    // enclosing function, e.g. the two branches of an if-then-else. They get the same
     // name in context and hence their resolvers would clash. Give each such scope a unique suffix.
+    // This has only be observed in the wild in lang::rascal::tests::basic::Functions::noCodeClone
     @memo
     str _getInnerFunctionSuffix(loc defined){
         if(!currentTModel.definitions[defined]? || !muFunctions[defined]?) return "";
@@ -361,8 +358,6 @@ JGenie makeJGenie(MuModule m,
                 prefix = "<getFunctionName(current)>_<prefix>";
             }
         }
-        // Escape the inner function name like the resolver does (e.g., yield => $yield);
-        // asJavaName is idempotent on already escaped names
         return "<prefix>_<asJavaName(jname)>";
     }
     
@@ -540,7 +535,7 @@ JGenie makeJGenie(MuModule m,
         str kwpTypeDecls = "";
         done = {};
         declared_ADT_names = {};
-        declared_NT_names = {};   // ADT names for which also an NT_ type has been declared
+        declared_NT_names = {};
         parameterized_ADTs = { a | a:aadt(str adtName, list[AType] parameters, SyntaxRole _) <- getADTs(), !isEmpty(parameters), all(p <- parameters, isTypeParameter(p)) };
         instantiated_Cons = { c | /c:acons(AType adtType, list[AType] fields, list[Keyword] kwpFields) := currentTModel.facts + currentTModel.specializedFacts, !isEmpty(adtType.parameters), all(p <- adtType.parameters, !isTypeParameter(p)) };
         
@@ -549,11 +544,6 @@ JGenie makeJGenie(MuModule m,
         }
         // Generate type constants in the right declaration order, such that
         // they are always declared before they are used in the list of type fields
-        
-        //println("<moduleName>: domain(type2id): <size(domain(type2id))>"); iprintln(domain(type2id),lineLimit=10000);
-        //println("type2id:");
-        //for(k <- type2id) println("<k>: <type2id[k]>");
-        //println("-----------------------------------------");
         
         bool simpler(AType a, AType b) {
             if(a == b || /b := a) return false;
@@ -622,8 +612,7 @@ JGenie makeJGenie(MuModule m,
                                     }
                                 }
                             } else if(isEmpty(parameters), smap[sr] in {"$sort", "$lex"}, aname notin declared_NT_names){
-                                // A data type and a nonterminal with the same name (e.g. data SExp in lang::sexp::SExp
-                                // and syntax SExp in lang::sexp::syntax::SExp): the ADT_ type is already declared,
+                                // Data type and nonterminal with the same name: the ADT_ type is already declared,
                                 // but the NT_ type is still needed.
                                 declared_NT_names += {aname};
                                 tdecls += "public final io.usethesource.vallang.type.Type <asNTName(type2id[s])>;\t/*<s>*/\n";

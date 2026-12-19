@@ -482,7 +482,7 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
                              'if($result != null) return $result;";
             }
         } else {
-            // The resolver may return a more specific Java type than IConstructor (e.g. ITree for amb)
+            // The resolver may return a more specific Java type than IConstructor
             ccst = resolver_returns_void ? "" : "(<atype2javatype(resolver_return_type)>)";
             if(ccst == "(IConstructor)" || ccst == "(IValue)") ccst = "";
             if(hasKeywordParameters(def_type)){

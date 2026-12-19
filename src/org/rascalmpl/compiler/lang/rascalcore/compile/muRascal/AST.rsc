@@ -377,8 +377,8 @@ MuExp muVarKwp(str name, loc _fuid, AType _atype) {
 bool isSameVar(MuExp x, MuExp y)
     = x is muVar && y is muVar && x.name == y.name && x.fuid == y.fuid && x.pos == y.pos;
 
-// Is var one of the (extended) formals of fun? Compare on name, scope and position only (like JGenie's varIn),
-// since the types of the same variable may differ slightly (e.g., in the presence of type parameters)
+// Is var one of the (extended) formals of fun? Compare on name, scope and position only,
+// since the types of the same variable may differ slightly (e.g., type parameters)
 bool isExtendedFormal(MuExp var, MuFunction fun)
     = muVar(str name, loc fuid, int pos, _, _) := var
       && any(muVar(str fname, loc ffuid, int fpos, _, _) <- fun.extendedFormalVars, fname == name, ffuid == fuid, fpos == pos);
