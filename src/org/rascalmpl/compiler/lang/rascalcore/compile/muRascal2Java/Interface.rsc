@@ -50,7 +50,7 @@ str generateInterface(str preamble, str moduleName, str packageName, list[MuFunc
            'import io.usethesource.vallang.*;
            'import org.rascalmpl.runtime.function.*;
            '
-           '@SuppressWarnings(\"unused\")
+           '@SuppressWarnings(\"all\")
            'public interface <asBaseInterfaceName(moduleName)>  {
            '    <generateInterfaceMethods(moduleName, functions, imports, extends, tmodels, pcfg, jg)>
            '}";

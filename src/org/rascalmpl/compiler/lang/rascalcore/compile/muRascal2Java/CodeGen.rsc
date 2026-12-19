@@ -286,7 +286,7 @@ tuple[JCode, JCode, JCode, list[value]] muRascal2Java(MuModule m, map[MODID,TMod
                         '
                         '<module_imports>
                         '
-                        '@SuppressWarnings({\"unused\",\"unchecked\",\"deprecation\"})
+                        '@SuppressWarnings(\"all\") // generated code: avoids \"unnecessary @SuppressWarnings\" for tokens that do not apply to this module
                         'public class <baseClassName> 
                         '    extends
                         '        org.rascalmpl.runtime.$RascalModule
