@@ -1178,7 +1178,11 @@ default JCode transMuGuardedGetField(AType resultType, consType:acons(AType adt,
 
 JCode trans(muGuardedGetKwField(AType resultType, aadt(str adtName, list[AType] parameters, SyntaxRole syntaxRole), MuExp exp, str fieldName, str moduleName), JGenie jg)
     = "$guarded_aadt_get_field(<trans(exp,jg)>,  \"<asJavaName(fieldName)>\")";
- 
+
+// Handle start[X]
+JCode trans(muGuardedGetKwField(AType resultType, \start(_, _), MuExp exp, str fieldName, str moduleName), JGenie jg)
+    = "$guarded_aadt_get_field(<trans(exp,jg)>,  \"<asJavaName(fieldName)>\")";
+
 // ---- muSetField ------------------------------------------------------------
 
 JCode trans(muSetField(AType resultType, AType baseType, MuExp baseExp, value fieldName, MuExp repl), JGenie jg){
