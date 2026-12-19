@@ -443,3 +443,40 @@ test bool anotherAnd() {
   					[]
 					];
 }
+// ==> and <==> used as condition (translateBool), not as value
+
+test bool implAsCondition(bool b1, bool b2) {
+    if (b1 ==> b2) return !(b1 && !b2);
+    return b1 && !b2;
+}
+
+test bool equivAsCondition(bool b1, bool b2) {
+    if (b1 <==> b2) return b1 == b2;
+    return b1 != b2;
+}
+
+test bool equivFalseFalseAsCondition() {
+    if (false <==> false) return true;
+    return false;
+}
+
+test bool implRhsNotEvaluatedWhenLhsFalse() {
+    if (false ==> (1/0 == 0)) return true;
+    return false;
+}
+
+// Multiple implications as conditions of a comprehension (see lang::rascal::vis::ImportGraph)
+test bool implicationsInComprehension(bool hideOdd, bool hideBig) {
+    res = { n | n <- [0..10], hideOdd ==> n % 2 == 0, hideBig ==> n < 5 };
+    return res == { n | n <- [0..10], !(hideOdd && n % 2 != 0), !(hideBig && n >= 5) };
+}
+
+test bool equivalencesInComprehension(bool even, bool small) {
+    res = { n | n <- [0..10], even <==> n % 2 == 0, small <==> n < 5 };
+    return res == { n | n <- [0..10], even == (n % 2 == 0), small == (n < 5) };
+}
+
+test bool implicationWithMatchInComprehension(bool restrict) {
+    res = { x | <x, y> <- [<1, "a">, <2, "b">, <3, "a">], restrict ==> "a" := y };
+    return res == (restrict ? {1, 3} : {1, 2, 3});
+}
