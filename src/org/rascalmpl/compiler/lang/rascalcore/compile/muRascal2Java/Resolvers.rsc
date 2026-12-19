@@ -482,10 +482,13 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
                              'if($result != null) return $result;";
             }
         } else {
+            // The resolver may return a more specific Java type than IConstructor (e.g. ITree for amb)
+            ccst = resolver_returns_void ? "" : "(<atype2javatype(resolver_return_type)>)";
+            if(ccst == "(IConstructor)" || ccst == "(IValue)") ccst = "";
             if(hasKeywordParameters(def_type)){
-                base_call = "return $RVF.constructor(<jg.getATypeAccessor(def_type)><atype2idpart(def_type)>, new IValue[]{<actuals_base>}, $kwpActuals);";
+                base_call = "return <ccst>$RVF.constructor(<jg.getATypeAccessor(def_type)><atype2idpart(def_type)>, new IValue[]{<actuals_base>}, $kwpActuals);";
             } else {
-                base_call = "return $RVF.constructor(<jg.getATypeAccessor(def_type)><atype2idpart(def_type)>, new IValue[]{<actuals_base>});";
+                base_call = "return <ccst>$RVF.constructor(<jg.getATypeAccessor(def_type)><atype2idpart(def_type)>, new IValue[]{<actuals_base>});";
             }
         }
 
