@@ -1661,16 +1661,10 @@ tuple[bool flattened, list[MuExp] auxVars, list[MuExp] pre, list[MuExp] post] fl
                 newArgs += aux;
             }
             case muIfElse(cond, thenPart, elsePart): {   // Should always be converted into muIfExp
-                <flCond, auxCond, preCond, postCond> = flattenArgs([cond]);
-                <flThen, auxThen, preThen, postThen> = flattenArgs([thenPart]);
-                <flElse, auxElse, preElse, postElse> = flattenArgs([elsePart]);
-                if(preCond != preThen && preCond != preElse) pre += preCond;
-                pre += preCond + preThen + preElse;
-                auxVars += auxCond + auxThen + auxElse;  // <<<<<<<
-                //pre += preCond + preThen + preElse;
-                newArgs += muIfExp(size(postCond) == 1 ? postCond[0] : muValueBlock(avalue(), postCond), 
-                                   size(postThen) == 1 ? postThen[0] : muValueBlock(avalue(), postThen), 
-                                   size(postElse) == 1 ? postElse[0] : muValueBlock(avalue(), postElse));
+                <_, auxIf, preIf, newIf> = flattenConditional(cond, thenPart, elsePart);
+                auxVars += auxIf;
+                pre += preIf;
+                newArgs += newIf;
             }
             case me: muWhileDo(str _, MuExp _, MuExp _): {
                 nauxVars += 1;
@@ -1681,15 +1675,11 @@ tuple[bool flattened, list[MuExp] auxVars, list[MuExp] pre, list[MuExp] post] fl
                
             }
             case muIfExp(cond, thenPart, elsePart): {
-                <flCond, auxCond, preCond, postCond> = flattenArgs([cond]);
-                <flThen, auxThen, preThen, postThen> = flattenArgs([thenPart]);
-                <flElse, auxElse, preElse, postElse> = flattenArgs([elsePart]);
-                if(flCond || flThen || flElse){
-                    pre += preCond + preThen + preElse;
-                    auxVars += auxCond + auxThen + auxElse;  // <<<<<<<
-                    newArgs += muIfExp(size(postCond) == 1 ? postCond[0] : muValueBlock(avalue(), postCond), 
-                                       size(postThen) == 1 ? postThen[0] : muValueBlock(avalue(), postThen), 
-                                       size(postElse) == 1 ? postElse[0] : muValueBlock(avalue(), postElse));
+                <flIf, auxIf, preIf, newIf> = flattenConditional(cond, thenPart, elsePart);
+                if(flIf){
+                    auxVars += auxIf;
+                    pre += preIf;
+                    newArgs += newIf;
                 } else {
                     newArgs += arg;
                 }
@@ -1702,6 +1692,28 @@ tuple[bool flattened, list[MuExp] auxVars, list[MuExp] pre, list[MuExp] post] fl
     } else {
        return <false, [], [], args>;
     }
+}
+
+// Flatten a conditional expression that occurs as argument.
+// Only the pre-computations of the condition can be hoisted: those of thenPart and elsePart
+// may only be executed in their own branch (e.g., the bindings of a successful pattern match).
+// In that case the conditional is turned into a statement that assigns its value to an auxiliary variable.
+tuple[bool flattened, list[MuExp] auxVars, list[MuExp] pre, MuExp post] flattenConditional(MuExp cond, MuExp thenPart, MuExp elsePart){
+    <flCond, auxCond, preCond, postCond> = flattenArgs([cond]);
+    <flThen, auxThen, preThen, postThen> = flattenArgs([thenPart]);
+    <flElse, auxElse, preElse, postElse> = flattenArgs([elsePart]);
+    newCond = size(postCond) == 1 ? postCond[0] : muValueBlock(avalue(), postCond);
+    newThen = size(postThen) == 1 ? postThen[0] : muValueBlock(avalue(), postThen);
+    newElse = size(postElse) == 1 ? postElse[0] : muValueBlock(avalue(), postElse);
+    auxVars = auxCond + auxThen + auxElse;
+    if(isEmpty(preThen) && isEmpty(preElse)){
+        return <flCond || flThen || flElse, auxVars, preCond, muIfExp(newCond, newThen, newElse)>;
+    }
+    nauxVars += 1;
+    aux = muTmpIValue("$aux<nauxVars>", |global-state:///|, alub(getType(newThen), getType(newElse)));
+    auxVars += muVarDecl(aux);
+    ifStat = muIfElse(newCond, muBlock(preThen + muAssign(aux, newThen)), muBlock(preElse + muAssign(aux, newElse)));
+    return <true, auxVars, preCond + ifStat, aux>;
 }
 
 MuExp ifElse2ifExp(muIfElse(MuExp cond, MuExp thenPart, MuExp elsePart)) = muIfExp(cond, thenPart, elsePart);
