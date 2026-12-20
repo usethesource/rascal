@@ -206,8 +206,7 @@ JGenie makeJGenie(MuModule m,
                 found_defs += def;
             }
         }
-        // Prefer a declaration in the current module: a module may redeclare a constructor that is also
-        // declared in an imported module.
+        // Prefer a declaration in the current module
         if(isConstructorAType(t1), any(Define def <- found_defs, def.idRole == constructorId(), _isContainedIn(def.scope, currentModuleScope))){
             return "";
         }

@@ -377,8 +377,7 @@ MuExp muVarKwp(str name, loc _fuid, AType _atype) {
 bool isSameVar(MuExp x, MuExp y)
     = x is muVar && y is muVar && x.name == y.name && x.fuid == y.fuid && x.pos == y.pos;
 
-// Is var one of the (extended) formals of fun? Compare on name, scope and position only,
-// since the types of the same variable may differ slightly (e.g., type parameters)
+// Is var one of the (extended) formals of fun?
 bool isExtendedFormal(MuExp var, MuFunction fun)
     = muVar(str name, loc fuid, int pos, _, _) := var
       && any(muVar(str fname, loc ffuid, int fpos, _, _) <- fun.extendedFormalVars, fname == name, ffuid == fuid, fpos == pos);
@@ -1284,22 +1283,10 @@ MuExp muIfExp(MuExp cond, MuExp thenPart, muFailReturn(AType t))
 MuExp muIfExp(muValueBlock(AType t, [*MuExp exps, MuExp exp]), MuExp thenPart, MuExp elsePart)
     = muValueBlock(t, [*exps, muIfExp(exp, thenPart, elsePart)]);
 
-// The last expression of the block determines the choice between thenPart and elsePart
 MuExp muIfExp(muBlock([*MuExp exps, MuExp exp]), MuExp thenPart, MuExp elsePart)
     = muValueBlock(avalue(), [*exps, muIfExp(exp, thenPart, elsePart)]);
 
-//MuExp muIfExp(MuExp cond, muValueBlock([*MuExp exps, MuExp exp]), MuExp elsePart)
-//    = muValueBlock(t, cond, muValueBlock([*exps, muIfExp(cond, exp, elsePart), elsePart);
-//    
-//MuExp muIfExp(MuExp cond, MuExp thenPart, muValueBlock([*MuExp exps, MuExp exp]))
-//    = muValueBlock(t, cond, thenPart, muValueBlock([*exps, muIfExp(cond, thenPart, exp), elsePart));
-    
-// MuExp insertThenPart(str label, MuExp body, MuExp thenPart){
-//    return visit(body){
-//        case ms:muSucceed(label) => muValueBlock(abool(), [thenPart, ms]) when bprintln(ms)
-//    };
-//}
-//
+
 MuExp muIfExp(me:muExists(str label, MuExp body), MuExp thenPart, MuExp elsePart) 
     = muValueBlock(avalue(), auxVars + pre + muIfExp(flatArgs[0], thenPart, elsePart))
       when <true, auxVars, pre, flatArgs> := flattenArgs([me]);
@@ -1437,14 +1424,12 @@ MuExp muIfElse(muCon(true), MuExp thenPart, MuExp elsePart) = thenPart
 MuExp muIfElse(muSucceed(str label), MuExp thenPart, MuExp elsePart) = thenPart;
 //MuExp muIfElse(muBlock([*MuExp exps, muSucceed(str label)]), MuExp thenPart, MuExp elsePart) = muBlock([*exps, thenPart]);
 
-// The value of the inner condition (i.e., of thenPart1 or elsePart1) determines the choice between thenPart2 and elsePart2
 MuExp muIfElse(muIfElse(MuExp cond, MuExp thenPart1, MuExp elsePart1), MuExp thenPart2, MuExp elsePart2)
     = muIfElse(cond, muIfElse(thenPart1, thenPart2, elsePart2), muIfElse(elsePart1, thenPart2, elsePart2));
 
 MuExp muIfElse(muIfExp(MuExp cond, MuExp thenPart1, MuExp elsePart1), MuExp thenPart2, MuExp elsePart2)
     = muIfElse(cond, muIfElse(thenPart1, thenPart2, elsePart2), muIfElse(elsePart1, thenPart2, elsePart2));
     
-// The value of the muIfElse (i.e., of thenPart1 or elsePart1) determines the choice between thenPart2 and elsePart2
 MuExp muIfExp(muIfElse(MuExp cond, MuExp thenPart1, MuExp elsePart1), MuExp thenPart2, MuExp elsePart2)
     = muIfElse(cond, muIfExp(thenPart1, thenPart2, elsePart2), muIfExp(elsePart1, thenPart2, elsePart2));
     
@@ -1695,9 +1680,7 @@ tuple[bool flattened, list[MuExp] auxVars, list[MuExp] pre, list[MuExp] post] fl
 }
 
 // Flatten a conditional expression that occurs as argument.
-// Only the pre-computations of the condition can be hoisted: those of thenPart and elsePart
-// may only be executed in their own branch (e.g., the bindings of a successful pattern match).
-// In that case the conditional is turned into a statement that assigns its value to an auxiliary variable.
+// Only the pre-computations of the condition can be hoisted
 tuple[bool flattened, list[MuExp] auxVars, list[MuExp] pre, MuExp post] flattenConditional(MuExp cond, MuExp thenPart, MuExp elsePart){
     <flCond, auxCond, preCond, postCond> = flattenArgs([cond]);
     <flThen, auxThen, preThen, postThen> = flattenArgs([thenPart]);

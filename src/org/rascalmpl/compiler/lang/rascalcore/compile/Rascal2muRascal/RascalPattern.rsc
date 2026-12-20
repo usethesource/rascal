@@ -529,9 +529,7 @@ BTINFO getBTInfoConcrete(t:appl(Production prod, list[Tree] args),  BTSCOPE btsc
       <btscopeLast, btscopes> = getBTInfoConcrete(arg, btscopeLast, btscopes);
       btscopeLast.enter += "_<i>";
     }
-    // An appl may have the same source location as one of its descendants (e.g., when all its other
-    // children are empty). Do not overwrite the descendant's backtracking scope: it is used to
-    // generate labels (e.g., for a list variable), while the scope of the appl itself is not.
+    // An appl may have the same source location as one of its descendants
     return registerBTScopeIfAbsent(t, <enterAppl, btscopeLast.resume, btscope.resume>, btscopes);
 }
 

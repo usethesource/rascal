@@ -705,8 +705,7 @@ MuExp translate (e:(Expression) `<Parameters parameters> { <Statement* statement
    
 
     leaveSignatureSection();
-    // Formals of the closure that are used by nested functions must be
-    // recognized as such, so that they are wrapped in a ValueRef
+    // Formals of the closure that are used by nested functions
     extendedFormalVars = hasExtendedFunctionFormals(fuid) ? getExtendedFunctionFormals(fuid, fuid) : formalVars;
     addFunctionToModule(muFunction(cname,
                                    fuid,
@@ -2116,9 +2115,6 @@ MuExp translateOrConds(BTSCOPES btscopes, list[Expression] conds, MuExp trueCont
             code = muBlock([]);
             trueCont1 = (i == nconds-1) ? trueCont : (visit(trueCont) { case muFail(failTrueCont) => muBlock([]) });
             if(bindsVariables(cond)){
-                // The variables bound by cond are used in trueCont: translate cond with trueCont as
-                // continuation, so that trueCont is placed in the scope of these variables
-                // (translate(cond) would bind them locally in a self-contained value).
                 code = normalize(translateBool(cond, btscopes, trueCont1, result));
             } else {
                 code = muIfExp(translate(cond), trueCont1, result);

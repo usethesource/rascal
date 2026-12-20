@@ -432,16 +432,7 @@ tuple[str argTypes, str constantKwpDefaults, str constantKwpDefaultsInit, str no
     }
     
     if(isClosureName(shortName)){
-        ;// usesKwParams = !isEmpty({mvk | / mvk:muVarKwp(_,_,_) := fun.body} - fun.keywordParameterRefs);
-    //     // for(er <-fun.externalRefs){
-    //     //         kwpActuals += ", new ValueRef\<<atype2javatype(atype)>\>( ($kwpActuals.containsKey(\"<unescape(name)>\") ? $kwpActuals.get(\"<unescape(name)>\") : $kwpDefaults.get(\"<unescape(name)>\")))";
-    //     //     }
-    //     // if(!isEmpty(fun.keywordParameterRefs)){
-    //     //     for(kwp <-fun.keywordParameterRefs){
-    //     //         kwpActuals += ", new ValueRef\<<atype2javatype(atype)>\>( ($kwpActuals.containsKey(\"<unescape(name)>\") ? $kwpActuals.get(\"<unescape(name)>\") : $kwpDefaults.get(\"<unescape(name)>\")))";
-    //     //     }
-    //     //     //kwpActuals = "java.util.Map\<java.lang.String,IValue\> $kwpActuals, java.util.Map\<java.lang.String,IValue\> $kwpDefaults";
-    //     }
+        ;
     } else {
         if(!isEmpty(fun.kwpDefaults) && /*!isEmpty(fun.keywordParameterRefs) &&*/ !contains(argTypes, "$kwpActuals")){
             kwpActuals = "java.util.Map\<java.lang.String,IValue\> $kwpActuals";
@@ -488,7 +479,6 @@ str getMemoCache(MuFunction fun)
     = "$memo_<asJavaName(fun.funId)>";
     
 tuple[str constantKwpDefaults, str constantKwpDefaultsInit, JCode jcode] trans(MuFunction fun, JGenie jg){
-    //iprintln(fun); // print function
     
     if(!jg.isContainedIn(fun.src, jg.getModuleLoc())) return <"", "", "">;
     
@@ -686,8 +676,7 @@ str trans(muConstr(AType ctype), JGenie jg){
     funInstance = "new TypedFunctionInstance<nformals>\<<"IValue"><sep><intercalate(",", ["IValue" | _ <- ctype.fields])>\>";
     
     pos_formals = ["$P<i>" | i <- [0..nformals]];
-    // A function instance requires a function type: use the function type of the constructor
-    ftype = afunc(ctype.adt, ctype.fields, ctype.kwFields);
+   ftype = afunc(ctype.adt, ctype.fields, ctype.kwFields);
     return "<funInstance>((<intercalate(", ", pos_formals)>) -\> { return <makeConstructorCall(ctype,  pos_formals, [], jg)>;}, <jg.accessType(ftype)> )";
 }
 
@@ -847,7 +836,6 @@ JCode trans(muVarInit(var: muTmpNative(str name, loc fuid, NativeKind nkind), Mu
     lubType = alub(atype, getType(exp));
     jtype = atype2javatype(lubType);
     if(jg.isRef(v)){  
-        // Use the same (lubbed) type for the declared ValueRef and the created ValueRef
         return "final ValueRef\<<jtype>\> <varName(v, jg)> = <newValueRef(name, lubType, exp, jg)>;\n"; //new ValueRef\<<jtype>\>(<transWithCast(atype,exp,jg)>);\n";
     }
     return "<jtype> <varName(v, jg)> = (<jtype>)<transWithCast(atype, exp, jg)>;\n";
@@ -1273,8 +1261,7 @@ JCode trans2Void(MuExp exp, JGenie jg)
    when getName(exp) in {"muOCall", "muCallJava", "muReturn0", "muReturn1"};
    
 // Expressions that only produce a value (and may throw, e.g., NoSuchField) but whose translation is
-// not a valid Java statement (e.g., it is wrapped in a cast): evaluate them and discard their value.
-// The variable is local to its own block, so multiple occurrences do not clash.
+// not a valid Java statement (e.g., it is wrapped in a cast).
 JCode trans2Void(MuExp exp, JGenie jg)
    = "{ final Object $discarded = <trans(exp, jg)>; }\n"
    when getName(exp) in {"muGetField", "muGuardedGetField", "muGetKwField", "muGuardedGetKwField",
@@ -1419,7 +1406,6 @@ JCode trans(muHasKwp(MuExp exp, str kwName), JGenie jg)
     = "<trans(exp, jg)>.asWithKeywordParameters().hasParameter(\"<unescape(kwName)>\")";
 
 JCode trans(muGetKwp(MuExp exp, AType atype, str kwpName, str moduleName), JGenie jg){
-   // The getter is declared in the module that declares the keyword field; fall back to the type's accessor
    getterAccessor = isEmpty(moduleName) ? jg.getATypeAccessor(atype) : prefix(moduleName, jg);
    if(acons(AType adtType, list[AType] _, list[Keyword] _) := atype){
         adtName = getUniqueADTName(adtType);
@@ -1432,7 +1418,6 @@ JCode trans(muGetKwp(MuExp exp, AType atype, str kwpName, str moduleName), JGeni
    } else {
         return "((<atype2javatype(atype)>)<trans(exp, jg)>.asWithKeywordParameters().getParameter(\"<unescape(kwpName)>\"))";
    }
-   //throw "muGetKwp: <atype>, <kwpName>";
 }
 // ---- muGetKwFieldFromConstructor
 

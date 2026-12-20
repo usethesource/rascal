@@ -19,6 +19,7 @@ extend util::Eval;
 @description{
 This function works under the assumption that the named module is available in the current execution environment.
 }
+@javaClass{org.rascalmpl.library.util.RunTests}
 @deprecated{Use ((createRascalRuntime)) for better efficiency/configurability.}
 list[TestResult] runTests(str moduleName, PathConfig pcfg=pathConfig()) {
     e = createRascalRuntime(pcfg=pcfg);

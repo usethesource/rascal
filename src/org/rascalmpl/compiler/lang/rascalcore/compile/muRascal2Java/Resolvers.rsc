@@ -613,7 +613,7 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
                 '";
 
     // The keyword parameters in the resolver's signature may come only from overloaded constructors
-    // The functions themselves (and hence the module interface and callers) have no keyword parameters:
+    // The functions themselves have no keyword parameters:
     // also generate a variant without keyword parameters that delegates to the above resolver.
     if(onlyGlobalFuns,
        contains(argTypes, kwpActuals),

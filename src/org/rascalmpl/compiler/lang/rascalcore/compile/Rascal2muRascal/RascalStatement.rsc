@@ -713,12 +713,7 @@ MuExp translateCatches(MuExp rethrow, MuExp thrown, list[Catch] catches, BTSCOPE
               if(translatableWithoutEnter(c.pattern)){
                   exp = translatePat(c.pattern, patType, thrown, btscopes, trBody, catch_code);
               } else {
-                  // The pattern may backtrack and then fails via `continue <ifname>`:
-                  // that label must be introduced by an enclosing muExists. Since a failing muExists just
-                  // terminates, execute catch_code afterwards when the pattern did not match.
                   if(noSequentialExit(trBody)){
-                      // The body always exits (return, throw, ...): reaching the end of the muExists
-                      // implies that the pattern did not match.
                       exp = muBlock([ muExists(ifname, translatePat(c.pattern, patType, thrown, btscopes, trBody, muBlock([]))),
                                       catch_code
                                     ]);
