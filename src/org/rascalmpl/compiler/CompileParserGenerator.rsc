@@ -32,7 +32,8 @@ import lang::rascalcore::compile::Compile;
 @synopsis{Compile the parser generator including all needed library modules}
 void main(loc rascalRepo = |project://rascal|, 
           loc generatedDir = rascalRepo + "generated",
-          loc license = |memory:///LICENSE|){
+          loc license = |memory:///LICENSE|,
+          bool includeTests = true) {
 
     pcfg = pathConfig(
         srcs                   = [ rascalRepo + "src/org/rascalmpl/library",
@@ -48,7 +49,8 @@ void main(loc rascalRepo = |project://rascal|,
     );
 
     ccfg = rascalCompilerConfig(pcfg)[verbose = true][logWrittenFiles=true][license=license];
-    msgs = compile(["lang::rascal::grammar::ParserGenerator"], ccfg);
+    tests = includeTests ? ["lang::rascal::grammar::tests::ParserGeneratorTests"] : [];
+    msgs = compile(["lang::rascal::grammar::ParserGenerator", *tests], ccfg);
     if(isEmpty(msgs)){
         println("ok");
     } else {
