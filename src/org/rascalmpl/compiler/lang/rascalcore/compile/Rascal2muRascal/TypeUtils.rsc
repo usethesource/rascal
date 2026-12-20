@@ -794,11 +794,24 @@ map[AType,set[AType]] collectNeededDefs(AType t){
         ( adt1 : syntaxRole == dataSyntax() ? adt_constructors1[adt1] : (my_grammar_rules[adt1]? ? {aprod(my_grammar_rules[adt1])} : {})
         | /adt:aadt(str _, list[AType] _, SyntaxRole syntaxRole) := base_t,
           adt1 := unset(uninstantiate(adt), "alabel")
+        );
 
-        )
-        +
-        (adt1 : adt_constructors1[adt1] | adt1 <- parameterized_uninstantiated_ADTs, adt1 in adt_constructors1)
-        ;
+    // Add the definitions of all ADTs and nonterminals that are reachable from the definitions so far,
+    // e.g. via the (keyword) fields of constructors
+    solve(my_definitions){
+        my_definitions =
+            my_definitions +
+            ( adt1 : syntaxRole == dataSyntax() ? (adt_constructors1[adt1] ? {})
+                                                : {aprod(my_grammar_rules[adt1])}
+            | /adt:aadt(str _, list[AType] _, SyntaxRole syntaxRole) := my_definitions,
+              adt1 := uninstantiate(unsetRec(adt)),
+              syntax_type ? syntaxRole != dataSyntax() : true,
+              !my_definitions[adt1]?,
+              syntaxRole == dataSyntax() || my_grammar_rules[adt1]?
+            );
+    }
+
+    my_definitions += (adt1 : adt_constructors1[adt1] | adt1 <- parameterized_uninstantiated_ADTs, adt1 in adt_constructors1);
 
     if(syntax_type){
      // Auxiliary rules for uses of instantiated parameterized nonterminals are never used, add them explicitly
@@ -809,19 +822,6 @@ map[AType,set[AType]] collectNeededDefs(AType t){
         if(!isEmpty(parameterized_uninstantiated_ADTs)){ // add generic parameter type Tree
             my_definitions += (treeType : {});
         }
-    }
-
-    solve(my_definitions){
-        my_definitions =
-            my_definitions +
-            ( adt1 : syntax_type ? {aprod(my_grammar_rules[adt1])}
-                                 : (adt_constructors1[adt1] ? {aprod(my_grammar_rules[adt1])})
-            | /adt:aadt(str _, list[AType] _, SyntaxRole syntaxRole) := my_definitions,
-              adt1 := uninstantiate(unsetRec(adt)),
-              syntax_type ? syntaxRole != dataSyntax() : true,
-              my_definitions[adt1]?,
-              my_grammar_rules[adt1]?
-            );
     }
 
     return my_definitions;
