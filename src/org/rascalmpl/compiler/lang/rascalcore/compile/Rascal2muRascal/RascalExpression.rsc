@@ -1589,7 +1589,7 @@ MuExp translateBool((Expression) `!<Expression exp>`, BTSCOPES btscopes, MuExp t
         case (Expression) `<Expression _> != <Expression _>`:
             return muIfExp(infix("equal", exp1), trueCont, falseCont);
         case (Expression) `<Pattern pat> := <Expression exp2>`:
-            return muIfExp(translateNoMatchOp(exp1, pat, exp2,  btscopes), trueCont, falseCont);
+            return muIfExp(translateMatchOp(exp1, pat, exp2,  btscopes), falseCont, trueCont);
         case (Expression) `<Pattern pat> !:= <Expression exp2>`:
             return muIfExp(translateMatchOp(exp1, pat, exp2,  btscopes), trueCont, falseCont);
         // case (Expression) `<Pattern pat> \<- <Expression exp2>`:
@@ -1788,14 +1788,11 @@ MuExp translate(e:(Expression) `<Pattern pat> !:= <Expression exp>`, BTSCOPES bt
     = translateNoMatchOp(e, pat, exp, btscopes);
 
 MuExp translateNoMatchOp(Expression e, Pattern pat, Expression exp,  BTSCOPES btscopes) {
-    my_btscope = btscopes[getLoc(e)];
-    return muNot(muExists(my_btscope.enter, translateMatch(pat, exp, btscopes, muSucceed(my_btscope.enter), muFail(my_btscope.\fail))));
+    return muIfExp(translateMatchOp(e, pat, exp, btscopes), muCon(false), muCon(true));
 }
 
 MuExp translateBool(e:(Expression) `<Pattern pat> !:= <Expression exp>`, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont){
-    my_btscope = btscopes[getLoc(e)];
-    return muNot(translateMatch(pat, exp, btscopes, trueCont, falseCont));
-    //return muNot(muExists(my_btscope.enter, translateMatch(pat, exp, btscopes, trueCont, falseCont)));
+    return muIfExp(translateMatchOp(e, pat, exp, getBTScopes(e, nextTmp("NOMATCH"))), falseCont, trueCont);
 }
 
 // -- generator expression ----------------------------------------------------
