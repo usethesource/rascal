@@ -49,6 +49,7 @@ void saveTModel(MODID moduleId, TModel tm, PathConfig pcfg) throws IO {
     if (<_, loc l> := getTPLWriteLoc(moduleId, pcfg)) {
         if (traceTPL) println("saveTModel: Saving `<tm.modelName>` to <l>...");
         writeTplFile(l, tm);
+        if (traceTPL) println("saveTModel: Saved TModel of <moduleId>...");
     } else {
         throw IO("Cannot find TPL location for <moduleId>");
     }
@@ -56,8 +57,9 @@ void saveTModel(MODID moduleId, TModel tm, PathConfig pcfg) throws IO {
 
 TModel loadTModel(MODID moduleId, PathConfig pcfg) throws IO {
     if (<true, loc l> := getTPLReadLoc(moduleId, pcfg)) {
-        if (traceTPL) println("loadTModel: Loading `<tm.modelName>` from <l>...");
+        if (traceTPL) println("loadTModel: Loading TModel of <moduleId>...");
         TModel tm = readTplFile(l);
+        if (traceTPL) println("loadTModel: Loaded `<tm.modelName>` from <l>...");
         validateRascalTplVersion(tm, l);
         return tm;
     } else {
@@ -122,8 +124,8 @@ private TplFiles tplFiles = TplFiles() {
     TModel(loc, datetime) accessIfNotMemoized = accessIfNotMemoizedNone;
 
     void TplFiles_write(loc l, TModel tm) {
-        if (traceTPL) println("writeTplFile: Written `<tm.modelName>` to <l>");
         writeBinaryValueFile(l, tm, optimizeSharing = true);
+        if (traceTPL) println("writeTplFile: Written `<tm.modelName>` to <l>");
         accessIfNotMemoized = TModel(loc _l, datetime _stamp) { return tm; };
         access(l, toStamp(l)); // Force caching through memoization
         accessIfNotMemoized = accessIfNotMemoizedNone; // Reset to ensure values referred to in the closure can be GC'ed
