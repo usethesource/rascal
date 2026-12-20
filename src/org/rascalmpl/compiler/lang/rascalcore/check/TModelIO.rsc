@@ -72,8 +72,7 @@ TModel loadTModel(MODID moduleId, PathConfig pcfg) throws IO {
 tuple[bool, loc] getTPLWriteLoc(MODID moduleId, PathConfig pcfg){
     assert isModuleId(moduleId) : "getTPLWriteLoc: <moduleId>";
     qualifiedModuleName = moduleId2moduleName(moduleId);
-    fileName = "<asFileName(qualifiedModuleName)>.tpl";
-    tplLoc = getGeneratedResourcesDir(qualifiedModuleName, pcfg) + fileName;
+    tplLoc = binFile(qualifiedModuleName, (pcfg.generatedResources ? pcfg.bin), fileConfig(targetRoot=getCompiledPackage(qualifiedModuleName, pcfg)));
     return <exists(tplLoc), tplLoc>;
 }
 
@@ -82,17 +81,15 @@ tuple[bool, loc] getTPLReadLoc(str qualifiedModuleName, PathConfig pcfg)
 
 tuple[bool, loc] getTPLReadLoc(MODID moduleId, PathConfig pcfg){
     assert isModuleId(moduleId) : "getTPLReadLoc: <moduleId>";
-    parts = split("/", moduleId.path);
-    parts = parts[0 .. size(parts)-1] + "$<parts[-1]>";
-    fileName = intercalate("/", parts) + ".tpl";
-    dirName = makeDirName(parts);
-
+    qualifiedModuleName = moduleId2moduleName(moduleId);
     for (loc dir <- [pcfg.generatedResources, pcfg.bin] + pcfg.libs){ // In a bin or lib directory?
-        fileLoc = dir + "<getCompiledPackage()>" + fileName;
-        if (exists(fileLoc)){
-           if (traceTPL) println("getTPLReadLoc: <moduleId> =\> <fileLoc>");
-           return <true, fileLoc>;
-        }
+        try {
+            fileLoc = binFile(qualifiedModuleName, dir, fileConfig(targetRoot=getCompiledPackage(qualifiedModuleName, pcfg)));
+            if (exists(fileLoc)){
+                if (traceTPL) println("getTPLReadLoc: <moduleId> =\> <fileLoc>");
+                return <true, fileLoc>;
+            }
+        } catch IO(_): { ; /* ignored; try the next folder */ }
     }
     return <false, |error:///|>;
 }
