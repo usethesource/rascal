@@ -633,6 +633,8 @@ JGenie makeJGenie(MuModule m,
                                     kwpTypeDecls += "$TS.declareKeywordParameter(<cname>,\"<kwpField.fieldType.alabel>\", <_getATypeAccessor(kwpField.fieldType)><atype2vtype(kwpField.fieldType, thisJGenie)>);\n";
                                 }
                             }
+                        } else if(acons(AType adtType, _, _) := s, isSyntaxType(adtType)){
+                            ; // Don't generate constructors for syntactic types: vallang constructors require an ADT
                         } else {
                             tdecls += "public final io.usethesource.vallang.type.Type <type2id[s]>;\t/*<s>*/\n";
                             tinits += "<type2id[s]> = <atype2vtype(s, thisJGenie)>;\n";
