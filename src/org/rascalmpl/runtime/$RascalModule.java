@@ -63,9 +63,11 @@ import org.rascalmpl.shell.CommandlineParser;
 import org.rascalmpl.types.DefaultRascalTypeVisitor;
 import org.rascalmpl.types.NonTerminalType;
 import org.rascalmpl.types.RascalTypeFactory;
+import org.rascalmpl.uri.ILogicalSourceLocationResolver;
 import org.rascalmpl.uri.SourceLocationURICompare;
 import org.rascalmpl.uri.URIResolverRegistry;
 import org.rascalmpl.uri.URIUtil;
+import org.rascalmpl.uri.jar.JarURIResolver;
 import org.rascalmpl.uri.project.ProjectURIResolver;
 import org.rascalmpl.uri.project.TargetURIResolver;
 import org.rascalmpl.values.IRascalValueFactory;
@@ -188,10 +190,66 @@ public abstract class $RascalModule {
 				reg.registerLogical(new ProjectURIResolver(root, projectName));
 				reg.registerLogical(new TargetURIResolver(root, projectName));
 			}
+
+			$registerRascalProject(reg);
 		}
 		catch (IOException e) {
 			$ERRWRITER.println("Test setup failed: " + e.getMessage());
 		}
+	}
+
+	/**
+	 * Tests from the Rascal standard library refer to files in the rascal project itself,
+	 * e.g. |project://rascal/src/org/rascalmpl/library/...|. Register project://rascal
+	 * (unless the environment already provides it) using the rascal runtime on the classpath:
+	 *
+	 * - when that is the target/classes folder of a source checkout, the checkout is the project root;
+	 * - otherwise (e.g., the rascal jar) the src/ folder is mapped to the root of the classpath entry,
+	 *   since non-Java resources from src/ are copied there.
+	 */
+	private static void $registerRascalProject(URIResolverRegistry reg) throws IOException {
+		var rascalPrj = URIUtil.correctLocation("project", "rascal", "");
+		if (reg.exists(rascalPrj)) {
+			return;
+		}
+
+		var runtime = PathConfig.resolveProjectOnClasspath("rascal");
+
+		if (reg.isDirectory(runtime)) {
+			var checkout = URIUtil.getParentLocation(URIUtil.getParentLocation(runtime));
+			if (reg.exists(URIUtil.getChildLocation(checkout, "src/org/rascalmpl/library"))) {
+				reg.registerLogical(new ProjectURIResolver(checkout, "rascal"));
+				return;
+			}
+		}
+		else {
+			runtime = JarURIResolver.jarify(runtime);
+		}
+
+		final var classpathRoot = runtime;
+		reg.registerLogical(new ILogicalSourceLocationResolver() {
+			@Override
+			public ISourceLocation resolve(ISourceLocation input) throws IOException {
+				if (!input.getAuthority().equalsIgnoreCase("rascal")) {
+					return null;
+				}
+				var path = input.getPath();
+				if (path.startsWith("/src/")) {
+					path = path.substring("/src".length());
+				}
+				return URIUtil.getChildLocation(classpathRoot, path);
+			}
+
+			@Override
+			public String scheme() {
+				return "project";
+			}
+
+			@Override
+			public String authority() {
+				return "rascal";
+			}
+		});
 	}
     @SuppressWarnings("unchecked")
     protected <T> T $initLibrary(String className) {
