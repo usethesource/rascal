@@ -319,7 +319,8 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
     resolver_arity_formal_types = size(resolver_formals_types);
     resolver_return_type = resolver_fun_type has ret ? resolver_fun_type.ret : resolver_fun_type.adt;
 
-    if(resolver_arity_formal_types == 0 && size(relevant_fun_defs + cons_defs) > 1
+    // Without arguments, only multiple constructors are ambiguous; functions are tried before a constructor (e.g., function NULL() and constructor NULL())
+    if(resolver_arity_formal_types == 0 && size(cons_defs) > 1
        || size(relevant_fun_defs) == 0
           && size(cons_defs) > 1
           && (  size(acons_fields) == 1
