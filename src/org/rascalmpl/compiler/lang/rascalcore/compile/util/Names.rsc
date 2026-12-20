@@ -159,12 +159,6 @@ str asBaseInterfaceName(str qname){
     return n >= 0 ? "$<qname[n+1 ..]>_$I" : "$<qname>_$I";
 }
 
-str asFileName(str qname){
-    qname = normalizeQName(qname);
-    n = findLast(qname, ".");
-    return n >= 0 ? "$<qname[n+1 ..]>" : "$<qname>";
-}
-
 str asADTName(str adtName)
     = "ADT_<asJavaName(adtName, completeId=false)>";
 

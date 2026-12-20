@@ -56,6 +56,7 @@ import Map;
 import Set;
 import String;
 import ValueIO;
+import util::PathConfig;
 import util::Reflective;
 
 import lang::rascalcore::compile::util::Names; // TODO: refactor, this is an undesired dependency on compile
