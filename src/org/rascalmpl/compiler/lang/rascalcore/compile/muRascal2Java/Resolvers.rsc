@@ -245,6 +245,8 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
         };
     nonlocal_fun_defs = toSet(nonlocal_fun_defs0);
     set[Define] relevant_fun_defs = local_fun_defs + nonlocal_fun_defs;
+    // Labeled alternatives of syntax definitions cannot be called as constructors
+    relevant_fun_defs = { def | def <- relevant_fun_defs, !(defType(AType tp) := def.defInfo && isConstructorAType(tp) && isSyntaxType(tp.adt)) };
     cons_defs = { cdef | cdef <- relevant_fun_defs, defType(AType tp) := cdef.defInfo, isConstructorAType(tp) };
 
     implementing_module = "";
