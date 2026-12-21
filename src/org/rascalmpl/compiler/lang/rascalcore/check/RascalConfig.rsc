@@ -248,6 +248,17 @@ AType rascalGetTypeInTypeFromDefine(Define containerDef, str selectorName, set[I
         return aloc();
     }
 
+    // TODO: Remove this special case when support for `Tree.top` is removed.
+    // (Exactly this special case was previously removed in PR #2551, commit
+    // 0512ae9c7dad195caa518225eb74892b59d06170; it was re-added for temporary
+    // backward-compatibility.)
+    if(   fieldId() in idRolesSel
+       && selectorName == "top"
+       && isTreeType(containerType)
+       ){
+        return containerType;
+    }
+
     for(kwf <- containerDef.defInfo.commonKeywordFields){
         if(prettyPrintName(kwf.name) == selectorName){
             return s.getType(kwf.\type);
