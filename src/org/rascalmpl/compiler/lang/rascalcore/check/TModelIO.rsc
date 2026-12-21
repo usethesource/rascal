@@ -49,7 +49,7 @@ void saveTModel(MODID moduleId, TModel tm, PathConfig pcfg) throws IO {
     if (<_, loc l> := getTPLWriteLoc(moduleId, pcfg)) {
         if (traceTPL) println("saveTModel: Saving `<tm.modelName>` to <l>...");
         writeTplFile(l, tm);
-        if (traceTPL) println("saveTModel: Saved TModel of <moduleId>...");
+        if (traceTPL) println("saveTModel: Saved TModel of <moduleId>");
     } else {
         throw IO("Cannot find TPL location for <moduleId>");
     }
@@ -59,7 +59,7 @@ TModel loadTModel(MODID moduleId, PathConfig pcfg) throws IO {
     if (<true, loc l> := getTPLReadLoc(moduleId, pcfg)) {
         if (traceTPL) println("loadTModel: Loading TModel of <moduleId>...");
         TModel tm = readTplFile(l);
-        if (traceTPL) println("loadTModel: Loaded `<tm.modelName>` from <l>...");
+        if (traceTPL) println("loadTModel: Loaded TModel of `<tm.modelName>` from <l>");
         validateRascalTplVersion(tm, l);
         return tm;
     } else {
