@@ -33,6 +33,7 @@ module lang::rascalcore::check::CollectExpression
 
 import lang::rascalcore::check::CollectOperators;
 import lang::rascalcore::check::CollectStatement;
+import lang::rascalcore::check::RascalConfig;
 
 import Map;
 import Node;
