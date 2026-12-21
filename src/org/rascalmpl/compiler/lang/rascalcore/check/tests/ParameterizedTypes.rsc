@@ -228,10 +228,59 @@ test bool circular()
  test bool circularBoundsViolated()
     = unexpectedType("bool strange(&A \<: &B \<: str _, &B \<: &A \<: num _) = false;");
 
-test bool issue3070()
+test bool issue3070a()
     = checkModuleOK("
         'module AliasedInstantiated
         'data D[&T] = d(&T t);
         'alias Hello = D[int];
+        'Hello h = d(1);
+    ");
+
+test bool issue3070b()
+    = checkModuleOK("
+        'module AliasedInstantiated
+        'data D[&T] = d(&T t);
+        'alias Hello[&T] = D[&T];
+        'Hello[int] h = d(1);
+    ");
+
+test bool issue3070c()
+    = checkModuleOK("
+        'module AliasedInstantiated
+        'data D[&T] = d(&T t);
+        'alias Hello[&T \<: num] = D[&T];
+        'Hello[int] h = d(1);
+    ");
+
+
+test bool issue3070d()
+    = unexpectedTypeInModule("
+        'module AliasedInstantiated
+        'data D[&T] = d(&T t);
+        'alias Hello[&T \<: num] = D[&T];
+        'Hello[str] h = d(1);
+    ");
+
+test bool issue3070e()
+    = unexpectedTypeInModule("
+        'module AliasedInstantiated
+        'data D[&T] = d(&T t);
+        'alias Hello[&T] = D[&T];
+        'Hello h = d(1);
+    ");
+
+test bool issue3070f()
+    = unexpectedTypeInModule("
+        'module AliasedInstantiated
+        'data D[&T] = d(&T t);
+        'alias Hello[&T] = D[&T];
+        'Hello[&T] h = d(1);
+    ");
+
+test bool issue3070g()
+    = unexpectedTypeInModule("
+        'module AliasedInstantiated
+        'data D[&T] = d(&T t);
+        'alias Hello[&T \<: int] = D[&T];
         'Hello h = d(1);
     ");

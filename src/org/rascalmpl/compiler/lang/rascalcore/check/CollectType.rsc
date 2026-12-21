@@ -433,14 +433,10 @@ void collect(current: (FunctionType) `<Type t> ( <{TypeArg ","}* tas> )`, Collec
 // ---- user defined type -----------------------------------------------------
 
 tuple[list[FailMessage] msgs, AType atype] handleUserType(QualifiedName n, AType baseType, Solver s){
-    if(aadt(adtName, _, _) := baseType){
-        nformals = size([p | p <- baseType.parameters, !s.isFullyInstantiated(p)]);
-        if(nformals > 0) return <[error(n, "Expected %v type parameter(s) for %q, found 0", nformals, adtName)], baseType>;
+    if(aadt(adtName, _, _) := baseType) {
         return <[], baseType>;
     } else if(aalias(aname, _, aliased) := baseType){
-        nformals = size([p | p <- baseType.parameters, !s.isFullyInstantiated(p)]);
         msgs = [];
-        if(nformals > 0) msgs += error(n, "Expected %v type parameter(s) for %q, found 0", nformals, aname);
         neededTypeParams = collectRascalTypeParams(aliased);
         if(!isEmpty(neededTypeParams))
            msgs += error(n, "Type variables in aliased type %t are unbound", aliased);
