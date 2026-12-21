@@ -1071,6 +1071,11 @@ void collect(current: (Expression) `<Expression expression> . <Name field>`, Col
                     s.report(error(expression, "Base expression `%s` of field selection should have a unique type, found %v", expression, ovls));
                 }
             }
+
+            // TODO: Remove this special case when support for `Tree.top` is removed
+            if (rascalNormalizeName("<field>") == "top" && isTreeType(expType)) {
+                s.addMessages([warning("Accesses of field `top` on values of type `Tree` are deprecated and will be reported as type errors in future releases", field.src)]);
+            }
             
             return fieldType;
         });
