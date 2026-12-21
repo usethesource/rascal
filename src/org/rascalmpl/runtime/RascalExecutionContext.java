@@ -75,6 +75,7 @@ public class RascalExecutionContext implements IRascalMonitor {
 			PathConfig pcfg, 
 			IDEServices ideServices
 			){
+		URIResolverRegistry reg = URIResolverRegistry.getInstance();
 		
 		currentModuleName = "UNDEFINED";
 		
@@ -83,7 +84,7 @@ public class RascalExecutionContext implements IRascalMonitor {
 		this.errwriter = errwriter;
 		
 		this.pcfg = pcfg == null ? new PathConfig() : pcfg;
-		ISourceLocation projectRoot = URIUtil.rootLocation("cwd");
+		ISourceLocation projectRoot = reg.resolveIfLogical(URIUtil.rootLocation("cwd"));
 		this.ideServices = ideServices == null ? new BasicIDEServices(errwriter, new NullRascalMonitor(), null, projectRoot) : ideServices;
 		$RVF = new RascalRuntimeValueFactory(this);
 		$TF = TypeFactory.getInstance();
@@ -93,7 +94,6 @@ public class RascalExecutionContext implements IRascalMonitor {
 		$TS = new TypeStore();
 		rascalSearchPath = new RascalSearchPath();
 		
-	    URIResolverRegistry reg = URIResolverRegistry.getInstance();
 		reg.registerLogical(new IDEProjectURIResolver(this.ideServices::resolveProjectLocation));
 		reg.registerLogical(new IDETargetURIResolver(this.ideServices::resolveProjectLocation));
 	}
