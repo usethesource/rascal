@@ -29,6 +29,21 @@ module lang::rascalcore::check::tests::DataDeclarationTCTests
 
 import lang::rascalcore::check::tests::StaticTestingUtils;
 
+// TODO: Remove this test when support for `Tree.top` is removed
+test bool EmulateTopFieldOnTreeValuesNoError() = checkModuleOK("
+    module EmulateTopFieldOnTreeValuesNoError
+        data Tree;
+        Tree getTop(Tree t) = t.top;
+    ");
+
+// TODO: Remove this test when support for `Tree.top` is removed
+test bool EmulateTopFieldOnTreeValuesYesWarning() = checkModuleAndFilter("
+    module EmulateTopFieldOnTreeValuesYesWarning
+        data Tree;
+        Tree getTop(Tree t) = t.top;
+    ",
+    ["Accesses of field `top` on values of type `Tree` are deprecated and will be reported as type errors in future releases"]);
+
 test bool UndefinedValue1() = uninitializedInModule("
     module lang::rascalcore::check::tests::StaticTestingUtilsTests
         data Bool = btrue() | bfalse() | band(Bool left, Bool right) | bor(Bool left, Bool right);  
