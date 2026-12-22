@@ -107,12 +107,12 @@ private TModel readTplFile(loc l) {
 private type[TModel] ReifiedTModel = #TModel; // Precomputed for efficiency
 
 private FileCache[TModel] tplFiles = newFileCache(
-    // Writer
+    // Default writer of TPL files
     void(loc l, TModel tm) { 
         writeBinaryValueFile(l, tm, optimizeSharing = true);
         if (traceTPL) println("writeTplFile: Written `<tm.modelName>` to <l>");
     },
-    // Reader
+    // Default reader of TPL files
     TModel(loc l) {
         TModel tm = readBinaryValueFile(ReifiedTModel, l);
         if (traceTPL) println("readTplFile: Read `<tm.modelName>` from <l>");
@@ -127,9 +127,9 @@ Representation of a collection of files. The contents of the files in the
 collection are represented as `&T` values and cached through memoization.
 }
 data FileCache[&T] = cache(
-    void(loc, &T) write,
+    void(loc, &T) write, // Use default writer
     void(loc, &T, FileCacheWriter[&T]) writeWithWriter,
-    &T(loc) read,
+    &T(loc) read, // Use default reader
     &T(loc, FileCacheReader[&T]) readWithReader
 );
 

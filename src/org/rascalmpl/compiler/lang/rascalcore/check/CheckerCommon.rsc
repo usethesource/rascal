@@ -231,7 +231,9 @@ bool tplOutdated(MODID moduleId, ModuleStatus ms){
 }
 
 private FileCache[start[Module]] rscFiles = newFileCache(
-    void(loc _l, start[Module] _pt) { return; }, // Never write parse trees
+    // Default writer of RSC files
+    void(loc _l, start[Module] _pt) { return; }, // Never write
+    // Default reader of RSC files
     parseModuleWithSpaces
 );
 
