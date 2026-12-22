@@ -199,6 +199,7 @@ public abstract class AbstractCommandlineTool {
                     rel = URIUtil.changeExtension(rel, "");
                     var mod = rel.getPath().substring(1).replaceAll("/", "::");
                     modNames.insert(vf.string(mod));
+                    break;
                 }
             }
         }
