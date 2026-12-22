@@ -205,13 +205,13 @@ JCode transPrim("greater", AType r, [AType a, AType b], [str x, str y], JGenie j
 JCode transPrim("greater", abool(), [astr(), astr()], [str x, str y], JGenie jg)        = "$astr_lessequal_astr(<x>,<y>).not()"; 
 JCode transPrim("greater", abool(), [adatetime(), adatetime()], [str x, str y], JGenie jg)         
                                                                                         = "$adatetime_lessequal_adatetime(<x>,<y>).not()"; 
-JCode transPrim("greater", abool(), [aloc(), aloc()], [str x, str y], JGenie jg)        = "$aloc_lessequal_aloc(<x>,<y>).not()"; 
-JCode transPrim("greater", abool(), [AType a, AType b], [str x, str y], JGenie jg)      = "$atuple_lessequal_atuple(<x>,<y>).not()"      when isTupleAType(a), isTupleAType(b);
-JCode transPrim("greater", abool(), [AType a, AType b], [str x, str y], JGenie jg)      = "$anode_lessequal_anode(<x>,<y>).not()"        when isNodeAType(a), isNodeAType(b);
-JCode transPrim("greater", abool(), [AType a, AType b], [str x, str y], JGenie jg)      = "$alist_lessequal_alist(<x>,<y>).not()"        when isListLikeType(a), isListLikeType(b);
-JCode transPrim("greater", abool(), [AType a, AType b], [str x, str y], JGenie jg)      = "$aset_lessequal_aset(<x>,<y>).not()"          when isSetLikeType(a), isSetLikeType(b);
-JCode transPrim("greater", abool(), [AType a, AType b], [str x, str y], JGenie jg)      = "$amap_lessequal_amap(<x>,<y>).not()"          when isMapAType(a), isMapAType(b);
-JCode transPrim("greater", abool(), [AType a, AType b], [str x, str y], JGenie jg)      = "$lessequal(<x>,<y>).not()"                    when isValueAType(a), isValueAType(b);
+JCode transPrim("greater", abool(), [aloc(), aloc()], [str x, str y], JGenie jg)        = "$greater(<x>,<y>)"; 
+JCode transPrim("greater", abool(), [AType a, AType b], [str x, str y], JGenie jg)      = "$atuple_greater_atuple(<x>,<y>)"      when isTupleAType(a), isTupleAType(b);
+JCode transPrim("greater", abool(), [AType a, AType b], [str x, str y], JGenie jg)      = "$greater(<x>,<y>)"        when isNodeAType(a), isNodeAType(b);
+JCode transPrim("greater", abool(), [AType a, AType b], [str x, str y], JGenie jg)      = "$greater(<x>,<y>)"        when isListLikeType(a), isListLikeType(b);
+JCode transPrim("greater", abool(), [AType a, AType b], [str x, str y], JGenie jg)      = "$greater(<x>,<y>)"          when isSetLikeType(a), isSetLikeType(b);
+JCode transPrim("greater", abool(), [AType a, AType b], [str x, str y], JGenie jg)      = "$greater(<x>,<y>)"          when isMapAType(a), isMapAType(b);
+JCode transPrim("greater", abool(), [AType a, AType b], [str x, str y], JGenie jg)      = "$greater(<x>,<y>)"                    when isValueAType(a), isValueAType(b);
 
 
 // ---- greaterequal ----------------------------------------------------------
@@ -222,13 +222,13 @@ JCode transPrim("greaterequal", AType r, [AType a, AType b], [str x, str y], JGe
 JCode transPrim("greaterequal", abool(), [astr(), astr()], [str x, str y], JGenie jg)    = "$astr_less_astr(<x>,<y>).not()"; 
 JCode transPrim("greaterequal", abool(), [adatetime(), adatetime()], [str x, str y], JGenie jg)         
                                                                                          = "$adatetime_less_adatetime(<x>,<y>).not()"; 
-JCode transPrim("greaterequal", abool(), [aloc(), aloc()], [str x, str y], JGenie jg)    = "$aloc_less_aloc(<x>,<y>).not()"; 
-JCode transPrim("greaterequal", abool(), [AType a, AType b], [str x, str y], JGenie jg)  = "$atuple_less_atuple(<x>,<y>).not()"          when isTupleAType(a), isTupleAType(b); 
-JCode transPrim("greaterequal", abool(), [AType a, AType b], [str x, str y], JGenie jg)  = "$anode_less_anode(<x>,<y>).not()"            when isNodeAType(a), isNodeAType(b); 
-JCode transPrim("greaterequal", abool(), [AType a, AType b], [str x, str y], JGenie jg)  = "$alist_less_alist(<x>,<y>).not()"            when isListLikeType(a), isListLikeType(b); 
-JCode transPrim("greaterequal", abool(), [AType a, AType b], [str x, str y], JGenie jg)  = "$aset_less_aset(<x>,<y>).not()"              when isSetLikeType(a), isSetLikeType(b); 
-JCode transPrim("greaterequal", abool(), [AType a, AType b], [str x, str y], JGenie jg)  = "$amap_less_amap(<x>,<y>).not()"              when isMapAType(a), isMapAType(b);  
-JCode transPrim("greaterequal", abool(), [AType a, AType b], [str x, str y], JGenie jg)  = "$less(<x>,<y>).not()"                        when isValueAType(a), isValueAType(b);  
+JCode transPrim("greaterequal", abool(), [aloc(), aloc()], [str x, str y], JGenie jg)    = "$greaterequal(<x>,<y>)"; 
+JCode transPrim("greaterequal", abool(), [AType a, AType b], [str x, str y], JGenie jg)  = "$atuple_greaterequal_atuple(<x>,<y>)"          when isTupleAType(a), isTupleAType(b); 
+JCode transPrim("greaterequal", abool(), [AType a, AType b], [str x, str y], JGenie jg)  = "$greaterequal(<x>,<y>)"            when isNodeAType(a), isNodeAType(b); 
+JCode transPrim("greaterequal", abool(), [AType a, AType b], [str x, str y], JGenie jg)  = "$greaterequal(<x>,<y>)"            when isListLikeType(a), isListLikeType(b); 
+JCode transPrim("greaterequal", abool(), [AType a, AType b], [str x, str y], JGenie jg)  = "$greaterequal(<x>,<y>)"              when isSetLikeType(a), isSetLikeType(b); 
+JCode transPrim("greaterequal", abool(), [AType a, AType b], [str x, str y], JGenie jg)  = "$greaterequal(<x>,<y>)"              when isMapAType(a), isMapAType(b);  
+JCode transPrim("greaterequal", abool(), [AType a, AType b], [str x, str y], JGenie jg)  = "$greaterequal(<x>,<y>)"                        when isValueAType(a), isValueAType(b);  
 
 // has
 // has_field

@@ -2461,95 +2461,94 @@ public abstract class $RascalModule {
 		return Rascal_FALSE;
 	}
 
+	// left > right  ==  right < left;  left >= right  ==  right <= left (tuples of different arity are comparable)
+	protected final IBool $atuple_greater_atuple(final ITuple left, final ITuple right) {
+		return $atuple_less_atuple(right, left);
+	}
+
+	protected final IBool $atuple_greaterequal_atuple(final ITuple left, final ITuple right) {
+		return $atuple_lessequal_atuple(right, left);
+	}
+
+	// Tuples are ordered lexicographically (as in the interpreter): the first position where the elements
+	// differ decides; when one tuple is a prefix of the other, the shorter one is smaller.
 	protected final IBool $atuple_less_atuple(final ITuple left, final ITuple right) {
 		int leftArity = left.arity();
 		int rightArity = right.arity();
 
 		for (int i = 0; i < Math.min(leftArity, rightArity); i++) {
-			Object result;
-			if(leftArity < rightArity || i < leftArity - 1)
-				result = $equal(left.get(i), right.get(i));
-			else
-				result = $less(left.get(i), right.get(i));
-
-			if(!((IBool)result).getValue()){
+			IValue l = left.get(i);
+			IValue r = right.get(i);
+			if($less(l, r).getValue()){
+				return Rascal_TRUE;
+			}
+			if(!((IBool)$equal(l, r)).getValue()){
 				return Rascal_FALSE;
 			}
 		}
 
-		return $RVF.bool(leftArity <= rightArity);
+		return $RVF.bool(leftArity < rightArity);
 	}
 
-	protected final IBool $anode_less_anode(final INode left, final INode right) {
+	// Ordering of nodes (as in the interpreter): first on name, then on arity (fewer arguments is smaller),
+	// then lexicographically on the arguments, and finally on the keyword parameters.
+	// Result: -1 (left < right), 0 (left == right), or 1 (not left <= right).
+	private int $anode_compare(final INode left, final INode right) {
 		int compare = left.getName().compareTo(right.getName());
-
-		if (compare <= -1) {
-			return Rascal_TRUE;
+		if (compare != 0) {
+			return compare < 0 ? -1 : 1;
 		}
-
-		if (compare >= 1){
-			return Rascal_FALSE;
-		}
-
-		// if the names are not ordered, then we order lexicographically on the arguments:
 
 		int leftArity = left.arity();
 		int rightArity = right.arity();
+		if (leftArity != rightArity) {
+			return leftArity < rightArity ? -1 : 1;
+		}
 
-		Object result =  Rascal_FALSE;
-		for (int i = 0; i < Math.min(leftArity, rightArity); i++) {
-
-			if(leftArity < rightArity || i < leftArity - 1)
-				result = $lessequal(left.get(i), right.get(i));
-			else
-				result = $less(left.get(i), right.get(i));
-
-			if(!((IBool)result).getValue()){
-				return Rascal_FALSE;
+		for (int i = 0; i < leftArity; i++) {
+			int c = $element_compare(left.get(i), right.get(i));
+			if (c != 0) {
+				return c;
 			}
 		}
 
-		if (!left.mayHaveKeywordParameters() && !right.mayHaveKeywordParameters()) {
-//			if (left.asAnnotatable().hasAnnotations() || right.asAnnotatable().hasAnnotations()) {
-//				// bail out 
-//				return Rascal_FALSE;
-//			}
+		boolean leftHasParams = left.mayHaveKeywordParameters() && left.asWithKeywordParameters().hasParameters();
+		boolean rightHasParams = right.mayHaveKeywordParameters() && right.asWithKeywordParameters().hasParameters();
+		if (!leftHasParams && rightHasParams) {
+			return -1;
 		}
-
-		if (!left.asWithKeywordParameters().hasParameters() && right.asWithKeywordParameters().hasParameters()) {
-			return Rascal_TRUE;
+		if (leftHasParams && !rightHasParams) {
+			return 1;
 		}
-
-		if (left.asWithKeywordParameters().hasParameters() && !right.asWithKeywordParameters().hasParameters()) {
-			return Rascal_FALSE;
-		}
-
-		if (left.asWithKeywordParameters().hasParameters() && right.asWithKeywordParameters().hasParameters()) {
+		if (leftHasParams && rightHasParams) {
 			Map<String, IValue> paramsLeft = left.asWithKeywordParameters().getParameters();
 			Map<String, IValue> paramsRight = right.asWithKeywordParameters().getParameters();
-			if (paramsLeft.size() < paramsRight.size()) {
-				return Rascal_TRUE;
+			if (paramsLeft.size() != paramsRight.size()) {
+				return paramsLeft.size() < paramsRight.size() ? -1 : 1;
 			}
-			if (paramsLeft.size() > paramsRight.size()) {
-				return Rascal_FALSE;
+			if (!paramsRight.keySet().equals(paramsLeft.keySet())) {
+				return paramsRight.keySet().containsAll(paramsLeft.keySet()) ? -1 : 1;
 			}
-			if (paramsRight.keySet().containsAll(paramsLeft.keySet()) && !paramsRight.keySet().equals(paramsLeft.keySet())) {
-				return Rascal_TRUE;
-			}
-			if (paramsLeft.keySet().containsAll(paramsLeft.keySet()) && !paramsRight.keySet().equals(paramsLeft.keySet())) {
-				return Rascal_FALSE;
-			}
-			//assert paramsLeft.keySet().equals(paramsRight.keySet());
-			for (String k: paramsLeft.keySet()) {
-				result = $less(paramsLeft.get(k), paramsRight.get(k));
-
-				if(!((IBool)result).getValue()){
-					return Rascal_FALSE;
+			for (String k : paramsLeft.keySet()) {
+				int c = $element_compare(paramsLeft.get(k), paramsRight.get(k));
+				if (c != 0) {
+					return c;
 				}
 			}
 		}
+		return 0;
+	}
 
-		return $RVF.bool((leftArity < rightArity) || ((IBool)result).getValue());
+	// Compare two elements: -1 (left < right), 0 (left == right), or 1 (not left <= right)
+	private int $element_compare(final IValue left, final IValue right) {
+		if ($less(left, right).getValue()) {
+			return -1;
+		}
+		return $equal(left, right).getValue() ? 0 : 1;
+	}
+
+	protected final IBool $anode_less_anode(final INode left, final INode right) {
+		return $RVF.bool($anode_compare(left, right) < 0);
 	}
 
 	protected final IBool $alist_less_alist(final IList left, final IList right) {
@@ -2577,6 +2576,18 @@ public abstract class $RascalModule {
 	}
 
 	// ---- lessequal ---------------------------------------------------------
+
+	// `left > right` is `right < left` and `left >= right` is `right <= left` (as in the interpreter).
+	// Note that `!(left <= right)` is only correct for total orders: for partial orders (tuples, lists, sets, maps,
+	// nodes, locations) and for incomparable values both `<=` and `>` can be false.
+	// (The arguments are passed in source order so that they are evaluated from left to right.)
+	protected final IBool $greater(final IValue left, final IValue right){
+		return $less(right, left);
+	}
+
+	protected final IBool $greaterequal(final IValue left, final IValue right){
+		return $lessequal(right, left);
+	}
 
 	protected final IBool $lessequal(final IValue left, final IValue right){
 
@@ -2676,36 +2687,6 @@ public abstract class $RascalModule {
 			}
 			});
 
-
-//		switch (ToplevelType.getToplevelType(leftType)) {
-//		// TODO: is this really faster than a TypeVisitor?? No because getTopLevelType includes a TypeVisitor itself.
-//		// TODO: check type of right
-//		case BOOL:
-//			return $abool_lessequal_abool((IBool)left, (IBool)right);
-//		case STR:
-//			return $astr_lessequal_astr((IString)left, (IString)right);
-//		case DATETIME:
-//			return $adatetime_lessequal_adatetime((IDateTime)left, (IDateTime)right);
-//		case LOC:
-//			return $aloc_lessequal_aloc((ISourceLocation)left, (ISourceLocation)right);
-//		case LIST:
-//		case LREL:
-//			return $alist_lessequal_alist((IList)left, (IList)right);
-//		case SET:
-//		case REL:
-//			return $aset_lessequal_aset((ISet)left, (ISet)right);
-//		case MAP:
-//			return $amap_lessequal_amap((IMap)left, (IMap)right);
-//		case CONSTRUCTOR:
-//		case NODE:
-//			return $anode_lessequal_anode((INode)left, (INode)right);
-//		case ADT:
-//			return aadt_lessequal_aadt((IAbstractDataType)left, right);
-//		case TUPLE:
-//			return $atuple_lessequal_atuple((ITuple)left, (ITuple)right);
-//		default:
-//			throw new InternalCompilerError("less: unexpected type " + leftType);
-//		}
 	}
 	
 	protected final IBool $aint_lessequal_aint(final IInteger a, final IInteger b) {
@@ -2825,35 +2806,21 @@ public abstract class $RascalModule {
 	}
 
 	protected final IBool $anode_lessequal_anode(final INode left, final INode right) {
-		int compare = left.getName().compareTo(right.getName());
-
-		if (compare <= -1) {
-			return Rascal_TRUE;
-		}
-
-		if (compare >= 1){
-			return Rascal_FALSE;
-		}
-
-		// if the names are not ordered, then we order lexicographically on the arguments:
-
-		int leftArity = left.arity();
-		int rightArity = right.arity();
-
-		for (int i = 0; i < Math.min(leftArity, rightArity); i++) {
-			if(!$lessequal(left.get(i), right.get(i)).getValue()){
-				return Rascal_FALSE;
-			}
-		}
-		return $RVF.bool(leftArity <= rightArity);
+		return $RVF.bool($anode_compare(left, right) <= 0);
 	}
 
+	// Lexicographic, see $atuple_less_atuple
 	protected final IBool $atuple_lessequal_atuple(final ITuple left, final ITuple right) {
 		int leftArity = left.arity();
 		int rightArity = right.arity();
 
-		for (int i = 0; i < Math.min(leftArity, rightArity); i++) {			
-			if(!$lessequal(left.get(i), right.get(i)).getValue()){
+		for (int i = 0; i < Math.min(leftArity, rightArity); i++) {
+			IValue l = left.get(i);
+			IValue r = right.get(i);
+			if($less(l, r).getValue()){
+				return Rascal_TRUE;
+			}
+			if(!((IBool)$equal(l, r)).getValue()){
 				return Rascal_FALSE;
 			}
 		}
