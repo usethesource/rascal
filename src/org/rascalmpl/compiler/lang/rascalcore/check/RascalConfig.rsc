@@ -267,6 +267,16 @@ AType rascalGetTypeInTypeFromDefine(Define containerDef, str selectorName, set[I
     throw NoBinding();
 }
 
+// TODO: Remove this function (+ calls) when support for `Tree.top` is removed.
+void(Solver) reportWarningForTopOnTree(value container, Name field) {
+    return void(Solver s) {
+        AType containerType = s.getType(container);
+        if (rascalNormalizeName("<field>") == "top" && s.subtype(containerType, treeType) && !(containerType is \start)) {
+            s.report(warning(field.src, "Accesses of field `top` on values of type `Tree` are deprecated and will be reported as type errors in the future. See the release notes for details."));
+        }
+    };
+}
+
 AType rascalGetTypeInNamelessType(AType containerType, Tree selector, loc scope, Solver s){
     //println("rascalGetTypeInNamelessType: <containerType>, <selector>, <scope>");
     return computeFieldType(containerType, selector, scope, s);

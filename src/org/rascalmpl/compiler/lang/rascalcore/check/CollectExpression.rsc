@@ -1060,6 +1060,7 @@ void collect(current: (Expression) `<Expression e> [ <OptionalExpression ofirst>
 
 void collect(current: (Expression) `<Expression expression> . <Name field>`, Collector c){
     c.useViaType(expression, field, {fieldId(), keywordFieldId()});
+    c.require("", current, [expression], reportWarningForTopOnTree(expression, field)); // TODO: Remove when support for `Tree.top` is removed
     c.calculate("field access", current, [expression, field],
         AType(Solver s){
             expType = s.getType(expression);
@@ -1071,11 +1072,6 @@ void collect(current: (Expression) `<Expression expression> . <Name field>`, Col
                 if(any(ov1 <- ovls, ov2 <- ovls, ov1 != ov2, !comparable(ov1, ov2))){
                     s.report(error(expression, "Base expression `%s` of field selection should have a unique type, found %v", expression, ovls));
                 }
-            }
-
-            // TODO: Remove this special case when support for `Tree.top` is removed
-            if (rascalNormalizeName("<field>") == "top" && isTreeType(expType)) {
-                s.addMessages([warning("Accesses of field `top` on values of type `Tree` are deprecated and will be reported as type errors in future releases", field.src)]);
             }
             
             return fieldType;
@@ -1089,6 +1085,7 @@ void collect(current: (Expression) `<Expression expression> . <Name field>`, Col
 void collect(current:(Expression) `<Expression expression> [ <Name field> = <Expression repl> ]`, Collector c){
     scope = c.getScope();
     //c.use(field, {fieldId(), keywordFieldId()});
+    c.require("", current, [expression], reportWarningForTopOnTree(expression, field)); // TODO: Remove when support for `Tree.top` is removed
     c.calculate("field update of `<field>`", current, [expression, repl],
         AType(Solver s){
                 expType = s.getType(expression);
