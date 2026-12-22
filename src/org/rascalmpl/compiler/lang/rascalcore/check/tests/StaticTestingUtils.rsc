@@ -326,7 +326,9 @@ list[str] unexpectedTypeMsgs = [
 		"Expected a binary relation, found _",
 		"Constructor _ is overloaded",
 		"Expression _ is overloaded",
-		"Base expression _ of field selection should have a unique type"
+		"Base expression _ of field selection should have a unique type",
+		"Type variables in aliased type _ are unbound",
+		"Unresolved type for parameterized type with parameters"
 ];
 
 bool unexpectedTypeInModule(str moduleText, PathConfig pathConfig = getDefaultTestingPathConfig())
