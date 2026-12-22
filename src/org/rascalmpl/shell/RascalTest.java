@@ -124,11 +124,12 @@ public class RascalTest extends AbstractCommandlineTool {
             }
 
             // run only the selected modules and not imported ones to avoid race conditions on the output xml files
-            return modNames.stream()
+
+            return (int) modNames.stream()
                 .map(IString.class::cast)
-                .map(modName -> eval.runTests(monitor, Optional.of(modName.getValue())))
-                .anyMatch(x -> !x)
-                ? 1 : 0;
+                .map(modName -> eval.runTests(monitor, Optional.of(modName.getValue()))) // returns true if all tests in the module passed
+                .filter(x -> !x)
+                .count();
         }
         catch (Throw e) {
             try {
