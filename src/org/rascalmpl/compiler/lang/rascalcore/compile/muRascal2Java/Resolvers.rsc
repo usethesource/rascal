@@ -387,17 +387,24 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
     bool isBeforeLP(loc a, loc b)
         = isBefore(a in logical2physical ? logical2physical[a] : a, b in logical2physical ? logical2physical[b] : b);
 
+    // Order in which alternatives are tried:
+    // functions before constructors, non-default before default functions, and within these groups:
+    // functions in the current module before imported/extended ones, functions in an extending module
+    // before those in the extended module, and functions in the same module in textual order.
     bool funBeforeExtendedBeforeDefaultBeforeConstructor(Define a, Define b){
-        return    a != b
-               && defType(AType ta) := a.defInfo
-               && defType(AType tb) := b.defInfo
-               && isFunctionAType(ta)
-               && (isConstructorAType(tb)
-                  || !ta.isDefault && tb.isDefault
-                  || <a.scope, b.scope> in extends
-                  || isBeforeLP(a.defined, b.defined)
-                  )
-               ;
+        if(a == b) return false;
+        if(defType(AType ta) := a.defInfo, defType(AType tb) := b.defInfo){
+            if(isConstructorAType(ta) != isConstructorAType(tb)) return isConstructorAType(tb);
+            if(ta.isDefault != tb.isDefault) return tb.isDefault;
+        }
+        aLocal = a in local_fun_defs;
+        bLocal = b in local_fun_defs;
+        if(aLocal != bLocal) return aLocal;
+
+        if(<a.scope, b.scope> in extends) return true;
+        if(<b.scope, a.scope> in extends) return false;
+
+        return isBeforeLP(a.defined, b.defined);
     }
 
     sorted_relevant_fun_defs = sort(relevant_fun_defs, funBeforeExtendedBeforeDefaultBeforeConstructor);
