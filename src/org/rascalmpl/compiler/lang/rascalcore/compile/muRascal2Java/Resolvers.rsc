@@ -527,9 +527,10 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
                     handleDef(def);
             }
         }
-        for(def <- sorted_default_fun_defs){
-            handleDef(def);
-        }
+    }
+    // Default functions are tried after all non-default ones (also for functions without arguments)
+    for(def <- sorted_default_fun_defs){
+        handleDef(def);
     }
 
     // Process all constructors
