@@ -126,7 +126,7 @@ private FileCache[TModel] tplFiles = newFileCache(
 Representation of a collection of files. The contents of the files in the
 collection are represented as `&T` values and cached through memoization.
 }
-data FileCache[&T] = cache(
+data FileCache[&T] = files(
     void(loc, &T) write, // Use default writer
     void(loc, &T, FileCacheWriter[&T]) writeWithWriter,
     &T(loc) read, // Use default reader
@@ -174,5 +174,5 @@ FileCache[&T] newFileCache(FileCacheWriter[&T] defaultWriter, FileCacheReader[&T
         return lastModified(l);
     }
 
-    return FileCache::cache(FileCache_write, FileCache_writeWithWriter, FileCache_read, FileCache_readWithReader);
+    return FileCache::files(FileCache_write, FileCache_writeWithWriter, FileCache_read, FileCache_readWithReader);
 }
