@@ -1388,7 +1388,9 @@ JCode getVarKwp(var:muVarKwp(str name, loc fuid, AType atype),  JGenie jg){
     fun = jg.getFunction();
     if(var in fun.externalRefs){
         return varName(var);
-    } else if(isCapturedKwp(var, fun)){
+    } else if(isCapturedKwp(var, fun) && !translatingKwpDefaults){
+        // Note: the default of one keyword parameter may refer to another one; these defaults are computed
+        // before the ValueRefs for captured keyword parameters are declared (and nothing can have assigned them yet)
         return "((<atype2javatype(atype)>) <varName(var, jg)>.getValue())";
     } else {
         return kwpLookup(name, atype);
