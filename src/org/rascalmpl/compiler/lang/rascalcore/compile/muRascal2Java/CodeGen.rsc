@@ -426,6 +426,11 @@ tuple[str argTypes, str constantKwpDefaults, str constantKwpDefaultsInit, str no
             }
          }
          translatingKwpDefaults = false;
+         // Keyword parameters that are referred to by inner functions are shared with them via a ValueRef
+         for(muVarKwp(str name, loc _, AType tp) <- sort(capturedKwps(fun))){
+            jtype = atype2javatype(tp);
+            nonConstantKwpDefaults += "final ValueRef\<<jtype>\> <asJavaName(name)> = <newValueRef(name, jtype, kwpLookup(name, tp), jg)>;\n";
+         }
     } else if(!isGlobalScope(fun.scopeIn) /*&& !isClosureName(fun.name)*/){
         ;
     }
@@ -1365,22 +1370,37 @@ JCode trans(var:muVarKwp(str name, loc fuid, AType atype),  JGenie jg){
     }
 }
 
+// The keyword parameters of fun that are referred to by inner functions of fun (one per name)
+set[MuExp] capturedKwps(MuFunction fun){
+    captured = { var | MuFunction inner <- range(muFunctions), inner.funId != fun.funId, var:muVarKwp(_, fuid, _) <- inner.externalRefs, fuid == fun.funId };
+    return { getOneFrom({ v | v <- captured, v.name == name }) | str name <- { v.name | v <- captured } };
+}
+
+// Is keyword parameter var (declared in fun) referred to by an inner function of fun?
+bool isCapturedKwp(MuExp var, MuFunction fun)
+    = var.fuid == fun.funId && any(v <- capturedKwps(fun), v.name == var.name);
+
+// Lookup of a keyword parameter in the function that declares it
+str kwpLookup(str name, AType atype)
+    = "((<atype2javatype(atype)>) ($kwpActuals.containsKey(\"<unescape(name)>\") ? $kwpActuals.get(\"<unescape(name)>\") : $kwpDefaults.get(\"<unescape(name)>\")))";
+
 JCode getVarKwp(var:muVarKwp(str name, loc fuid, AType atype),  JGenie jg){
     fun = jg.getFunction();
     if(var in fun.externalRefs){
         return varName(var);
+    } else if(isCapturedKwp(var, fun)){
+        return "((<atype2javatype(atype)>) <varName(var, jg)>.getValue())";
     } else {
-        return "((<atype2javatype(atype)>) ($kwpActuals.containsKey(\"<unescape(name)>\") ? $kwpActuals.get(\"<unescape(name)>\") : $kwpDefaults.get(\"<unescape(name)>\")))";
+        return kwpLookup(name, atype);
     }
 }
 
 JCode getExternalAsArg(var:muVarKwp(str name, loc fuid, AType atype), loc scopeIn, JGenie jg){
     fun = jg.getFunction();
-    if(var in fun.externalRefs){
+    if(var in fun.externalRefs || isCapturedKwp(var, fun)){
         return varName(var);
     } else {
-        return 
-            newValueRef(name, atype2javatype(atype), "((<atype2javatype(atype)>) ($kwpActuals.containsKey(\"<unescape(name)>\") ? $kwpActuals.get(\"<unescape(name)>\") : $kwpDefaults.get(\"<unescape(name)>\")))", jg);
+        return newValueRef(name, atype2javatype(atype), kwpLookup(name, atype), jg);
     }
 }
 
@@ -1394,9 +1414,20 @@ JCode getExternalAsArg(var:muVar(str name, loc fuid, int pos, AType atype, IdRol
 JCode trans(muIsVarKwpDefined(muVarKwp(str name, loc fuid, AType atype)),  JGenie jg)
     = "$kwpActuals.containsKey(\"<unescape(name)>\")";
     
-JCode trans(muAssign(muVarKwp(str name, loc fuid, AType atype), MuExp exp), JGenie jg)
-    = jg.getFunction().funId == fuid ? "$kwpActuals.put(\"<unescape(name)>\", <trans(exp, jg)>);\n"
-                               : "<unescape(name)>.setValue(<trans(exp, jg)>);\n";
+JCode trans(muAssign(var:muVarKwp(str name, loc fuid, AType atype), MuExp exp), JGenie jg){
+    fun = jg.getFunction();
+    if(fun.funId != fuid){
+        return "<unescape(name)>.setValue(<trans(exp, jg)>);\n";
+    }
+    if(isCapturedKwp(var, fun)){
+        // Shared with inner functions: update the ValueRef (and the actuals, for muIsVarKwpDefined)
+        tmp = jg.newTmp("kwp");
+        return "<atype2javatype(atype)> <tmp> = (<atype2javatype(atype)>)(<trans(exp, jg)>);
+               '$kwpActuals.put(\"<unescape(name)>\", <tmp>);
+               '<varName(var, jg)>.setValue(<tmp>);\n";
+    }
+    return "$kwpActuals.put(\"<unescape(name)>\", <trans(exp, jg)>);\n";
+}
 
 JCode trans(muIsKwpConstructorDefined(MuExp exp, str kwpName), JGenie jg)
     = "<trans(exp, jg)>.asWithKeywordParameters().hasParameter(\"<unescape(kwpName)>\")";
@@ -1848,8 +1879,12 @@ JCode trans(muTry(MuExp exp, MuCatch \catch, MuExp \finally), JGenie jg){
            ";
 }  
 
+// A Java StackOverflowError is turned into the Rascal exception StackOverflow() (as in the interpreter),
+// so that it can be caught by a Rascal catch clause (and is rethrown as Rascal exception otherwise).
 JCode trans(muCatch(MuExp thrown_as_exception, MuExp thrown, MuExp body), JGenie jg){
-    return " catch (Throw <thrown_as_exception.name>) {
+    caught = "<thrown_as_exception.name>_caught";
+    return " catch (Throw | StackOverflowError <caught>) {
+           '    final Throw <thrown_as_exception.name> = <caught> instanceof Throw ? (Throw) <caught> : RuntimeExceptionFactory.stackOverflow();
            '    IValue <thrown.name> = <thrown_as_exception.name>.getException();
            '   
            '    <trans2Void(body, jg)>
