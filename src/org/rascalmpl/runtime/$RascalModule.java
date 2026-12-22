@@ -1993,6 +1993,7 @@ public abstract class $RascalModule {
 
 					if(TreeAdapter.isChar(tree)) return arity == 1;
 					if(TreeAdapter.isAmb(tree)) return arity == 1;
+					if(TreeAdapter.isCycle(tree)) return arity == 2;
 
 					IList args = org.rascalmpl.values.parsetrees.TreeAdapter.getArgs(tree);
 					if(args == null && arity != 0) return false;
