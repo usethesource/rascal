@@ -26,7 +26,7 @@ POSSIBILITY OF SUCH DAMAGE.
 }
 @contributor{Mark Hills - Mark.Hills@cwi.nl (CWI)}
 @contributor{Paul Klint - Paul.Klint@cwi.nl (CWI)}
-@bootstrapParser
+// @bootstrapParser commented out for bootstrapping purposes
 module lang::rascalcore::check::CollectType
 
 /*
@@ -432,6 +432,7 @@ void collect(current: (FunctionType) `<Type t> ( <{TypeArg ","}* tas> )`, Collec
 
 // ---- user defined type -----------------------------------------------------
 
+@synopsis{reusable function for the many cases that we have to handle the use of a name of a type}
 tuple[list[FailMessage] msgs, AType atype] handleUserType(QualifiedName n, AType baseType){
     if(aadt(adtName, _, _) := baseType){
         nformals = size(baseType.parameters);
@@ -445,12 +446,18 @@ tuple[list[FailMessage] msgs, AType atype] handleUserType(QualifiedName n, AType
         if(!isEmpty(neededTypeParams))
            msgs += error(n, "Type variables in aliased type %t are unbound", aliased);
         return<msgs, aliased>;
+    } else if (overloadedAType({<_,_,aadt(str name, ps, _)>, *_}) := baseType) {
+        return <[error(n, "<n> is not uniquely resolvable.", 
+                     causes=[info("<prettySyntaxRole(name, sr)>", l) | <loc l,_,aadt(_,_, SyntaxRole sr)> <- baseType.overloads],
+                     fixes=[action(edits=[changed(n.src.top, [replace(n.src, "<prettySyntaxRole(name, sr)>")])], title="Pick <prettySyntaxRole(name, sr)>") | <_,_,aadt(_,_, SyntaxRole sr)> <- baseType.overloads]
+                )],
+                 aadt(name, ps, illegalSyntax())>;
     } else {
         return <[], baseType>;
     }
 }
 
-@doc{Convert Rascal user types into their abstract representation.}
+@synopsis{Convert Rascal user types into their abstract representation.}
 void collect(current:(UserType) `<QualifiedName n>`, Collector c){
     <qualifier, base> = splitQualifiedName(n);
     if(isEmpty(qualifier)){
@@ -459,6 +466,10 @@ void collect(current:(UserType) `<QualifiedName n>`, Collector c){
         c.useQualified([qualifier, base], n, {dataId(), aliasId(), lexicalId(), nonterminalId(), keywordId(), layoutId()}, dataOrSyntaxRoles + {moduleId()});
     }
 
+    collectTypeWithoutParameters(current, c);
+}
+
+void collectTypeWithoutParameters(current:(UserType) `<QualifiedName n>`, Collector c) {
     try {
         <msgs, result> = handleUserType(n,  c.getType(n));
         for(m <- msgs) c.report(m);
@@ -470,7 +481,68 @@ void collect(current:(UserType) `<QualifiedName n>`, Collector c){
             <msgs, result> = handleUserType(n, s.getType(n));
             for(m <- msgs) s.report(m);
             return result;
-        });
+        }
+    );
+}
+
+@synopsis{special casing without using defaults}
+
+void collectNameInRoleContext(Type t: (Type) `<UserType u>`, Collector c, set[IdRole] roles) = collectNameInRoleContext(u, c, roles);
+void collectNameInRoleContext(Type t: (Type) `<Sym u>`, Collector c, set[IdRole] _roles) = collect(u, c);
+
+default void collectNameInRoleContext(Type t, Collector c, set[IdRole] _roles) = collect(t, c);
+
+@synopsis{Convert Rascal user types into their abstract representation, but with a given IdRole context}
+void collectNameInRoleContext(current:(UserType) `<QualifiedName n>`, Collector c, set[IdRole] roles){
+    <qualifier, base> = splitQualifiedName(n);
+    if(isEmpty(qualifier)){
+        c.use(n, roles);
+    } else {
+        c.useQualified([qualifier, base], n, roles, roles + {moduleId()});
+    }
+
+    collectTypeWithoutParameters(current, c);
+}
+
+void collectNameInRoleContext(current:(UserType) `<QualifiedName n>[ <{Type ","}+ ts> ]`, Collector c, set[IdRole] roles) {
+    <qualifier, base> = splitQualifiedName(n);
+    if(isEmpty(qualifier)){
+        c.use(n, roles);
+    } else {
+        c.useQualified([qualifier, base], n, roles, roles + {moduleId()});
+    }
+    
+    collectTypeWithParameters(current, c);
+    collect(ts, c);
+}
+
+void collectTypeWithParameters(current:(UserType) `<QualifiedName n>[ <{Type ","}+ ts> ]`, Collector c) {
+    actuals = [t | t <- ts];
+
+    c.calculate("parameterized type with parameters", current, n + actuals,
+        AType(Solver s){
+            return handleParameterizedUserType(n, ts, s.getType(n), s);
+    });
+}
+
+@synopsis{reusable function for the cases that we have to handle the use of a name of a parameterized type, like `List[int]`}
+AType handleParameterizedUserType(QualifiedName n, {Type ","}+ ts, AType baseType, Solver s) {
+    actuals = [t | t <- ts];
+    nactuals = size(actuals);
+    if(aadt(adtName, params, _) := baseType){
+        nformals = size(baseType.parameters);
+        if(nactuals != nformals) s.report(error(ts, "Expected %v type parameter(s) for %v, found %v", nformals, adtName, nactuals));
+        bindings = (params[i].pname : s.getType(actuals[i]) | i <- index(params));
+        return instantiateRascalTypeParameters(ts, baseType, bindings, s);
+    } else if(aalias(aname, params, aliased) := baseType){
+        nformals = size(baseType.parameters);
+        if(nactuals != nformals) s.report(error(ts, "Expected %v type parameter(s) for %v, found %v", nformals, aname, nactuals));
+
+        bindings = (params[i].pname : s.getType(actuals[i]) | i <- index(params));
+        return instantiateRascalTypeParameters(ts, aliased, bindings, s);
+    }
+    s.report(error(n, "Type has no formal type parameters, found %v actual parameter(s)", nactuals));
+    return avoid();
 }
 
 void collect(current:(UserType) `<QualifiedName n>[ <{Type ","}+ ts> ]`, Collector c){
@@ -480,27 +552,8 @@ void collect(current:(UserType) `<QualifiedName n>[ <{Type ","}+ ts> ]`, Collect
     } else {
         c.useQualified([qualifier, base], n, {dataId(), aliasId(), lexicalId(), nonterminalId(), keywordId(), layoutId()}, dataOrSyntaxRoles + {moduleId()});
     }
-    actuals = [t | t <- ts];
-
-    c.calculate("parameterized type with parameters", current, n + actuals,
-        AType(Solver s){
-            nactuals = size(actuals);
-            baseType = s.getType(n);
-            if(aadt(adtName, params, _) := baseType){
-                nformals = size(baseType.parameters);
-                if(nactuals != nformals) s.report(error(ts, "Expected %v type parameter(s) for %v, found %v", nformals, adtName, nactuals));
-                bindings = (params[i].pname : s.getType(actuals[i]) | i <- index(params));
-                return instantiateRascalTypeParameters(ts, baseType, bindings, s);
-            } else if(aalias(aname, params, aliased) := baseType){
-                nformals = size(baseType.parameters);
-                if(nactuals != nformals) s.report(error(ts, "Expected %v type parameter(s) for %v, found %v", nformals, aname, nactuals));
-
-                bindings = (params[i].pname : s.getType(actuals[i]) | i <- index(params));
-                return instantiateRascalTypeParameters(ts, aliased, bindings, s);
-            }
-            s.report(error(n, "Type %t cannot be parameterized, found %v parameter(s)", n, nactuals));
-            return avoid();
-        });
+    
+    collectTypeWithParameters(current, c);
     collect(ts, c);
 }
 
@@ -896,7 +949,201 @@ void collect(current: (TypeVar) `& <Name n> \<: <Type tp>`, Collector c){
     collect(tp, c);
 }
 
-@doc{A parsing function, useful for generating test cases.}
+// syntax type modifiers
+
+void collect(current: (Type) `data[<Type tp>]`, Collector c)
+    = collectSyntaxRoleModifiers(dataSyntax(), current, tp, c, dataId());
+
+void collect(current: (Type) `syntax[<Type tp>]`, Collector c) 
+    = collectSyntaxRoleModifiers(contextFreeSyntax(), current, tp, c, nonterminalId());
+
+void collect(current: (Type) `lexical[<Type tp>]`, Collector c)
+    = collectSyntaxRoleModifiers(lexicalSyntax(), current, tp, c, lexicalId());
+
+void collect(current: (Type) `keyword[<Type tp>]`, Collector c)
+    = collectSyntaxRoleModifiers(keywordSyntax(), current, tp, c, keywordId());
+
+void collect(current: (Type) `layout[<Type tp>]`, Collector c)
+    = collectSyntaxRoleModifiers(layoutSyntax(), current, tp, c, layoutId());
+
+@synopsis{Main worker for applying literal syntax role modifiers to any named type usage}
+@benefits{
+* `role` and `id` are expected (guaranteed by the call site) to align the SyntaxRole ADT with the IdRole ADT.
+This way we don't have to convert between the two representations of the same concept.
+}
+private void collectSyntaxRoleModifiers(SyntaxRole role, Type current, tp:(Type) `<QualifiedName n>`, Collector c, IdRole id) {
+    // We search with any data or syntax role, because the target role may not have been declared, and
+    // here we do not know if we are checking a "source" or a "target" syntax role modifier (i.e. on the pattern match side, or
+    // on the return type side). We only register the use of the name and do not compute the type of `tp` on its own
+    // (as `collectNameInRoleContext` would), because the name may resolve to several roles, which only the modifier can disambiguate.
+    useNameInAnyDataOrSyntaxRole(n, c);
+    scope = c.getScope();
+
+    // the wrapped name gets the same (modified) type as the modifier
+    c.fact(tp, current);
+
+    c.calculate("syntax role modification", current, [], AType(Solver s) {
+        AType sel = selectModifiableType(role, s.getTypeInScope(tp, scope, dataOrSyntaxRoles));
+
+        if (sel is aadt) {
+            // reports missing type parameters, for example
+            <msgs, result> = handleUserType(n, sel);
+            for (FailMessage msg <- msgs) s.report(msg);
+            return asyntaxRoleModifier(role, result);
+        }
+        else if (overloadedAType({<_, _, aadt(_,_,_)>, *_}) := sel) {
+            <msgs, result> = handleUserType(n, sel);
+            for (FailMessage msg <- msgs) s.report(msg);
+            return result;
+        }
+        else if (sel is aparameter || sel is asyntaxRoleModifier) {
+            return asyntaxRoleModifier(role, sel);
+        }
+        else {
+            s.report(error(current, "Unable to modify the syntax role of `<tp>`; only type parameters like `&T`, and `data`, `syntax`, `lexical` or `keyword` types can be handled."));
+            return sel;
+        }
+    });
+}
+
+private void collectSyntaxRoleModifiers(SyntaxRole role, Type current, tp:(Type) `&<Name n>`, Collector c, IdRole id) {
+    c.use(n, {typeVarId()});
+    scope = c.getScope();
+
+    collect(tp, c);
+
+    c.calculate("syntax role modification", current, [tp], AType(Solver s) {
+        return asyntaxRoleModifier(role, s.getType(tp));
+    });
+}
+
+// parameterized ADTs, like `data[List[int]]` or `data[List[&T]]`
+private void collectSyntaxRoleModifiers(SyntaxRole role, Type current, tp:(Type) `<QualifiedName n>[<{Type ","}+ ts>]`, Collector c, IdRole id) {
+    // see the non-parameterized case: the target role may not have been declared, so we search in all roles
+    useNameInAnyDataOrSyntaxRole(n, c);
+    scope = c.getScope();
+    actuals = [t | t <- ts];
+    collect(ts, c);
+    requireSyntaxModifiableParameters(role, tp, c);
+
+    // the wrapped type gets the same (modified) type as the modifier
+    c.fact(tp, current);
+
+    c.calculate("syntax role modification", current, actuals, AType(Solver s) {
+        AType sel = selectModifiableType(role, s.getTypeInScope(n, scope, dataOrSyntaxRoles));
+
+        if (sel is aadt) {
+            // reports wrong numbers of type parameters, for example
+            return asyntaxRoleModifier(role, handleParameterizedUserType(n, ts, sel, s));
+        }
+        else if (overloadedAType({<_, _, aadt(_,_,_)>, *_}) := sel) {
+            <msgs, result> = handleUserType(n, sel);
+            for (FailMessage msg <- msgs) s.report(msg);
+            return result;
+        }
+        else {
+            s.report(error(current, "Unable to handle the parameter kind in `<current>`; only parameterized abstract or concrete syntax types are understood here."));
+            return sel;
+        }
+    });
+}
+
+@synopsis{Registers the use of a type name that is the argument of a syntax role modifier, in any data or syntax role}
+private void useNameInAnyDataOrSyntaxRole(QualifiedName n, Collector c) {
+    <qualifier, base> = splitQualifiedName(n);
+    if (isEmpty(qualifier)) {
+        c.use(n, dataOrSyntaxRoles);
+    } else {
+        c.useQualified([qualifier, base], n, dataOrSyntaxRoles, dataOrSyntaxRoles + {moduleId()});
+    }
+}
+
+@synopsis{Selects, from all the types declared with the same name, the type that a syntax role modifier to `role` applies to}
+@description{
+* If the target role was declared, that definition is selected.
+* Otherwise, if exactly one `data` or syntax definition exists, that one is selected and will be modified.
+* Otherwise, if several of those exist, their `overloadedAType` is returned to report the ambiguity.
+* Anything else, like aliases or type parameters, is returned unchanged.
+}
+private AType selectModifiableType(SyntaxRole role, AType par) {
+    if (overloadedAType(overloads) := par) {
+        // only the data and syntax definitions are candidates for modification; drop the rest (e.g. aliases)
+        adts = {<l, r, a> | <l, r, AType a:aadt(_,_,_)> <- overloads};
+
+        if ({<_, _, AType a:aadt(_,_, role)>, *_} := adts) {
+            // we prefer the type with the target role
+            return a;
+        }
+        else if ({<_, _, AType a>} := adts) {
+            // the target is not declared, but there is a unique source to modify
+            return a;
+        }
+        else if (size(adts) > 1) {
+            // the target is not declared _and_ the sources are ambiguous;
+            // e.g. if modified to `lexical[A]`, and `syntax A` and `data A` both exist at the same time
+            return overloadedAType(adts);
+        }
+    }
+
+    return par;
+}
+
+// nested modifiers, like `data[syntax[A]]`: the outermost role always applies,
+private void collectSyntaxRoleModifiers(SyntaxRole role, Type current, tp:(Type) `<SyntaxRoleModifier m>`, Collector c, IdRole id) {
+    collectSyntaxRoleModifiers(role, current, m.arg, c, id);
+    c.fact(tp, current);
+
+    // the inner modifier does not determine the resulting role, but it must still be well-formed:
+    // `data[lexical[List[str]]]` is wrong because `str` can not be modified to a syntax type
+    requireSyntaxModifiableParameters(syntaxRoleOf(m), m.arg, c);
+}
+
+private SyntaxRole syntaxRoleOf((SyntaxRoleModifier) `data[<Type _>]`)    = dataSyntax();
+private SyntaxRole syntaxRoleOf((SyntaxRoleModifier) `syntax[<Type _>]`)  = contextFreeSyntax();
+private SyntaxRole syntaxRoleOf((SyntaxRoleModifier) `lexical[<Type _>]`) = lexicalSyntax();
+private SyntaxRole syntaxRoleOf((SyntaxRoleModifier) `keyword[<Type _>]`) = keywordSyntax();
+private SyntaxRole syntaxRoleOf((SyntaxRoleModifier) `layout[<Type _>]`)  = layoutSyntax();
+
+@synopsis{The actual type parameters of a (possibly modified) parameterized type}
+private list[Type] actualTypeParameters((Type) `<QualifiedName _>[<{Type ","}+ ts>]`) = [t | t <- ts];
+private list[Type] actualTypeParameters((Type) `<SyntaxRoleModifier m>`) = actualTypeParameters(m.arg);
+private default list[Type] actualTypeParameters(Type _) = [];
+
+@synopsis{The parameters of a parameterized type that is modified to a syntax role must be syntax types themselves}
+@description{
+This is checked on the actual type parameters, independently of the resolution of the name of the parameterized type.
+}
+private void requireSyntaxModifiableParameters(SyntaxRole role, Type tp, Collector c) {
+    if (role == dataSyntax()) {
+        return;
+    }
+
+    actuals = actualTypeParameters(tp);
+
+    if (actuals == []) {
+        return;
+    }
+
+    c.require("syntax modifiable parameters", tp, actuals, void (Solver s) {
+        for (a <- actuals, AType p := s.getType(a), !isSyntaxModifiable(p)) {
+            s.report(error(a, "`<prettyAType(p)>` can not be modified to a syntax type"));
+        }
+    });
+}
+
+private bool isSyntaxModifiable(aadt(_, _, SyntaxRole r))                = r != dataSyntax();
+private bool isSyntaxModifiable(asyntaxRoleModifier(SyntaxRole r, _))    = r != dataSyntax();
+private bool isSyntaxModifiable(aparameter(_, _))                        = true;
+private default bool isSyntaxModifiable(AType _)                         = false;
+
+// all other kinds of types are not supported (yet), but must not crash the checker
+private default void collectSyntaxRoleModifiers(SyntaxRole _, Type current, Type tp, Collector c, IdRole _) {
+    collect(tp, c);
+    c.report(error(current, "Unsupported argument type `<tp>` for syntax role modifier; only type parameters like `&T`, abstract or concrete syntax names, and other syntax role modifiers are understood."));
+}
+
+
+@synopsis{A parsing function, useful for generating test cases.}
 public Type parseType(str s) {
     return parse(#Type, s);
 }

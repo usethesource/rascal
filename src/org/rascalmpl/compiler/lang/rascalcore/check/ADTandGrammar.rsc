@@ -291,8 +291,9 @@ tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports,
         }
 
         if(!isEmpty(instantiated_outside)){
-            for(adt <- instantiated_outside, adt.syntaxRole != dataSyntax()){
-                iparams = getADTTypeParameters(adt);
+            for(adt <- instantiated_outside, adt.syntaxRole != dataSyntax(),
+                // non-syntax parameters, like in `lexical[Box[str]]`, have already been reported as errors by the type checker
+                iparams := getADTTypeParameters(adt), all(p <- iparams, p is aadt)){
                 uadt = uninstantiate(adt);
                 auxNT = aadt("$<adt.adtName><for(p <- iparams){>_<p.adtName><}>", [], adt.syntaxRole);
                 rule = achoice(auxNT, {prod(auxNT, [adt]) });

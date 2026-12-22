@@ -10,7 +10,7 @@ import String;
 import Message;
 
 
-list[Output] prepareModuleForInclusion(str moduleName, bool includeHeaders, bool includeTests, PathConfig pcfg) {
+list[OutputIntersection] prepareModuleForInclusion(str moduleName, bool includeHeaders, bool includeTests, PathConfig pcfg) {
     try {
       moduleLoc = getModuleLocation(trim(moduleName), pcfg);
       start[Module] moduleTree = parseModuleWithSpaces(moduleLoc);
