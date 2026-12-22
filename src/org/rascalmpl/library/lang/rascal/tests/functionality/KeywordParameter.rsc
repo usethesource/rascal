@@ -107,6 +107,82 @@ test bool keywordParam93(){
 	return f12() == true;
 }
 
+// Keyword parameters that are shared with (and possibly assigned by) inner functions and closures
+
+test bool keywordParam94(){
+    int f(int c = 1){
+        g = int() { return c; };
+        return g();
+    }
+    return f() == 1 && f(c=5) == 5;
+}
+
+test bool keywordParam95(){
+    bool f(bool c = false){
+        h = void() { c = true; };
+        h();
+        return c;
+    }
+    return f() == true;
+}
+
+test bool keywordParam96(){
+    int f(int c = 1){
+        int g() = c;
+        c = 2;
+        return g();
+    }
+    return f() == 2;
+}
+
+test bool keywordParam97(){
+    int f(int c = 1){
+        int g(){
+            int h(){
+                c = 3;
+                return c;
+            }
+            return h();
+        }
+        x = g();
+        return x + c;
+    }
+    return f() == 6;
+}
+
+test bool keywordParam98(){
+    bool f(bool c = true){
+        void g(){
+            c = false;
+        }
+        g();
+        return c;
+    }
+    return f(c=true) == false;
+}
+
+test bool keywordParam99(){
+    int f(int c = 1){
+        int g(int d = 10){
+            c += d;
+            return c;
+        }
+        y = g();
+        z = g(d=5);
+        return y + z + c;
+    }
+    return f() == 11 + 16 + 16;
+}
+
+test bool keywordParam100(){
+    int f(int c = 1, int e = 2){
+        int g() = c + e;
+        c = 10;
+        return g() + e;
+    }
+    return f(e=3) == 16;
+}
+
 test bool keywordParam101(){
     int f13(int c = 10){
         int g13(int d = 100){
