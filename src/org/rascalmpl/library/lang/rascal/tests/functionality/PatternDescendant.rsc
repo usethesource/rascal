@@ -30,6 +30,34 @@ test bool descendant7c() = /!4 !:= [1,2,3,4];
 @ignoreInterpreter{TBD}
 test bool descendant7d() = !/!4 := [1,2,3,4];
 
+// `/!P := e` holds when no descendant of e matches P, i.e., it is equivalent to `!(/P := e)`.
+// (The interpreter uses a different semantics: some descendant of e, including e itself, does not match P.)
+
+test bool descendantAnti1() = /!4 := [1,2,3,2];
+@ignoreInterpreter{TBD}
+test bool descendantAnti2() = !(/!4 := [1,2,3,4]);
+@ignoreInterpreter{TBD}
+test bool descendantAnti3() = /!4 !:= [1,2,3,4];
+@ignoreInterpreter{TBD}
+test bool descendantAnti4() = !/!4 := [1,2,3,4];
+@ignoreInterpreter{TBD}
+test bool descendantAnti5() = !(/!4 := [4,1]);
+@ignoreInterpreter{TBD}
+test bool descendantAnti6() = !(/!4 := [1,4]);
+@ignoreInterpreter{TBD}
+test bool descendantAnti7() = !(/!4 := [4]);
+test bool descendantAnti8() = /!4 := [];
+@ignoreInterpreter{TBD}
+test bool descendantAnti9() = !(/!g(4) := f(g(1), f(g(2), g(4))));
+test bool descendantAnti10() = /!g(4) := f(g(1), f(g(2), g(3)));
+test bool descendantAnti11() { n = 0; if(/!4 := [1,2,3]) n += 1; return n == 1; }
+@ignoreInterpreter{TBD}
+test bool descendantAnti12() { n = 0; if(/!4 := [1,4,3]) n += 1; else n += 10; return n == 10; }
+@ignoreInterpreter{TBD}
+test bool descendantAnti13() = [ l | l <- [[1],[4],[2,3],[3,4]], /!4 := l ] == [[1],[2,3]];
+test bool descendantAnti14() = /!4 := [1,2] && /int x := [5] && x == 5;
+test bool descendantAnti15() = /[*_, !4] := [[4], [1]];
+
 test bool descendant10() = /int N := (1 : 10) && (N == 1 || N == 10);
     
 test bool descendant11() = !(/int _ := {});

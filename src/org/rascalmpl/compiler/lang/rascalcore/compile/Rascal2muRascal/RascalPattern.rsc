@@ -2334,20 +2334,32 @@ MuExp translatePat(p:(Pattern) `[ <Type tp> ] <Pattern argument>`, AType subject
 
 BTINFO getBTInfo(p:(Pattern) `/ <Pattern pattern>`,  BTSCOPE btscope, BTSCOPES btscopes) {
     enter_desc = "<btscope.enter>_DESC<getLoc(p).offset>";
+    if((Pattern) `! <Pattern antiPattern>` := pattern){
+        // `/!P` is translated as `!(/P)` (see translatePat): P is matched against each descendant
+        // (a failure of P tries the next descendant) and `/!P` has at most one solution:
+        // resuming it fails to the enclosing scope
+        <_, btscopes1> = getBTInfo(antiPattern, <enter_desc, enter_desc, enter_desc>, btscopes);
+        <_, btscopes1> = registerBTScope(pattern, <enter_desc, enter_desc, enter_desc>, btscopes1);
+        return registerBTScope(p, <enter_desc, btscope.resume, btscope.resume>, btscopes1);
+    }
     <pat_btscope, btscopes1> = getBTInfo(pattern, <enter_desc, enter_desc, enter_desc>, btscopes);
     return registerBTScope(p, <enter_desc, enter_desc, btscope.resume>, btscopes1);
 }
 
-//MuExp captureExits(MuExp exp, list[str] entered, str succeedLab, str failLab){
-//    return visit(exp){
-//        case muExists(str enter1, MuExp exp1) => muExists(enter1, captureExits(exp1, enter1 + entered, succeedLab, failLab))
-//        case muAll(str enter1, MuExp exp1) => muAll(enter1, captureExits(exp1, enter1 + entered, succeedLab, failLab))
-//        case muSucceed(enter1) => muSucceed(succeedLab) when enter1 notin entered
-//        case muFail(enter1) => muFail(failLab) when enter1 notin entered
-//    }
-//}
-
 MuExp translatePat(p:(Pattern) `/ <Pattern pattern>`, AType subjectType, MuExp subjectExp, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont,  bool subjectAssigned=false, MuExp restore=muBlock([])){
+    if((Pattern) `! <Pattern antiPattern>` := pattern){
+        // `/!P` matches when no descendant matches P, i.e., it is equivalent to `!(/P)`.
+        // An anti pattern binds no variables, hence there is at most one solution.
+        anyMatch = nextLabel("DESC_ANTI");
+        return muIfExp(muExists(anyMatch, translateDescendant(p, antiPattern, subjectType, subjectExp, btscopes, muSucceed(anyMatch), muFail(anyMatch), restore)),
+                       falseCont,
+                       trueCont);
+    }
+    return translateDescendant(p, pattern, subjectType, subjectExp, btscopes, trueCont, falseCont, restore);
+}
+
+// Succeed (trueCont) for every descendant of subjectExp that matches pattern; falseCont when there are no (more) descendants
+MuExp translateDescendant(Pattern p, Pattern pattern, AType subjectType, MuExp subjectExp, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont, MuExp restore){
 	desc_btscope = btscopes[getLoc(p)];
 	concreteMatch = concreteTraversalAllowed(pattern, subjectType);
 
@@ -2365,19 +2377,15 @@ MuExp translatePat(p:(Pattern) `/ <Pattern pattern>`, AType subjectType, MuExp s
   
     patType = getType(pattern);
  
-    capturedTrueCont = trueCont; //pattern is anti ? captureExits(trueCont, [], desc_btscope.resume, desc_btscope.resume) : trueCont;
-    
-    myFail = /*pattern is anti ? capturedTrueCont : */muFail(desc_btscope.resume);
-    mySucceed = /*pattern is anti ? muFail(desc_btscope.resume) : */capturedTrueCont;
-    
-    body = translatePat(pattern, avalue(), elem, btscopes, mySucceed, myFail, restore=restore);
+    myFail = muFail(desc_btscope.enter);  // try the next descendant
+
+    body = translatePat(pattern, avalue(), elem, btscopes, trueCont, myFail, restore=restore);
 
     if(!isVoidAType(patType)){
         body = muIfElse(muValueIsComparable(elem, patType), body, myFail);
     }
-    
-    code = muForAll(desc_btscope.enter, elem, aset(elmType), muDescendantMatchIterator(subjectExp, descriptor), body,  pattern is anti ? trueCont : falseCont);             
-    return code;
+
+    return muForAll(desc_btscope.enter, elem, aset(elmType), muDescendantMatchIterator(subjectExp, descriptor), body, falseCont);
 }
 
 // Is  a pattern a concretePattern?
@@ -2399,17 +2407,22 @@ bool concreteTraversalAllowed(Pattern pattern, AType subjectType) =
 
 // -- anti pattern ---------------------------------------------------
     
+// The anti pattern `!P` matches when P does not match. It binds no variables and has at most one solution,
+// so it behaves as a backtrack-free pattern in its enclosing scope. P gets its own scope (see antiLabel),
+// so that all its (internal) backtracking ends inside that scope.
+
+str antiLabel(Pattern p, BTSCOPE btscope) = "<btscope.enter>_ANTI<getLoc(p).offset>";
+
 BTINFO getBTInfo(p:(Pattern) `! <Pattern pattern>`,  BTSCOPE btscope, BTSCOPES btscopes) {
-    //enterAnti = "<btscope.enter>_ANTI";
-    //<pat_btscope, btscopes1> = getBTInfo(pattern, <enterAnti, enterAnti, enterAnti>, btscopes);
-    //return registerBTScope(p, <enterAnti, pat_btscope.\fail, btscope.resume>, btscopes1);
-    
-    <btscope1, btscopes1> = getBTInfo(pattern, btscope, btscopes);
-    return registerBTScope(p, btscope1, btscopes1);
+    enterAnti = antiLabel(p, btscope);
+    <_, btscopes1> = getBTInfo(pattern, <enterAnti, enterAnti, enterAnti>, btscopes);
+    return registerBTScope(p, btscope, btscopes1);
 }
 
 MuExp translatePat(p:(Pattern) `! <Pattern pattern>`, AType subjectType, MuExp subjectExp, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont, bool subjectAssigned=false, MuExp restore=muBlock([])){
-    return muNot(translatePat(pattern, subjectType, subjectExp, btscopes, trueCont, falseCont, restore=restore));
+    enterAnti = antiLabel(p, btscopes[getLoc(p)]);
+    matchesPattern = muExists(enterAnti, translatePat(pattern, subjectType, subjectExp, btscopes, muSucceed(enterAnti), muFail(enterAnti), subjectAssigned=subjectAssigned, restore=restore));
+    return muIfExp(matchesPattern, falseCont, trueCont);
 }
 // -- typed variable becomes pattern ---------------------------------
 
