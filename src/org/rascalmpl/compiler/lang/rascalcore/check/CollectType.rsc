@@ -432,7 +432,7 @@ void collect(current: (FunctionType) `<Type t> ( <{TypeArg ","}* tas> )`, Collec
 
 // ---- user defined type -----------------------------------------------------
 
-tuple[list[FailMessage] msgs, AType atype] handleUserType(QualifiedName n, AType baseType, Solver s){
+tuple[list[FailMessage] msgs, AType atype] handleUserType(QualifiedName n, AType baseType){
     if(aadt(adtName, _, _) := baseType) {
         return <[], baseType>;
     } else if(aalias(aname, _, aliased) := baseType){
@@ -457,7 +457,7 @@ void collect(current:(UserType) `<QualifiedName n>`, Collector c){
 
     c.calculate("type without parameters", current, [n],
         AType(Solver s){
-            <msgs, result> = handleUserType(n, s.getType(n), s);
+            <msgs, result> = handleUserType(n, s.getType(n));
             for(m <- msgs) s.report(m);
             s.fact(current, result);
             return result;
