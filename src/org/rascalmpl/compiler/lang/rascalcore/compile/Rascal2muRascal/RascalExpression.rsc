@@ -2074,16 +2074,19 @@ MuExp translate(Expression e:(Expression) `<Expression lhs> || <Expression rhs>`
    if(backtrackFree(lhs)){
         return muIfExp(translate(lhs), muCon(true), translate(rhs));
    }
-   code = muExists(getEnter(e, btscopes), translateOrConds(btscopes, [lhs, rhs], muSucceed(getResume(lhs, btscopes)), muFail(getFail(rhs, btscopes))));
+   code = muExists(getEnter(e, btscopes), translateOrConds(btscopes, [lhs, rhs], muSucceed(getResume(lhs, btscopes)), muFail(getFail(rhs, btscopes)), getResume(e, btscopes)));
    return code;
 }
 
-MuExp translateBool((Expression) `<Expression lhs> || <Expression rhs>`, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont){
-   if(backtrackFree(lhs) && backtrackFree(rhs) && !bindsVariables(lhs) && !bindsVariables(rhs)){
+MuExp translateBool(e: (Expression) `<Expression lhs> || <Expression rhs>`, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont){
+   if(backtrackFree(lhs) && backtrackFree(rhs) && !bindsVariables(lhs) && !bindsVariables(rhs) && !containsFail(trueCont, getResume(e, btscopes))){
         return muIfExp(translate(lhs), trueCont, muIfExp(translate(rhs), trueCont, falseCont));
    }
-    return translateOrConds(btscopes, [lhs, rhs], trueCont, falseCont);
+    return translateOrConds(btscopes, [lhs, rhs], trueCont, falseCont, getResume(e, btscopes));
 }
+
+// Does exp contain a muFail(label), i.e., can it ask for the next alternative of the scope with that label?
+bool containsFail(MuExp exp, str label) = /muFail(label) := exp;
 
 // Does e (possibly) bind variables that are visible after e? Only a match can export bindings.
 bool bindsVariables(Expression e) = /(Expression) `<Pattern _> := <Expression _>` := e;
@@ -2098,47 +2101,53 @@ default list[Expression] normalizeOr(Expression e) = [e];
 list[Expression] normalizeOr(list[Expression] exps)
     = [ *normalizeOr(e) | e <- exps ];
 
-MuExp translateOrConds(BTSCOPES btscopes, list[Expression] conds, MuExp trueCont, MuExp falseCont, MuExp(MuExp) normalize = identity){
-    //iprintln(btscopes);
+// translateOrConds: translate the alternatives `conds` of an || expression.
+// - trueCont is executed for every success of an alternative;
+// - falseCont is executed when all alternatives have been exhausted;
+// - failLabel is the resume label of the || expression: a muFail(failLabel) in trueCont (e.g., a `fail` statement
+//   or a failing condition that follows the ||) asks for the next solution of the ||. It is redirected to the
+//   resume label of the current alternative; when that alternative is exhausted, the next alternative is tried.
+
+MuExp translateOrConds(BTSCOPES btscopes, list[Expression] conds, MuExp trueCont, MuExp falseCont, str failLabel, MuExp(MuExp) normalize = identity){
     if(isEmpty(conds)) return normalize(trueCont);
     conds = normalizeOr(conds);
 
     falseCont = normalize(falseCont);
 
     nconds = size(conds);
+    trueContCanFail = containsFail(trueCont, failLabel);
 
     result = falseCont;
-    failTrueCont = getFailScope(trueCont);
     for(i <- reverse(index(conds))){
         cond = conds[i];
         if(backtrackFree(cond)){
-            code = muBlock([]);
-            trueCont1 = (i == nconds-1) ? trueCont : (visit(trueCont) { case muFail(failTrueCont) => muBlock([]) });
-            if(bindsVariables(cond)){
-                code = normalize(translateBool(cond, btscopes, trueCont1, result));
+            if(i == nconds-1 || !trueContCanFail){
+                // A muFail(failLabel) in trueCont (if any) leaves the || as a whole
+                result = bindsVariables(cond) ? normalize(translateBool(cond, btscopes, trueCont, result))
+                                              : muIfExp(translate(cond), trueCont, result);
             } else {
-                code = muIfExp(translate(cond), trueCont1, result);
+                // cond has at most one solution: a muFail(failLabel) in trueCont continues with the next alternatives.
+                // Leaving the muExists for altLabel (either since cond fails or trueCont fails) continues with them.
+                altLabel = nextLabel("OR_ALT");
+                trueCont1 = redirectFail(trueCont, failLabel, altLabel);
+                doneLabel = "";
+                if(hasSequentialExit(trueCont1)){
+                    // Normal completion of trueCont should not continue with the next alternatives
+                    doneLabel = nextLabel("OR_DONE");
+                    trueCont1 = muBlock([trueCont1, muSucceed(doneLabel)]);
+                }
+                condCode = bindsVariables(cond) ? normalize(translateBool(cond, btscopes, trueCont1, muFail(altLabel)))
+                                                : muIf(translate(cond), trueCont1);
+                code = muBlock([muExists(altLabel, condCode), result]);
+                result = isEmpty(doneLabel) ? code : muExists(doneLabel, code);
             }
-            result = code;
         } else {
-            falseCont1 = result; // i < nconds - 1 ? result : muFail(getEnter(conds[i+1], btscopes), comment="translateOrConds, i==nconds-1");   // <<<
-            trueCont1 = visit(trueCont) { case muFail(failTrueCont) => muBlock([]) };
-            trueCont1  = redirect(trueCont, getFailScope(trueCont), getResume(conds[i], btscopes));
-
-            code = normalize(translateBool(conds[i], btscopes, trueCont1, falseCont1));
-            result = code;
+            // A muFail(failLabel) in trueCont asks for the next solution of cond; when cond is exhausted continue with result
+            trueCont1 = redirectFail(trueCont, failLabel, getResume(cond, btscopes));
+            result = normalize(translateBool(cond, btscopes, trueCont1, result));
         }
     }
     return result;
-}
-
-str getFailScope(MuExp exp){
-    seen_scopes = {};
-    top-down visit(exp){
-           case muExists(str label, MuExp body): { seen_scopes += label; }
-           case muFail(label): if(label notin seen_scopes) return label;
-    };
-    return "";
 }
 
 MuExp redirect(MuExp exp, from, to){
@@ -2146,6 +2155,13 @@ MuExp redirect(MuExp exp, from, to){
            case mf: muFail(from) => muFail(to, comment="redirected <from> to <to>; <mf.comment>")
            case ms: muSucceed(from) => muSucceed(to, comment="redirected <from> to <to>; <ms.comment>")
            case mc: muContinue(from) =>  muContinue(to)
+    };
+}
+
+// Only redirect failures: a muSucceed(from) leaves the scope from and should not be redirected
+MuExp redirectFail(MuExp exp, str from, str to){
+    return visit(exp){
+           case mf: muFail(from) => muFail(to, comment="redirected <from> to <to>; <mf.comment>")
     };
 }
 

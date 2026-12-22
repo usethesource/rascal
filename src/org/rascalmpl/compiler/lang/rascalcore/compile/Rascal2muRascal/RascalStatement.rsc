@@ -308,10 +308,11 @@ MuExp translate(s:(Statement) `<Label label> if ( <{Expression ","}+ conditions>
         resume = getResume(normalizeAnd(conds)[-1], btscopes);
         enterLabelled(label, ifName, resume);
         thenCode = translate(thenStatement, btscopes);
-        if(hasSequentialExit(thenCode) && !exitViaReturn(thenCode)){            
-            thenCode = muBlock([thenCode, muFail(ifName)]); // fail to potential backtracking alternative
+        if(hasSequentialExit(thenCode) && !exitViaReturn(thenCode)){
+            // Normal completion of the then part leaves the if statement.
+            thenCode = muBlock([thenCode, muSucceed(ifName)]);
         }
-        code = muExists(ifName, 
+        code = muExists(ifName,
                        translateAndConds(btscopes, 
                                          conds, 
                                          thenCode,
@@ -362,16 +363,20 @@ MuExp translate(s:(Statement) `<Label label> if ( <{Expression ","}+ conditions>
         resume = getResume(normalizeAnd(conds)[-1], btscopes);
         enterLabelled(label, ifName, resume);
         thenCode = translate(thenStatement, btscopes);
+        // Exhausting the conditions leaves the muExists for ifName and continues with the else part;
+        // normal completion of the then part has to skip the else part: leave the enclosing ifElseName.
+        ifElseName = nextLabel("<ifName>_ELSE");
         if(hasSequentialExit(thenCode) && !exitViaReturn(thenCode)){
-            thenCode = muBlock([thenCode, muFail(ifName)]); // fail to potential backtracking alternative
+            thenCode = muBlock([thenCode, muSucceed(ifElseName)]);
         }
-        code = muBlock([muExists(ifName, 
-                        translateAndConds(btscopes, 
-                                          conds, 
-                                          thenCode, 
-                                          muBlock([]), 
-                                          normalize=toStat)),
-                        elseCode]);
+        code = muExists(ifElseName,
+                        muBlock([muExists(ifName,
+                                    translateAndConds(btscopes,
+                                                      conds,
+                                                      thenCode,
+                                                      muBlock([]),
+                                                      normalize=toStat)),
+                                 elseCode]));
         //code = muExists(ifName, 
         //                translateAndConds(btscopes, 
         //                                  conds, 
