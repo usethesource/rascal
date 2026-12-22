@@ -27,7 +27,44 @@ POSSIBILITY OF SUCH DAMAGE.
 @bootstrapParser
 module lang::rascalcore::check::tests::DataDeclarationTCTests
 
+import Message;
 import lang::rascalcore::check::tests::StaticTestingUtils;
+
+// TODO: Remove this test when support for `Tree.top` is removed
+test bool EmulateTopFieldOnTreeValues1() {
+    ms = checkModule("
+        module EmulateTopFieldOnTreeValues1
+
+        data Tree;
+        Tree getTop(Tree t) = t.top; // WARNING
+        Tree setTop1(Tree t, Tree top) = t[top = top]; // WARNING
+        Tree setTop2(Tree t, Tree top) {
+            t.top = top; // WARNING
+            return t;
+        }
+    ");
+
+	messages = getAllMessages(ms);
+    return !any(m <- messages, m is error) && [_, _, _] := [m | m <- messages, m is warning];
+}
+
+// TODO: Remove this test when support for `Tree.top` is removed
+test bool EmulateTopFieldOnTreeValues2() {
+    ms = checkModule("
+        module EmulateTopFieldOnTreeValues2
+        
+        start syntax Foo = \"foo\";
+        syntax Bar = \"bar\";
+        
+        data Tree;
+        Tree getTop(start[Foo] foo) = foo.top;
+        Tree getTop(Foo foo) = foo.top; // WARNING
+        Tree getTop(Bar bar) = bar.top; // WARNING
+    ");
+
+	messages = getAllMessages(ms);
+    return !any(m <- messages, m is error) && [_, _] := [m | m <- messages, m is warning];
+}
 
 test bool UndefinedValue1() = uninitializedInModule("
     module lang::rascalcore::check::tests::StaticTestingUtilsTests

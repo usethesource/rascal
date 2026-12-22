@@ -248,12 +248,33 @@ AType rascalGetTypeInTypeFromDefine(Define containerDef, str selectorName, set[I
         return aloc();
     }
 
+    // TODO: Remove this special case when support for `Tree.top` is removed.
+    // (Exactly this special case was previously removed in PR #2551, commit
+    // 0512ae9c7dad195caa518225eb74892b59d06170; it was re-added for temporary
+    // backward-compatibility.)
+    if(   fieldId() in idRolesSel
+       && selectorName == "top"
+       && isTreeType(containerType)
+       ){
+        return containerType;
+    }
+
     for(kwf <- containerDef.defInfo.commonKeywordFields){
         if(prettyPrintName(kwf.name) == selectorName){
             return s.getType(kwf.\type);
         }
     }
     throw NoBinding();
+}
+
+// TODO: Remove this function (+ calls) when support for `Tree.top` is removed.
+void(Solver) reportWarningForTopOnTree(value container, Name field) {
+    return void(Solver s) {
+        AType containerType = s.getType(container);
+        if (rascalNormalizeName("<field>") == "top" && s.subtype(containerType, treeType) && !(containerType is \start)) {
+            s.report(warning(field.src, "Accesses of field `top` on values of type `Tree` are deprecated and will be reported as type errors in the future. See the release notes for details."));
+        }
+    };
 }
 
 AType rascalGetTypeInNamelessType(AType containerType, Tree selector, loc scope, Solver s){
