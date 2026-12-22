@@ -284,3 +284,26 @@ test bool issue3070g()
         'alias Hello[&T \<: int] = D[&T];
         'Hello h = d(1);
     ");
+
+test bool issue3070h()
+    = unexpectedTypeInModule("
+        'module AliasedInstantiated
+        'data D = d(int t);
+        'alias Hello = D[int];
+        'Hello h = d(1);
+    ");
+
+test bool issue3070i()
+    = unexpectedTypeInModule("
+        'module AliasedInstantiated
+        'data D = d(int t);
+        'alias Hello[&T] = D[&T];
+        'Hello[int] h = d(1);
+    ");
+
+test bool issue3070j()
+    = unexpectedTypeInModule("
+        'module AliasedInstantiated
+        'data D = d(int t);
+        'D[int] h = d(1);
+    ");
