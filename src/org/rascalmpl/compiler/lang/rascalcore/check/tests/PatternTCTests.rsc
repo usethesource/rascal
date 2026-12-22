@@ -312,7 +312,7 @@ test bool Tup9() = checkOK("{ x = \"a\"; \<x\> := \<\"a\"\> && x == \"a\";};");
 
 test bool Var1() = checkOK("int x := 1;");
 test bool Var2() = checkOK("int x := 1 && x == 1;");
-test bool Var3() = unexpectedType("int x := 1 && x == \"a\";");
+test bool Var3() = constantComparison("int x := 1 && x == \"a\";");
 
 test bool If1() = checkOK("{ if(int x := 1) x + 1; };");
 test bool If2() = unexpectedType("{ if(int x := 1) x + 1; else x + 2; };");
