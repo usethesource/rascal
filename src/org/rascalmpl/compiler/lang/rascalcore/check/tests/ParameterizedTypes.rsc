@@ -228,15 +228,15 @@ test bool circular()
  test bool circularBoundsViolated()
     = unexpectedType("bool strange(&A \<: &B \<: str _, &B \<: &A \<: num _) = false;");
 
-test bool issue3070a()
+test bool aliasOfParameterizedType()
     = checkModuleOK("
-        'module AliasedInstantiated
+        'module Issue3070
         'data D[&T] = d(&T t);
         'alias Hello = D[int];
         'Hello h = d(1);
     ");
 
-test bool issue3070b()
+test bool parameterizedAliasOfParameterizedType()
     = checkModuleOK("
         'module AliasedInstantiated
         'data D[&T] = d(&T t);
@@ -244,7 +244,7 @@ test bool issue3070b()
         'Hello[int] h = d(1);
     ");
 
-test bool issue3070c()
+test bool boundedParameterizedAliasOfParameterizedType1()
     = checkModuleOK("
         'module AliasedInstantiated
         'data D[&T] = d(&T t);
@@ -252,8 +252,7 @@ test bool issue3070c()
         'Hello[int] h = d(1);
     ");
 
-
-test bool issue3070d()
+test bool boundedParameterizedAliasOfParameterizedType2()
     = unexpectedTypeInModule("
         'module AliasedInstantiated
         'data D[&T] = d(&T t);
@@ -261,23 +260,7 @@ test bool issue3070d()
         'Hello[str] h = d(1);
     ");
 
-test bool issue3070e()
-    = unexpectedTypeInModule("
-        'module AliasedInstantiated
-        'data D[&T] = d(&T t);
-        'alias Hello[&T] = D[&T];
-        'Hello h = d(1);
-    ");
-
-test bool issue3070f()
-    = unexpectedTypeInModule("
-        'module AliasedInstantiated
-        'data D[&T] = d(&T t);
-        'alias Hello[&T] = D[&T];
-        'Hello[&T] h = d(1);
-    ");
-
-test bool issue3070g()
+test bool boundedParameterizedAliasOfParameterizedType3()
     = unexpectedTypeInModule("
         'module AliasedInstantiated
         'data D[&T] = d(&T t);
@@ -285,23 +268,37 @@ test bool issue3070g()
         'Hello h = d(1);
     ");
 
-test bool issue3070h()
+test bool parameterizedAliasMissingParameter()
+    = unexpectedTypeInModule("
+        'module AliasedInstantiated
+        'data D[&T] = d(&T t);
+        'alias Hello[&T] = D[&T];
+        'Hello h = d(1);
+    ");
+
+test bool uninstatiatedParameterizedAlias()
+    = unexpectedTypeInModule("
+        'module AliasedInstantiated
+        'data D[&T] = d(&T t);
+        'alias Hello[&T] = D[&T];
+        'Hello[&T] h = d(1);
+    ");
+
+test bool unexpectedTypeParameterInAlias()
     = unexpectedTypeInModule("
         'module AliasedInstantiated
         'data D = d(int t);
         'alias Hello = D[int];
-        'Hello h = d(1);
     ");
 
-test bool issue3070i()
+test bool unexpectedTypeParameterOnAlias()
     = unexpectedTypeInModule("
         'module AliasedInstantiated
         'data D = d(int t);
         'alias Hello[&T] = D[&T];
-        'Hello[int] h = d(1);
     ");
 
-test bool issue3070j()
+test bool unexpectedTypeParameterOnADT()
     = unexpectedTypeInModule("
         'module AliasedInstantiated
         'data D = d(int t);
