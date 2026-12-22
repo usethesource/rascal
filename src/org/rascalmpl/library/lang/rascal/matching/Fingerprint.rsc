@@ -43,9 +43,6 @@ extend ParseTree;
 import Node;
 import List;
 
-@synopsis{Remove outer label from symbol, if any}
-private Symbol delabel(Symbol s) = label(_, Symbol t) := s ? t : s;
-
 @synopsis{Computes a unique fingerprint for each kind of tree based on the identity of the top-level tree node.}
 @description{
 Concrete fingerprint implements the pattern matching contract:
@@ -59,13 +56,23 @@ To complete the function for the other kinds of trees, even though less importan
 implement a sensible encoding that follows the contract and tries to differentiate as much as possible between different values.
 }
 int concreteFingerprint(appl(Production p, list[Tree] _))                   = concreteFingerprint(p);
-int concreteFingerprint(amb({appl(prod(Symbol s, _, _), list[Tree] _), *_}))= internalHashCode("amb")   + 43 * internalHashCode(delabel(s));
-int concreteFingerprint(amb({}))                                            = internalHashCode("amb");
-int concreteFingerprint(char(int ch))                                       = internalHashCode("char")  + internalHashCode(ch);
-int concreteFingerprint(cycle(Symbol s, int _))                             = internalHashCode("cycle") + 13 * internalHashCode(s);
+int concreteFingerprint(amb(set[Tree] alts))                                = toInt32(internalHashCode("amb") + 43 * internalHashCode(s)) 
+    when \set(Symbol s) := typeOf(alts), s != \void(), s != adt("Tree", []);
+default int concreteFingerprint(amb(set[Tree] _))                           = internalHashCode("amb"); // no alternatives, or alternatives of different non-terminals
+int concreteFingerprint(char(int ch))                                       = toInt32(internalHashCode("char") + ch);
+int concreteFingerprint(cycle(Symbol s, int _))                             = toInt32(internalHashCode("cycle") + 13 * internalHashCode(s));
 
 @synopsis{Compute a fingerprint for a match pattern with this outermost production rule}
-int concreteFingerprint(Production p) = internalHashCode("appl") + 41 * internalHashCode(p);
+int concreteFingerprint(Production p) = toInt32(internalHashCode("appl") + 41 * internalHashCode(p));
+
+@synopsis{Simulate Java's 32-bit `int` arithmetic, which wraps around on overflow, as used by the run-time fingerprints}
+private int toInt32(int n) {
+    r = n % 4294967296;
+    if (r < 0) {
+        r += 4294967296;
+    }
+    return r >= 2147483648 ? r - 4294967296 : r;
+}
 
 @synopsis{Computes a unique fingerprint for each kind of value based on the identity of the top-level kind.}
 @description{
@@ -74,10 +81,10 @@ Fingerprint implements the pattern matching contract:
 
 Work is done to avoid generating the 0 fingerprint for simple values like empty strings and 0 integers, etc.
 }
-int fingerprint(str r)           = hash == 0 ? internalHashCode("str")  : hash when int hash := internalHashCode(r);
-int fingerprint(int r)           = hash == 0 ? internalHashCode("int")  : hash when int hash := internalHashCode(r);
+int fingerprint(str r)           = r == "" ? internalHashCode("str")  : internalHashCode(r);
+int fingerprint(int r)           = r == 0  ? internalHashCode("int")  : internalHashCode(r);
 int fingerprint(real r)          = hash == 0 ? internalHashCode("real") : hash when int hash := internalHashCode(r);
-int fingerprint(rat  r)          = hash == 0 ? internalHashCode("rat")  : hash when int hash := internalHashCode(r);
+int fingerprint(rat  r)          = internalHashCode(r);
 int fingerprint(value t)         = tupleFingerprint(size(fields)) when \tuple(list[Symbol] fields) := typeOf(t);
 default int fingerprint(value n) = internalHashCode(n);
 
@@ -88,12 +95,12 @@ int fingerprint(set[value] l)        = setFingerprint();
 int fingerprint(map[value,value] l)  = mapFingerprint();
 
 int fingerprint(true) = internalHashCode("true");
-int fingerprint(false) = internalHashCode("true");
+int fingerprint(false) = internalHashCode("false");
 
-int         nodeFingerprint(""      , int arity) = internalHashCode("node") + 131 * arity;
-default int nodeFingerprint(str name, int arity) = internalHashCode(name)   + 131 * arity;
+int         nodeFingerprint(""      , int arity) = toInt32(internalHashCode("node") + 131 * arity);
+default int nodeFingerprint(str name, int arity) = toInt32(internalHashCode(name)   + 131 * arity);
 
-int tupleFingerprint(int arity) = internalHashCode("tuple") + arity;
+int tupleFingerprint(int arity) = toInt32(internalHashCode("tuple") + arity);
 int listFingerprint()           = internalHashCode("list");
 int setFingerprint()            = internalHashCode("set");
 int mapFingerprint()            = internalHashCode("map");
