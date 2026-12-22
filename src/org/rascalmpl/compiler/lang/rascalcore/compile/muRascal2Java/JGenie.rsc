@@ -248,7 +248,8 @@ JGenie makeJGenie(MuModule m,
                             fun = muFunctions[def.defined];
                             return _getFunctionNameInContext(fun.scopeIn, fun.name) + _getInnerFunctionSuffix(def.defined);
                         }
-                        return baseName;
+                        // A module that extends the current module may add overloads: dispatch via $me
+                        return def.idRole == functionId() ? "$me.<baseName>" : baseName;
                     } else {
                         res = def.scope in extendScopesCurrentModule ? "$me.<baseName>"
                                                         : "<getImportedModuleName(def.defined)>.<baseName>";
@@ -266,7 +267,7 @@ JGenie makeJGenie(MuModule m,
                             return baseName;
                         }
                         if(_isContainedIn(def.defined, currentModuleScope)){
-                            return baseName;
+                            return def.idRole == functionId() && def.scope == currentModuleScope ? "$me.<baseName>" : baseName;
                         } else {
                             return def.scope in extendScopesCurrentModule ? "$me.<baseName>"
                                                              : "<getImportedModuleName(def.defined)>.<baseName>";
@@ -302,7 +303,8 @@ JGenie makeJGenie(MuModule m,
             scope = getSingleFrom(scopes);
             if(isModuleId(scope)){
                 if(scope == currentModuleScope){
-                    return jname;
+                    // A module that extends the current module may add overloads: dispatch via $me
+                    return all(d <- fun_defs, d.idRole == functionId()) ? "$me.<jname>" : jname;
                 } else {
                     return "<module2field(scope)>.<jname>";
                 }
