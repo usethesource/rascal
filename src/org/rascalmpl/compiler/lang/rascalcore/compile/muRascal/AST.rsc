@@ -1327,9 +1327,8 @@ MuExp muNot1(muBlock([*exps]))
     = muBlock([ muNot(e) | e <- exps ]);
     //= muBlock([*exps, muNot(exp)]);
     
-MuExp muNot1(muValueBlock(AType t, [*exps]))
-    = muValueBlock(t, [ muNot(e) | e <- exps ]);
-    //= muValueBlock(t, [*exps, muNot(exp)]);
+MuExp muNot1(muValueBlock(AType t, [*MuExp exps, MuExp exp]))
+    = muValueBlock(t, [*exps, muNot(exp)]);
     
 MuExp muNot1(muIfExp(MuExp cond, MuExp thenPart, MuExp elsePart)){
     thenPart1 = muNot(thenPart);
