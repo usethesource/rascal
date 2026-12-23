@@ -372,3 +372,69 @@ void resetClosureCounter(){
 }
 
 str generateClosureName() = "$CLOSURE_<nextClosure()>";
+
+@synopsis{
+Replaces each `AType` value (resp. `Define` value) that occurs in TModel `tm`
+with the result of calling function `visitAType` (resp. function `visitDefine`).
+
+The idea is to visit only those components of the TModel that can contain the
+values to be replaced (e.g., `AType` values occur in `tm.facts` but not in
+`tm.uses`, so the latter doesn't need to be visited). Faster alternative for:
+```
+top-down-break visit (tm) {
+    case AType t => visitAType(t)
+    case Define d => visitDefine(d)
+}
+```
+}
+TModel replaceATypesAndDefines(TModel tm, AType(AType) visitAType, Define(Define) visitDefine) {
+    
+    &T visitT(&T v) {
+        return top-down-break visit (v) {
+            case AType t => visitAType(t)
+            case Define d => visitDefine(d)
+        };
+    }
+
+    void visitDefines() {
+        Defines defines = tm.defines;
+        tm.defines = {visitDefine(d) | Define d <- defines};
+    }
+
+    void visitFacts() {
+        map[loc, AType] facts = tm.facts;
+        tm.facts = (l: visitAType(facts[l]) | loc l <- facts);
+    }
+
+    void visitSpecializedFacts() {
+        map[loc, AType] specializedFacts = tm.specializedFacts;
+        tm.specializedFacts = (l: visitAType(specializedFacts[l]) | loc l <- specializedFacts);
+    }
+
+    void visitMessages() {
+        tm.messages = visitT(tm.messages);
+    }
+
+    void visitStore() {
+        tm.store = visitT(tm.store);
+    }
+
+    void visitDefinitions() {
+        map[loc, Define] definitions = tm.definitions;
+        tm.definitions = (l: visitDefine(d) | loc l <- definitions, Define d := definitions[l]);
+    }
+
+    void visitTypePalConfig() {
+        tm.config = visitT(tm.config);
+    }
+
+    visitDefines();
+    visitFacts();
+    visitSpecializedFacts();
+    visitMessages();
+    visitStore();
+    visitDefinitions();
+    visitTypePalConfig();
+
+    return tm;
+}
