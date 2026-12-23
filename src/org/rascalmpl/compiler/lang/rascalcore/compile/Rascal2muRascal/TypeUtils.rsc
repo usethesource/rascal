@@ -750,7 +750,6 @@ map[AType,set[AType]] collectNeededDefs(AType t){
     my_grammar_rules = current_grammar.rules;
 
     list[AType] tparams = [];
-    is_start = false;
     syntax_type = false;
     base_t = t;
 
@@ -818,6 +817,9 @@ map[AType,set[AType]] collectNeededDefs(AType t){
 
         definedLayouts = getLayouts(base_t, allADTs);
         my_definitions += ( adt : {aprod(my_grammar_rules[adt])} | adt <- allADTs, my_grammar_rules[adt]? );
+
+        // The rules for start nonterminals are not found via the ADTs above, add them explicitly
+        my_definitions += ( st : {aprod(my_grammar_rules[st])} | st:\start(AType _, SyntaxRole _) <- my_grammar_rules );
 
         if(!isEmpty(parameterized_uninstantiated_ADTs)){ // add generic parameter type Tree
             my_definitions += (treeType : {});
