@@ -525,13 +525,26 @@ private default MuExp translateConcreteExpression(t:appl(Production p, list[Tree
   = muTreeAppl(muCon(p), [translateConcreteExpression(a) | a <- args], (t.src?) ? t.src : |unknown:///|); // TODO: t@\loc does not work here, why?????
 
 
+// The hole for a list variable may also be declared with the type of a single element, e.g. `<S x>` where x has type S*.
+// Therefore we also look at the type of the variable itself.
+private Symbol getHoleVarType(appl(prod(Symbol::label("$MetaHole", Symbol _),[_], _), [ConcreteHole hole])) = atype2symbol(getType(hole.name.src));
+private default Symbol getHoleVarType(Tree _) = Symbol::\void();
+
+private bool isPlusListOf(Symbol elem, Symbol::\iter(elem)) = true;
+private bool isPlusListOf(Symbol elem, Symbol::\iter-seps(elem, _)) = true;
+private default bool isPlusListOf(Symbol _, Symbol _) = false;
+
+private bool isStarListOf(Symbol elem, Symbol::\iter-star(elem)) = true;
+private bool isStarListOf(Symbol elem, Symbol::\iter-star-seps(elem, _)) = true;
+private default bool isStarListOf(Symbol _, Symbol _) = false;
+
 bool isListPlusVar(Symbol elem, appl(prod(label("$MetaHole", _),[sort("ConcreteHole")], {\tag("holeType"(Symbol::\iter(elem)))}), [_])) = true;
 bool isListPlusVar(Symbol elem, appl(prod(label("$MetaHole", _),[sort("ConcreteHole")], {\tag("holeType"(Symbol::\iter-seps(elem,_)))}), [_])) = true;
-default bool isListPlusVar(Symbol _, Tree _) = false;
+default bool isListPlusVar(Symbol elem, Tree x) = isPlusListOf(elem, getHoleVarType(x));
 
 bool isListStarVar(Symbol elem, t:appl(prod(label("$MetaHole", _),[sort("ConcreteHole")], {\tag("holeType"(Symbol::\iter-star(elem)))}), [_])) = true;
 bool isListStarVar(Symbol elem, t:appl(prod(label("$MetaHole", _),[sort("ConcreteHole")], {\tag("holeType"(Symbol::\iter-star-seps(elem,_)))}), [_])) = true;
-default bool isListStarVar(Symbol _,Tree _) = false;
+default bool isListStarVar(Symbol elem, Tree x) = isStarListOf(elem, getHoleVarType(x));
 
 bool isListVar(Symbol elem, Tree x) = isListPlusVar(elem, x) || isListStarVar(elem, x);
 
