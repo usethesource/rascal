@@ -142,4 +142,32 @@ private java int internalHashCode(value x);
 test bool fingerprintAlignment(value x) = fingerprint(x) == internalFingerprint(x);
 
 @synopsis{These two implementations are intentional clones.}
-test bool concreteFingerprintAlignment(Tree x) = concreteFingerprint(x) == internalConcreteFingerprint(x);
+@description{
+Random values of type Tree are not always well-formed parse trees (e.g. `amb({})`), so we check all
+sub-trees of a real parse forest instead. The example grammar is given as a value, because syntax definitions
+in this module would end up in the grammars of the modules that import it.
+}
+test bool concreteFingerprintAlignment() {
+    E = sort("E");
+    L = layouts("L");
+    As = \iter-star-seps(lex("A"), [L]);
+    a = \char-class([range(97, 97)]);
+    space = \char-class([range(32, 32)]);
+
+    value grammar = type(E, (
+        E        : choice(E, {prod(E, [lit("("), L, As, L, lit(")")], {}),
+                              prod(E, [E, L, lit("+"), L, E], {}),  // ambiguous
+                              prod(E, [E], {})}),                   // cyclic
+        lex("A") : choice(lex("A"), {prod(lex("A"), [a], {})}),
+        L        : choice(L, {prod(L, [\iter-star(space)], {})})
+    ));
+
+    if (type[Tree] g := grammar) {
+        trees = {t | /Tree t := parse(g, "(a a) + () + (a)", allowAmbiguity=true)};
+
+        return {getName(t) | t <- trees} == {"appl", "amb", "char", "cycle"}
+            && all(t <- trees, concreteFingerprint(t) == internalConcreteFingerprint(t));
+    }
+
+    return false;
+}
