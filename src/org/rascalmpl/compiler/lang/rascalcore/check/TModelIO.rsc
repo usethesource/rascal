@@ -97,16 +97,16 @@ tuple[bool, loc] getTPLReadLoc(MODID moduleId, PathConfig pcfg){
 // -- Writing/reading TPL files (including memoization) --
 
 private void writeTplFile(loc l, TModel tm) {
-    tmodels.write(l, tm);
+    tmCache.write(l, tm);
 }
 
 private TModel readTplFile(loc l) {
-    return tmodels.read(l);
+    return tmCache.read(l);
 }
 
 private type[TModel] ReifiedTModel = #TModel; // Precomputed for efficiency
 
-private FileCache[TModel] tmodels = newFileCache(
+private FileCache[TModel] tmCache = newFileCache(
     // Default writer of TPL files
     void(loc l, TModel tm) { 
         writeBinaryValueFile(l, tm, optimizeSharing = true);

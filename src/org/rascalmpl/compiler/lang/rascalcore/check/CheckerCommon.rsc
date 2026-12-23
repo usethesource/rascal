@@ -228,7 +228,7 @@ bool tplOutdated(MODID moduleId, ModuleStatus ms){
     }
 }
 
-private FileCache[start[Module]] parseTrees = newFileCache(
+private FileCache[start[Module]] ptCache = newFileCache(
     // Default writer of RSC files
     void(loc _l, start[Module] _pt) { return; }, // Never write
     // Default reader of RSC files
@@ -256,7 +256,7 @@ tuple[bool, Module, ModuleStatus] getModuleParseTree(MODID moduleId, ModuleStatu
             return <false, dummyModule, ms>;
         }
         try {
-            pt = parseTrees.readWithReader(mloc.top, getParseTree).top;
+            pt = ptCache.readWithReader(mloc.top, getParseTree).top;
             newLoc = getLoc(pt);
             ms.moduleLocs[moduleId] = newLoc;
             return <true, pt, ms>;
