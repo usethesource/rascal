@@ -327,11 +327,22 @@ private set[AType] getADTs(AType t) {
 
 @doc{intersperses layout symbols in all non-lexical productions}
 public TModel tmlayouts(TModel t, AType l, set[AType] others) {
+    return replaceATypesAndDefines(
+        t,
+        AType(AType t) { return tmlayoutsAType(t, l, others); },
+        Define(Define d) { return tmlayoutsDefine(d, l, others); }
+    );
+}
 
-  res = top-down-break visit (t) {
-    case AType atype => regulars(atype , l, others)
-  }
-  return res;
+@memo
+private AType tmlayoutsAType(AType t, AType l, set[AType] others) {
+    return regulars(t, l, others);
+}
+
+@memo
+private Define tmlayoutsDefine(Define d, AType l, set[AType] others) {
+    DefInfo defInfo = top-down-break visit (d.defInfo) { case AType t => tmlayoutsAType(t, l, others) };
+    return d[defInfo = defInfo];
 }
 
 // A keyword production may only contain:
