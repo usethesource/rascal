@@ -982,7 +982,7 @@ public abstract class $RascalModule {
 		Type consType = cons.getConstructorType();
 
 		if (consType == RascalValueFactory.Tree_Amb) {
-			throwOnAmbFieldAccess(cons, fieldName);
+			throwOnLabeledFieldOfAmb(cons, fieldName);
 		}
 		
 		if(TreeAdapter.isTree(cons) && TreeAdapter.isAppl((ITree) cons)) {				
@@ -1018,7 +1018,11 @@ public abstract class $RascalModule {
 		}
 	}
 
-	private void throwOnAmbFieldAccess(final IConstructor cons, final String fieldName) {
+	/**
+	 * Accessing or updating a labeled field of a production is not possible when that production is one of the 
+	 * alternatives of an ambiguity cluster.
+	 */
+	private void throwOnLabeledFieldOfAmb(final IConstructor cons, final String fieldName) {
 		ITree tree = (ITree) cons;
 		ISet alts = (ISet) tree.get(0);
 		for (IValue alt : alts) {
@@ -1036,8 +1040,6 @@ public abstract class $RascalModule {
 				}
 			}
 		}
-
-		throw RuntimeExceptionFactory.noSuchField(fieldName);
 	}
 
 	protected final IValue $aloc_get_field(final ISourceLocation sloc, final String field) {
@@ -1876,14 +1878,14 @@ public abstract class $RascalModule {
 		Type consType = cons.getConstructorType();
 
 		if (consType == RascalValueFactory.Tree_Amb) {
-			throwOnAmbFieldAccess(cons, fieldName);
+			throwOnLabeledFieldOfAmb(cons, fieldName);
 		}
 
 		// Does fieldName exist as field in a parse tree?
 		if(TreeAdapter.isTree(cons)) {
 			if(TreeAdapter.isAppl((ITree) cons) && TreeAdapter.getLabeledField((ITree)cons, fieldName) != null) {
 				return TreeAdapter.setArg((ITree)cons, fieldName, (IConstructor) repl);
-			} else {
+			} else if(!(TreeAdapter.isAmb((ITree) cons) && consType.hasField(fieldName))) {
 				return cons.asWithKeywordParameters().setParameter(fieldName, repl);
 			}
 		}
