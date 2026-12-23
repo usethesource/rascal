@@ -912,12 +912,15 @@ MuExp translateMultiVarAsConcreteListElem(MuExp var, bool isDefinition, Lookahea
     //var.atype = alist(avalue()); // = muVar(prettyPrintName("<name>"), fuid, pos, alist(avalue()));
     varPresent = !isWildCard(var.name);
     needsCheck = !asubtype(subjectType, var.atype);
+    // The minimal length is determined by the variable and not by the subject: they may differ, e.g. `<A+ x>` in a list of type A*
+    minLen = nIter(atype2symbol(var.atype))*delta;
     
     code = muBlock([]);
     if(lookahead.nMultiVar == 0 && !(varPresent && isUsed(var, trueCont) || needsCheck)){
-        minLen = nIter(atype2symbol(subjectType))*delta;
+        // The remaining list elements and separators, except the ones needed by the elements that follow, are for this variable.
+        // N list elements come with N-1 separators, but len also includes the separators (delta - 1) after the last element.
         code = muBlock([ muComment("_ case"), muConInit(startcursor, cursor), 
-                         muConInit(len, muMulNativeInt(muSubNativeInt(muSubNativeInt(sublen, startcursor), muCon(lookahead.nElem)), muCon(delta))), 
+                         muConInit(len, muAddNativeInt(muSubNativeInt(muSubNativeInt(sublen, startcursor), muCon(lookahead.nElem)), muCon(delta - 1))), 
                          muIfElse(muGreaterEqNativeInt(len, muCon(minLen)),
                                   muBlock([ muAssign(cursor, muAddNativeInt(startcursor, len)),
                                             muExists(enter, trueCont)
@@ -936,7 +939,7 @@ MuExp translateMultiVarAsConcreteListElem(MuExp var, bool isDefinition, Lookahea
            }
            code = muBlock([ muConInit(startcursor, cursor),
                             
-                            muForRangeInt(enter, len, nIter(atype2symbol(subjectType))*delta, delta, muMulNativeInt(muAbsNativeInt(muSubNativeInt(sublen, startcursor)), muCon(delta)), 
+                            muForRangeInt(enter, len, minLen, delta, muMulNativeInt(muAbsNativeInt(muSubNativeInt(sublen, startcursor)), muCon(delta)), 
                                           muBlock([ restore,
                                                     *( (varPresent && isUsed(var, trueCont) || (needsCheck && !varPresent)) ? [muConInit(var, muConcreteSubList(subject, startcursor, len, muCon(delta)))] : [] ),
                                                     asgCursor
