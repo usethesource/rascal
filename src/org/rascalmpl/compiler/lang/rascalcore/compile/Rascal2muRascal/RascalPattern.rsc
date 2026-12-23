@@ -633,7 +633,20 @@ private MuExp translateParsedConcretePattern(t:appl(prod:Production::regular(Sym
 private MuExp translateParsedConcretePattern(t:appl(prod:Production::regular(s:Symbol::opt(Symbol symbol)), list[Tree] args),
                        AType patType, AType subjectType,  MuExp subject, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont, MuExp restore = muBlock([])) {
    
-    body = isEmpty(args) ? trueCont : translateParsedConcretePattern(args[0], symbol2atype(symbol), getType(subject), subject, btscopes, trueCont, falseCont, restore=restore);
+    body = trueCont;
+    if([Tree arg] := args, isConcreteHole(arg), Symbol::opt(_) := getConcreteHoleSymbol(arg)){
+        // A hole of type opt occurs inside the opt node, but it matches the opt node itself (be it empty or not)
+        body = translateParsedConcretePattern(arg, patType, subjectType, subject, btscopes, trueCont, falseCont, restore=restore);
+    } else {
+        if([Tree arg] := args){
+            subject_arg = muTmpIValue(nextTmp("subject_opt"), topFunctionScope(), getTypeTree(arg));
+            body = muBlock([ muConInit(subject_arg, muSubscript(muTreeGetArgs(subject), alist(treeType), muCon(0))),
+                             translateParsedConcretePattern(arg, symbol2atype(symbol), getType(subject_arg), subject_arg, btscopes, trueCont, falseCont, restore=restore)
+                           ]);
+        }
+        // An empty opt only matches an empty opt, and a non-empty opt only matches a non-empty one
+        body = muIfElse(muEqualNativeInt(muTreeListSize(subject, subjectType), muCon(size(args))), body, falseCont);
+    }
     ///*syn*/if(label(str _, Symbol tp) := prod.def){     
     //    prod.def = tp; 
     //} 
