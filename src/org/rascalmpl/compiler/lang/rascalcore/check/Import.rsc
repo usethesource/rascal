@@ -526,16 +526,26 @@ ModuleStatus doSaveModule(set[MODID] component, map[MODID,set[MODID]] m_imports,
 
         m1.definitions = ( def.defined : def | Define def <- m1.defines);  // TODO this is derived info, can we derive it later?
         m1.define2id = tm.define2id;
-        
-        // Remove default expressions and fragments
-        // (Relatively expensive: can take >50% of the execution time of this function)
-        m1 = visit(m1) {
-            case kwField(AType atype, str fieldName, str definingModule, Expression _defaultExp) => kwField(atype, fieldName, definingModule)
-        };
+        m1 = removeKwFieldDefaultExp(m1);
         // We need locations from connected components as well as reachable scopes
         m1.logical2physical = (log: logical2physical[log] | log <- logical2physical, isContainedInComponentScopes(log, logical2physical) || isContainedInFilteredModuleScopes(log, logical2physical));
         ms = deleteProperty(currentModule, ms, tpl_saved());
         ms = addTModel(currentModule, m1, ms);
     }
     return ms;
+}
+
+TModel removeKwFieldDefaultExp(TModel tm) {
+    return replaceATypesAndDefines(tm, removeKwFieldDefaultExpAType, removeKwFieldDefaultExpDefine);
+}
+
+@memo
+private AType removeKwFieldDefaultExpAType(AType t) {
+    return visit (t) { case f: kwField(_, _, _, _) => kwField(f.fieldType, f.fieldName, f.definingModule) };
+}
+
+@memo
+private Define removeKwFieldDefaultExpDefine(Define d) {
+    DefInfo defInfo = top-down-break visit (d.defInfo) { case AType t => removeKwFieldDefaultExpAType(t) };
+    return d[defInfo = defInfo];
 }
