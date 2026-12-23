@@ -33,6 +33,7 @@ module lang::rascalcore::check::CollectExpression
 
 import lang::rascalcore::check::CollectOperators;
 import lang::rascalcore::check::CollectStatement;
+import lang::rascalcore::check::RascalConfig;
 
 import Map;
 import Node;
@@ -1059,6 +1060,7 @@ void collect(current: (Expression) `<Expression e> [ <OptionalExpression ofirst>
 
 void collect(current: (Expression) `<Expression expression> . <Name field>`, Collector c){
     c.useViaType(expression, field, {fieldId(), keywordFieldId()});
+    c.require("", current, [expression], reportWarningForTopOnTree(expression, field)); // TODO: Remove when support for `Tree.top` is removed
     c.calculate("field access", current, [expression, field],
         AType(Solver s){
             expType = s.getType(expression);
@@ -1083,6 +1085,7 @@ void collect(current: (Expression) `<Expression expression> . <Name field>`, Col
 void collect(current:(Expression) `<Expression expression> [ <Name field> = <Expression repl> ]`, Collector c){
     scope = c.getScope();
     //c.use(field, {fieldId(), keywordFieldId()});
+    c.require("", current, [expression], reportWarningForTopOnTree(expression, field)); // TODO: Remove when support for `Tree.top` is removed
     c.calculate("field update of `<field>`", current, [expression, repl],
         AType(Solver s){
                 expType = s.getType(expression);

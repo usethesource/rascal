@@ -35,6 +35,7 @@ import lang::rascalcore::check::CollectExpression;
 import lang::rascalcore::check::CollectPattern;
 import lang::rascalcore::check::CollectDeclaration;
 import lang::rascalcore::check::PathAnalysis;
+import lang::rascalcore::check::RascalConfig;
 
 import List;
 import Set;
@@ -985,6 +986,7 @@ private void checkAssignment(Statement current, asg: (Assignable) `<Assignable r
    c.use(names[0], variableRoles);
    scope = c.getScope();
 
+   c.require("", current, [receiver], reportWarningForTopOnTree(receiver, field)); // TODO: Remove when support for `Tree.top` is removed
    c.calculate("assignable with field", current, [rhs],
       AType(Solver s){
            res = computeFieldAssignableType(current, computeReceiverType(current, receiver, scope, s),  field, operator, s.getType(rhs), scope, s);
