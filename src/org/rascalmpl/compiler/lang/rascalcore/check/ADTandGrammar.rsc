@@ -167,8 +167,8 @@ bool isManualLayout(AProduction p) = (p has attributes && atag("manual"()) in p.
 
 tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports, set[MODID] extends, map[MODID,TModel] transient_tms, ModuleStatus ms){
     try {
-        rel[AType,AProduction] definedProductions = {};
-        allStarts = {};
+        rel[AType, AProduction] allProductions = {};
+        set[AType] allStarts = {};
         qualifiedModuleName = moduleId2moduleName(moduleId);
         for(m <- {moduleId, *imports, *extends}){
             TModel tm1;
@@ -184,19 +184,11 @@ tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports,
                     return <false, tm1, ms>;
                 }
             }
-            facts = tm1.facts;
-            prodLocs1 = { k | loc k <- facts, aprod(_) := facts[k] };
 
-            // filter out productions contained in priority/associativity declarations
-            prodLocs2 = removeStrictlyContained(prodLocs1, m = tm1.logical2physical);
-
-            definedProductions += {<p.def, p> | loc k <- prodLocs2, aprod(p) := facts[k] };
-
-            allStarts += { t | loc k <- facts, \start(t, _) := facts[k] };
+            allProductions += ms.memoize(getProductions, tm1);
+            allStarts += ms.memoize(getStarts, tm1);
         }
         
-        allStarts = uncloseTypeParams(allStarts);
-        rel[AType,AProduction] allProductions = uncloseTypeParams(definedProductions);
         set[AType] allLayouts = {};
         set[AType] allManualLayouts = {};
         map[AType,AProduction] syntaxDefinitions = ();
@@ -249,7 +241,7 @@ tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports,
 
         // Add auxiliary rules for instantiated syntactic ADTs outside the grammar rules
         facts = tm.facts;
-        allADTs = uncloseTypeParams({ unset(adt, "alabel") | loc k <- facts, /AType adt:aadt(str _, list[AType] _, _) := facts[k] });
+        allADTs = {*ms.memoize(getADTs, facts[k]) | k <- facts};
         //println("ADTandGrammar, allADTs:"); iprintln(allADTs);
 
         instantiated_in_grammar =
@@ -315,6 +307,22 @@ tuple[bool, TModel, ModuleStatus] addGrammar(MODID moduleId, set[MODID] imports,
         // protect against undefined entities in the grammar that have not yet been reported.
         return <false, tmodel(), ms>;
     }
+}
+
+private rel[AType, AProduction] getProductions(TModel tm) {
+    map[loc, AType] facts = tm.facts;
+    set[loc] prodLocs1 = {k | loc k <- facts, aprod(AProduction _) := facts[k]};
+    set[loc] prodLocs2 = removeStrictlyContained(prodLocs1, m = tm.logical2physical);
+    return {<unclosed.def, unclosed> | loc k <- prodLocs2, unclosed := uncloseTypeParams(facts[k].production)};
+}
+
+private set[AType] getStarts(TModel tm) {
+    map[loc, AType] facts = tm.facts;
+    return {uncloseTypeParams(t) | loc k <- facts, \start(AType t, _) := facts[k]};
+}
+
+private set[AType] getADTs(AType t) {
+    return {unset(uncloseTypeParams(adt), "alabel") | /AType adt:aadt(str _, list[AType] _, _) := t};
 }
 
 @doc{intersperses layout symbols in all non-lexical productions}
