@@ -147,6 +147,8 @@ Random values of type Tree are not always well-formed parse trees (e.g. `amb({})
 sub-trees of a real parse forest instead. The example grammar is given as a value, because syntax definitions
 in this module would end up in the grammars of the modules that import it.
 }
+// TODO: Replace the following with the original parameterized test
+// when random tree generation is fixed.
 test bool concreteFingerprintAlignment() {
     E = sort("E");
     L = layouts("L");
