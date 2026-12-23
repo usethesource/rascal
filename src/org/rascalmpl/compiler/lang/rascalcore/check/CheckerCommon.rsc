@@ -332,6 +332,7 @@ tuple[bool, TModel, ModuleStatus] getTModelForModule(MODID moduleId, ModuleStatu
     loc moduleLoc = getRascalModuleLocation(moduleId, ms, ifThrows = |unknown:///|);
     try {
         TModel tm = loadTModel(moduleId, ms.pathConfig);
+        // tm = patch(tm);
         ms = addProperty(moduleId, ms, tpl_uptodate(), tpl_saved());
         if (isModuleLocationInLibs(moduleLoc, ms.pathConfig)) {
             ms = addProperty(moduleId, ms, tpl_from_library());
@@ -343,6 +344,80 @@ tuple[bool, TModel, ModuleStatus] getTModelForModule(MODID moduleId, ModuleStatu
         str moduleName = moduleId2moduleName(moduleId);
         return <false, tmodel(modelName = moduleName, messages = [error("Cannot load TModel for <moduleName>, reason: <e>", moduleLoc)]), ms>;
     }
+}
+
+@memo
+TModel patch(TModel tm) {
+    // This is experimental WIP. It hasn't been tested yet.
+
+    if (tm.rascalTplVersion != "3.0.0") {
+        println("Ignoring <tm.modelName> (version: <tm.rascalTplVersion>)");
+        return tm;
+    }
+
+    set[AType] symbols = {};
+    if (/AGrammar g := tm.store[key_grammar]) {
+        symbols += {sort | AType sort: aadt(_, _, contextFreeSyntax()) <- g.rules};
+    }
+
+    if ({} == symbols) {
+        return tm; // Empty grammar, so nothing to patch.
+    }
+
+    println("Patching <tm.modelName> (<size(symbols)> symbols)...");
+
+    for (AType symbol <- symbols) {
+        assert aadt(_, _, _) := symbol;
+
+        Define symbolDefine = getDefine(tm, symbol);
+        assert symbolDefine.scope in tm.logical2physical;
+        assert symbolDefine.defined in tm.logical2physical;
+
+        list[value] md5prefix = [tm.modelName, "start", symbol.adtName, size(tm.defines)];
+        AType t = symbol[alabel="top"];
+        symbol = \start(symbol, contextFreeSyntax());
+
+        <tm, nonterminal> = addDefine(tm, symbolDefine.scope, "<symbol>", nonterminalId(), defType(symbol)[md5 = normalizedMD5Hash(md5prefix, "type")]);
+        <tm, production> = addDefine(tm, symbolDefine.defined, "", productionId(), defType(aprod(prod(symbol, [t])))[md5 = normalizedMD5Hash(md5prefix, "prod")]);
+        <tm, field> = addDefine(tm, symbolDefine.defined, "top", fieldId(), defType(t)[md5 = normalizedMD5Hash(md5prefix, "top")]);
+        
+        loc logical = symbolDefine.defined;
+        loc physical = tm.logical2physical[logical];
+        <tm, _, _> = putLogical2Physical(tm, nonterminal.defined, physical);
+        <tm, _, _> = putLogical2Physical(tm, production.defined, physical, extraOffset=1); // Extra offset to keep the map bijective
+        <tm, _, _> = putLogical2Physical(tm, field.defined, physical, extraOffset=2); // Extra offset to keep the map bijective
+    }
+
+    println("Patched <tm.modelName> (<size(symbols)> symbols)...");
+    return tm;
+}
+
+// Gets the `Define` value from `tm` that represents the definition of type `t`
+private Define getDefine(TModel tm, AType t: aadt(str adtName, _, _)) {
+    Defines defines = {d | Define d: <_, adtName, adtName, nonterminalId(), _, defType(t)> <- tm.defines};
+    if ({Define d, *_} := defines) {
+        return d;
+    } else {
+        throw NoSuchKey(t);
+    }
+}
+
+// Adds a `Define` value to `tm` that is represented by `scope`, `id`, `idRole`, and `defInfo`
+private tuple[TModel, Define] addDefine(TModel tm, loc scope, str id, IdRole idRole, DefInfo defInfo: defType(_)) {
+    loc l = createLogicalLocFromElements(tm.modelName, id, idRole, defInfo.md5);
+    Define define = <scope, rascalNormalizeName(id), id, idRole, l, defInfo>;
+    tm.defines += {define};
+    tm.definitions += (l: define);
+    tm.facts += (l: defInfo.atype);
+    tm.scopes += (l: scope);
+    return <tm, define>;
+}
+
+// Puts a mapping from `logical` to `physical` into `tm`
+private tuple[TModel, loc, loc] putLogical2Physical(TModel tm, loc logical, loc physical, int extraOffset = 0, int length = 1) {
+    physical = physical.top(physical.offset + extraOffset, length);
+    tm.logical2physical += (logical: physical);
+    return <tm, logical, physical>;
 }
 
 map[MODID, TModel] getImportedAndExtendedTModelsForModule(MODID moduleId, ModuleStatus ms, bool includeImported = true, bool includeExtended = true) {
