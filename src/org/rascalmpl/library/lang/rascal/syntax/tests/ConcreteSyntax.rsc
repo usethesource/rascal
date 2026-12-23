@@ -81,6 +81,13 @@ public test bool matchstar5() = (S) `star <S _> <S* _>.` := star_two;
 
 public test bool splicestar1() = (S*) x := star_two.\list && (S) `star s s s s.` := (S) `star <S x> <S* x>.` ;
 
+// a list variable is spliced, also when its hole is declared with the type of a single element
+public test bool splicestar2() = (S*) x := star_two.\list && (S) `star s s.` := (S) `star <S x>.`;
+public test bool splicestar3() = (S*) x := star_two.\list && (S) `star s s s.` := (S) `star s <S x>.`;
+public test bool splicestar4() = (S*) x := star_none.\list && (S) `star .` := (S) `star <S x> <S x>.`;
+public test bool spliceplus1() = (S+) x := plus_one.plist && (S) `plus s s.` := (S) `plus <S x> <S x>.`;
+public test bool splicestarsep1() = ({S T}*) x := star_sep__two.slist && (S) `starsep s t s t s t s.` := (S) `starsep <S x> t <S x>.`;
+
 test bool noLocAnnos() {
   a = (A) `a b`;
   kwParams = {kw | /node t := a, kw <- getKeywordParameters(t)};
