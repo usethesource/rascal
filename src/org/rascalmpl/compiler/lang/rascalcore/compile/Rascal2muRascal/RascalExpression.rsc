@@ -576,7 +576,7 @@ private MuExp translateConcreteExpressionList(Symbol eltType, list[Tree] elems, 
 
 private MuExp translateConcreteExpressionSeparatedList(Symbol _, list[Symbol] _, [], loc _) = muCon([]);
 
-private MuExp translateConcreteExpressionSeparatedList(Symbol eltType, list[Symbol] _, [Tree single], loc src) {
+private default MuExp translateConcreteExpressionSeparatedList(Symbol eltType, list[Symbol] sepTypes, list[Tree] elems, loc src) {
     loc fuid = topFunctionScope();
 
     writer = muTmpListWriter(nextTmp("writer"), fuid);
@@ -585,81 +585,48 @@ private MuExp translateConcreteExpressionSeparatedList(Symbol eltType, list[Symb
 
     code = [muConInit(writer, muPrim("open_list_writer", avalue(), [], [], src))];
 
-    if (isListVar(eltType, single)) {
-       varExp = muTreeGetArgs(translateConcreteExpression(single));
-       code += [muPrim("splice_list", avoid(), [avalue(), treeType], [writer, varExp], src)];
-    }
-    else {
-       code += [muPrim("add_list_writer", avoid(), [avalue(), treeType], [writer, translateConcreteExpression(single/*elem*/)], src)];
-    }
-    leaveWriter();
+    MuExp isEmptyList(MuExp listArgs) = muEqual(listArgs, muCon([]));
 
-    return muValueBlock(\alist(treeType), [*code, muPrim("close_list_writer", alist(treeType), [avalue()], [writer], src)]);
-}
+    // Star variables can be empty at run time, all other elements contribute at least one element to the result.
+    // The separators before an element are only needed when that element is not empty and when it is preceded
+    // by at least one other element in the result.
+    bool alwaysPreceded = false;   // is there a preceding element that is never empty?
+    list[MuExp] precedingStars = []; // the arguments of the preceding star variables
 
-private MuExp translateConcreteExpressionSeparatedList(Symbol eltType, list[Symbol] sepTypes, list[Tree] elems:[_,_,*_], loc src) {
-    loc fuid = topFunctionScope();
+    int delta = size(sepTypes);
 
-    writer = muTmpListWriter(nextTmp("writer"), fuid);
+    for (int i <- [0, delta + 1 .. size(elems)]) {
+        Tree elem = elems[i];
+        elemExp = translateConcreteExpression(elem);
+        isStar = isListStarVar(eltType, elem);
 
-    enterWriter(writer.name);
+        if (i > 0) {
+            MuExp sepCode = muBlock([muPrim("add_list_writer", avoid(), [avalue(), treeType], [writer, muCon(sep)], sep.src) | Tree sep <- elems[i - delta .. i]]);
 
-    code = [muConInit(writer, muPrim("open_list_writer", avalue(), [], [], src))];
-
-    // first we compile all element except the final separators and the final element:
-    while ([Tree first, *Tree sepTrees, Tree second, *Tree more] := elems && size(sepTypes) == size(sepTrees)) {
-      varExp = translateConcreteExpression(first);
-
-      // first we splice or add the first element:
-      if (isListVar(eltType, first)) {
-        code += [muPrim("splice_list", avoid(), [avalue(), treeType], [writer, muTreeGetArgs(varExp)], first.src)];
-      }
-      else {
-        code += [muPrim("add_list_writer", avoid(), [avalue(), treeType], [writer, varExp], first.src)];
-      }
-
-      sepCode    = [muPrim("add_list_writer", avoid(), [avalue(), treeType], [writer, muCon(e)], e.src) | e <- sepTrees];
-      secondVarExp = translateConcreteExpression(second);
-
-      // then separators are optionally added:
-      if (isListStarVar(eltType, first) && isListStarVar(eltType, second)) {
-
-            if (more == []) {
-              // if they are both star variables, and this is the last element then they both must be non-empty:
-              sepCode = [muIfExp(muNotNativeBool(muEqual(muTreeGetArgs(varExp), muCon([]))),
-                         muValueBlock(avoid(), sepCode),
-                         muBlock([]))];
-
-              sepCode = [muIfExp(muNotNativeBool(muEqual(muTreeGetArgs(secondVarExp), muCon([]))),
-                          muValueBlock(avoid(), sepCode),
-                          muBlock([]))];
+            if (!alwaysPreceded) {
+                allEmpty = (isEmptyList(precedingStars[0]) | muAndNativeBool(it, isEmptyList(star)) | star <- precedingStars[1..]);
+                sepCode = muIfElse(allEmpty, muBlock([]), sepCode);
             }
-            else {
-              // only print the separators if the first list is non-empty
-              sepCode = [muIfExp(muNotNativeBool(muEqual(muTreeGetArgs(varExp), muCon([]))),
-                         muValueBlock(avoid(), sepCode),
-                         muBlock([]))];
+            if (isStar) {
+                sepCode = muIfElse(isEmptyList(muTreeGetArgs(elemExp)), muBlock([]), sepCode);
             }
-
             code += sepCode;
-      }
-      else {
-        // one of first or second is not a star var, so we always need the separators
-        code += sepCode;
-      }
+        }
 
-      if (more == []) {
-        // the last element must be printed, or sliced now:
-        if (isListVar(eltType, second)) {
-          code += [muPrim("splice_list", avoid(), [avalue(), treeType], [writer, muTreeGetArgs(secondVarExp)], second.src)];
+        if (isListVar(eltType, elem)) {
+            code += muPrim("splice_list", avoid(), [avalue(), treeType], [writer, muTreeGetArgs(elemExp)], elem.src);
         }
         else {
-          code += [muPrim("add_list_writer", avoid(), [avalue(), treeType], [writer, secondVarExp], second.src)];
+            code += muPrim("add_list_writer", avoid(), [avalue(), treeType], [writer, elemExp], elem.src);
         }
-      }
-      elems = [second, *more];
-    }
 
+        if (isStar) {
+            precedingStars += muTreeGetArgs(elemExp);
+        }
+        else {
+            alwaysPreceded = true;
+        }
+    }
 
     leaveWriter();
 
