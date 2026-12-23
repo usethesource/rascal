@@ -557,15 +557,19 @@ loc rascalCreateLogicalLoc(Define def, str modelName, PathConfig pcfg){
     if(def.idRole in keepInTModelRoles){
        if(isRascalLogicalLoc(def.defined)) return def.defined;
        moduleName = getRascalModuleName(def.defined, pcfg);
-       moduleNameSlashed = replaceAll(moduleName, "::", "/");
-       suffix = def.defInfo.md5? ? "$<def.defInfo.md5[0..16]>" : "";
-       if(def.idRole == moduleId()){
-            return |<"rascal+<prettyRole(def.idRole)>">:///<moduleNameSlashed><suffix>|;
-       } else {
-            return |<"rascal+<prettyRole(def.idRole)>">:///<moduleNameSlashed>/<reduceToURIChars(def.id)><suffix>|;
-       }
+       return createLogicalLocFromElements(moduleName, def.id, def.idRole, def.defInfo.md5);
      }
      return def.defined;
+}
+
+loc createLogicalLocFromElements(str moduleName, str id, IdRole idRole, str md5) {
+    moduleNameSlashed = replaceAll(moduleName, "::", "/");
+    suffix = md5 != "" ? "$<md5[0..16]>" : "";
+    if(idRole == moduleId()){
+        return |<"rascal+<prettyRole(idRole)>">:///<moduleNameSlashed><suffix>|;
+    } else {
+        return |<"rascal+<prettyRole(idRole)>">:///<moduleNameSlashed>/<reduceToURIChars(id)><suffix>|;
+    }
 }
 
 @memo={expireAfter(minutes=5),maximumSize(1000)}
