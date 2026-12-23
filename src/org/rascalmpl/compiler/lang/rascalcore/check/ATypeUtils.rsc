@@ -241,6 +241,9 @@ Symbol atype2symbol1(\alt(set[AType] alternatives)) = Symbol::\alt({ atype2symbo
 Symbol atype2symbol1(\seq(list[AType] sequence)) = Symbol::\seq([atype2symbol(a) | a <- sequence ]);
 Symbol atype2symbol1(\conditional(AType symbol, set[ACondition] conditions)) = Symbol::\conditional(atype2symbol(symbol), { acond2cond(cond) | cond <- conditions });
 
+Symbol atype2symbol1(aprod(ac:achoice(AType def, set[AProduction] _)))
+    =  atype2symbol(def);
+
 Symbol atype2symbol1(aprod(p:prod(AType def, list[AType] atypes))) {
     return atype2symbol(def);
 //    t0 = atypes[0];
@@ -1079,6 +1082,7 @@ str getADTName(AType t) {
     if (\start(ss, _) := unwrapAType(t)) return "start[<getADTName(ss)>]";
     if (areified(_) := unwrapAType(t)) return "type";
     if (aprod(prod(AType def, list[AType] _)) := unwrapAType(t)) return getADTName(def);
+    if (aprod(achoice(AType def, set[AProduction] _)) := unwrapAType(t)) return getADTName(def);
     throw rascalCheckerInternalError("getADTName, invalid type given: <prettyAType(t)>");
 }
 
@@ -1089,6 +1093,7 @@ list[AType] getADTTypeParameters(AType t) {
     if (\start(ss, _) := unwrapAType(t)) return [ss];
     if (areified(_) := unwrapAType(t)) return [];
     if (aprod(prod(AType def, list[AType] _)) := unwrapAType(t)) return getADTTypeParameters(def);
+    if (aprod(achoice(AType def, set[AProduction] _)) := unwrapAType(t)) return getADTTypeParameters(def);
     throw rascalCheckerInternalError("getADTTypeParameters given non-ADT type <prettyAType(t)>");
 }
 
@@ -1215,7 +1220,10 @@ list[AType] getFormals(afunc(AType ret, list[AType] formals, list[Keyword] kwFor
 list[AType] getFormals(acons(AType adt, list[AType] fields, list[Keyword] kwFields)) = fields;
 list[AType] getFormals(aprod(prod(AType def, list[AType] atypes))) = [t | t <- atypes, isADTAType(t)];
 list[AType] getFormals(aprod(\associativity(AType def, AAssociativity \assoc, set[AProduction] alternatives))) = getFormals(aprod(getFirstFrom(alternatives)));
+list[AType] getFormals(aprod(achoice(AType def, set[AProduction] alternatives)) ) = getFormals(aprod(getFirstFrom(alternatives)));
+
 list[AType] getFormals(overloadedAType(rel[loc, IdRole, AType] overloads)) = (getFormals(getFirstFrom(overloads<2>)) | alubList(it, getFormals(tp) )| tp <- overloads<2>);
+list[AType] getFormals(a:aadt(_,params,_)) = params;
 default list[AType] getFormals(AType t){
     iprintln(t);
     throw rascalCheckerInternalError("Can only get formals from function or constructor type, got <prettyAType(t)>");
@@ -1225,8 +1233,10 @@ AType getResult(afunc(AType ret, list[AType] formals, list[Keyword] kwFormals)) 
 AType getResult(acons(AType adt, list[AType] fields, list[Keyword] kwFields)) = adt;
 AType getResult(aprod(prod(AType def, list[AType] atypes))) = def;
 AType getResult(aprod(\associativity(AType def, AAssociativity \assoc, set[AProduction] alternatives))) = getResult(aprod(getFirstFrom(alternatives)));
-AType getResult(overloadedAType(rel[loc, IdRole, AType] overloads)) = (avoid() | alub(it, getResult(tp) )| tp <- overloads<2>);
+AType getResult(aprod(achoice(AType def, set[AProduction] alternatives)) ) = getResult(aprod(getFirstFrom(alternatives)));
 
+AType getResult(overloadedAType(rel[loc, IdRole, AType] overloads)) = (avoid() | alub(it, getResult(tp) )| tp <- overloads<2>);
+AType getResult(a:aadt(_,_,_)) = a;
 default AType getResult(AType t){
     throw rascalCheckerInternalError("Can only get result type from function or constructor type, got <prettyAType(t)>");
 }
