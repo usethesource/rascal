@@ -135,22 +135,6 @@ ModuleStatus deleteProperty(MODID mid, ModuleStatus ms, ModuleProperty propertie
     return ms;
 }
 
-ModuleStatus moduleStatus(          // TEMPORARY FOR COMPATIBILITY BETWEEN VERSIONS
-      /* Deprecated */ rel[str, PathRole, str] _strPaths,
-      rel[MODID, PathRole, MODID] _paths,
-      /* Deprecated */ map[MODID, Module] _parseTrees,
-      /* Deprecated */ list[MODID] _parseTreeLIFO,
-      /* Deprecated */ map[MODID, TModel] _tmodels,
-      /* Deprecated */ list[MODID] _tmodelLIFO,
-      /* Deprecated */ set[MODID] _changedModules,
-      map[MODID,loc] _moduleLocs,
-      map[MODID,datetime] _moduleLastModified,
-      map[MODID, set[Message]] _messages,
-      map[MODID, set[ModuleProperty]] _status,
-      PathConfig pathConfig,
-      RascalCompilerConfig compilerConfig)
-      = newModuleStatus(pathConfig, compilerConfig);
-
 ModuleStatus newModuleStatus(PathConfig pcfg, TypePalConfig tcfg)
     = moduleStatus({}, {}, (), (), (), (), pcfg, tcfg);
 
