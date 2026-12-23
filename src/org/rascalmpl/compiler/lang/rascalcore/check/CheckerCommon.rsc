@@ -91,8 +91,6 @@ data ModuleProperty =
 data ModuleStatus =
     moduleStatus(
       rel[MODID, PathRole, MODID] paths,
-      map[MODID, Module] parseTrees,
-      list[MODID] parseTreeLIFO,
       set[MODID] changedModules,
       map[MODID,loc] moduleLocs,
       map[MODID,datetime] moduleLastModified,
@@ -154,7 +152,7 @@ ModuleStatus moduleStatus(          // TEMPORARY FOR COMPATIBILITY BETWEEN VERSI
       = newModuleStatus(pathConfig, compilerConfig);
 
 ModuleStatus newModuleStatus(PathConfig pcfg, TypePalConfig tcfg)
-    = moduleStatus({}, (), [], {}, (), (), (), (), pcfg, tcfg);
+    = moduleStatus({}, {}, (), (), (), (), pcfg, tcfg);
 
 ModuleStatus newModuleStatus() 
     = newModuleStatus(pathConfig(), tconfig());
