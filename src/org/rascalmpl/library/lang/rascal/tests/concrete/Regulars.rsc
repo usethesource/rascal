@@ -56,6 +56,33 @@ test bool starListWithSubListHoleEmpty()
 test bool starListWithSubListHoleNonEmpty()
     = (A*) `a<A+ _>a` := (A*) `aaa`;
 
+test bool starListWithSubListHoleMany()
+    = (A*) `a<A* _>a` := (A*) `aaaaa`;
+
+test bool starListWithSubListHoleFirst()
+    = (A*) `<A* _>a` := (A*) `a` && (A*) `<A* _>a` := (A*) `aaa`;
+
+test bool starListWithSubListHoleLast()
+    = (A*) `a<A* _>` := (A*) `a` && (A*) `a<A* _>` := (A*) `aaa`;
+
+test bool starListWithSubListHoleTooShort()
+    = (A*) `aa<A* _>aa` !:= (A*) `aaa`;
+
+test bool starListWithPlusHoleIsNotEmpty()
+    = (A*) `a<A+ _>a` !:= (A*) `aa`;
+
+test bool starListWithPlusHoleBinds()
+    = (A*) `a<A+ x>a` := (A*) `aaaa` && "<x>" == "aa";
+
+test bool plusListWithStarHoleEmpty()
+    = (A+) `a<A* _>a` := (A+) `aa`;
+
+test bool sepListWithSubListHoleEmpty()
+    = ({A ","}*) `a,<{A ","}* _>,a` := ({A ","}*) `a,a`;
+
+test bool sepListWithSubListHoleMany()
+    = ({A ","}*) `a,<{A ","}* _>,a` := ({A ","}*) `a,a,a,a`;
+
 // plus list 
 
 test bool plusListSingle() 
