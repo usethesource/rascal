@@ -355,6 +355,8 @@ public class URIUtil {
 			childPath += URI_PATH_SEPARATOR;
 		}
 		
+		// Normalize path separators
+		child = child.replace("\\", URI_PATH_SEPARATOR);
 		if (!child.equals(URI_PATH_SEPARATOR)) {
 		    childPath += child;
 		}
