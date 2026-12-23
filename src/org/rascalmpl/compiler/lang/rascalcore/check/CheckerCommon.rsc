@@ -96,9 +96,12 @@ data ModuleStatus =
       map[MODID,datetime] moduleLastModified,
       map[MODID, set[Message]] messages,
       map[MODID, set[ModuleProperty]] status,
+      Memoize[&X, &Y] memoize,
       PathConfig pathConfig,
       RascalCompilerConfig compilerConfig
    );
+
+private alias Memoize[&X, &Y] = &Y(&Y(&X), &X);
 
 // p1 in status && p2 in status ...
 bool hasProperty(MODID mid, ModuleStatus ms, ModuleProperty properties...){
@@ -151,8 +154,14 @@ ModuleStatus moduleStatus(          // TEMPORARY FOR COMPATIBILITY BETWEEN VERSI
       RascalCompilerConfig compilerConfig)
       = newModuleStatus(pathConfig, compilerConfig);
 
-ModuleStatus newModuleStatus(PathConfig pcfg, TypePalConfig tcfg)
-    = moduleStatus({}, {}, (), (), (), (), pcfg, tcfg);
+ModuleStatus newModuleStatus(PathConfig pcfg, TypePalConfig tcfg) {
+    @memo
+    &Y memoize(&Y(&X) f, &X x) {
+        return f(x);
+    }
+
+    return moduleStatus({}, {}, (), (), (), (), memoize, pcfg, tcfg);
+}
 
 ModuleStatus newModuleStatus() 
     = newModuleStatus(pathConfig(), tconfig());
