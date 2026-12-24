@@ -2012,7 +2012,6 @@ JCode trans(muHasTypeAndArity(AType atype, int arity, MuExp exp), JGenie jg){
 }
 
 JCode trans(muHasNameAndArity(AType atype, AType consType, MuExp name, int arity, MuExp exp), JGenie jg){
-    expType = getType(exp);
     t = atype2javatype(atype);
     v = trans(exp, jg);
     switch(consType){
@@ -2021,7 +2020,9 @@ JCode trans(muHasNameAndArity(AType atype, AType consType, MuExp name, int arity
             return "<v> instanceof IConstructor && (((IConstructor)<v>).arity() == <arity> && ((IConstructor)<v>).getType().equivalent(<full_adt_name>))";
             }
         case acons(AType adt, list[AType] fields, list[Keyword] _):
-            if(isNonTerminalAType(consType) || isNonTerminalAType(expType) ){
+            // Only the constructor in the pattern counts: a subject with a nonterminal type can also be matched
+            // against the constructors of Tree itself, as in appl(prod, args) := subject
+            if(isNonTerminalAType(consType)){
                   return "$nonterminal_has_name_and_arity(<v>, \"<asUnqualifiedName(consType.alabel)>\", <size(fields)>)";
             } else {
             return "$has_type_and_arity(<v>, <jg.getATypeAccessor(consType)><atype2idpart(consType)>, <arity>)";
