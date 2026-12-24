@@ -550,9 +550,9 @@ tuple[list[MuCase], MuExp] translateSwitchCases(str switchName, MuExp switchVal,
 	    key = fingerprint(pwa.pattern, getType(pwa.pattern), useConcreteFingerprint);
 	    if(!table[key]?) table[key] = [];
 	    caseLabel = "CASE_<abs(key)>_<i>";
-	    btscopes = getBTScopes(c.patternWithAction.pattern, caseLabel, btscopes);
-	    //iprintln(btscopes);
 	    if(!isSpoiler(c.patternWithAction.pattern, key)){
+	       // Spoilers already got their backtracking scopes above; computing them twice would mix labels
+	       btscopes = getBTScopes(c.patternWithAction.pattern, caseLabel, btscopes);
 	       table = addPatternWithActionCode(switchName, switchVal, fuid, pwa, table, key, caseLabel, succeedCase, btscopes);
 	    }
 	  }
