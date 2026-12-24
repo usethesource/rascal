@@ -166,8 +166,15 @@ void requireNonLayout(Tree current, AType u, str msg, Solver s){
     if(isLayoutAType(u)) s.report(error(current, "Layout type %t not allowed %v", u, msg));
 }
 
+// An alternative that only consists of () has no symbols, otherwise each () is preserved
+// (consistent with prod2prod in lang::rascal::grammar::definition::Productions)
+private list[Sym] getSymbols(Sym* syms){
+    symbols = [sym | sym <- syms];
+    return size(symbols) == 1 && symbols[0] is empty ? [] : symbols;
+}
+
 AProduction computeProd(Tree current, str name, AType adtType, ProdModifier* modifiers, list[Sym] symbols, Solver s) {
-    args = [s.getType(sym) | sym <- symbols, !(sym is empty)];
+    args = [s.getType(sym) | sym <- symbols];
     m2a = mods2attrs(modifiers);
     src = getLoc(current);
     p = isEmpty(m2a) ? prod(adtType, args/*, src=src*/) : prod(adtType, args, attributes=m2a/*, src=src*/);
@@ -187,7 +194,7 @@ private AType removeChainRule(aprod(prod(AType adt1,[AType adt2]))) = adt2 when 
 private default AType removeChainRule(AType t) = t;
 
 void collect(current: (Prod) `<ProdModifier* modifiers> <Name name> : <Sym* syms>`, Collector c){
-    symbols = [sym | sym <- syms, !(sym is empty)];
+    symbols = getSymbols(syms);
 
     if(<Tree adt, _, _, loc adtParentScope> := c.top(currentAdt)){
         uname = prettyPrintName(name);
@@ -240,7 +247,7 @@ void collect(current: (Prod) `<ProdModifier* modifiers> <Name name> : <Sym* syms
 }
 
 void collect(current: (Prod) `<ProdModifier* modifiers> <Sym* syms>`, Collector c){
-    symbols = [sym | sym <- syms, !(sym is empty)];
+    symbols = getSymbols(syms);
 
     if(<Tree adt, _, _, _> := c.top(currentAdt)){
         c.calculate("unnamed production", current, adt + symbols,
