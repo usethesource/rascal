@@ -1149,17 +1149,17 @@ JCode transMuGuardedGetField(AType resultType, ad:adatetime(), MuExp exp, str fi
     = "$guarded_adatetime_get_field(<transWithCast(ad, exp,jg)>, \"<fieldName>\")";
     
 JCode transMuGuardedGetField(AType resultType, an:anode(_), MuExp exp, str fieldName, JGenie jg)
-    = "$guarded_anode_get_field(<transWithCast(an, exp, jg)>, \"<asJavaName(fieldName)>\")";
+    = "$guarded_anode_get_field(<transWithCast(an, exp, jg)>, \"<unescape(fieldName)>\")";
     
 JCode transMuGuardedGetField(AType resultType, at:atuple(_), MuExp exp, str fieldName, JGenie jg)
-    = "$guarded_atuple_get_field(<transWithCast(at, exp,jg)>, \"<asJavaName(fieldName)>\")";
+    = "$guarded_atuple_get_field(<transWithCast(at, exp,jg)>, \"<unescape(fieldName)>\")";
 
 JCode transMuGuardedGetField(AType resultType, adtType: aadt(str adtName, list[AType] parameters, SyntaxRole syntaxRole), MuExp exp, str fieldName, JGenie jg)
-    = "$guarded_aadt_get_field(<transWithCast(adtType, exp,jg)>,  \"<asJavaName(fieldName)>\")";
+    = "$guarded_aadt_get_field(<transWithCast(adtType, exp,jg)>,  \"<unescape(fieldName)>\")";
  
 default JCode transMuGuardedGetField(AType resultType, consType:acons(AType adt, list[AType] fields, list[Keyword] kwFields), MuExp cons, str fieldName, JGenie jg){
     base = transWithCast(consType, cons, jg);
-    qFieldName = "\"<asJavaName(fieldName)>\"";
+    qFieldName = "\"<unescape(fieldName)>\"";
     for(field <- fields){
         if(fieldName == field.alabel){
         
@@ -1171,11 +1171,11 @@ default JCode transMuGuardedGetField(AType resultType, consType:acons(AType adt,
 // ---- muGuardedGetKwField -------------------------------------------------
 
 JCode trans(muGuardedGetKwField(AType resultType, aadt(str adtName, list[AType] parameters, SyntaxRole syntaxRole), MuExp exp, str fieldName, str moduleName), JGenie jg)
-    = "$guarded_aadt_get_field(<trans(exp,jg)>,  \"<asJavaName(fieldName)>\")";
+    = "$guarded_aadt_get_field(<trans(exp,jg)>,  \"<unescape(fieldName)>\")";
 
 // Handle start[X]
 JCode trans(muGuardedGetKwField(AType resultType, \start(_, _), MuExp exp, str fieldName, str moduleName), JGenie jg)
-    = "$guarded_aadt_get_field(<trans(exp,jg)>,  \"<asJavaName(fieldName)>\")";
+    = "$guarded_aadt_get_field(<trans(exp,jg)>,  \"<unescape(fieldName)>\")";
 
 // ---- muSetField ------------------------------------------------------------
 
@@ -1189,17 +1189,17 @@ JCode transMuSetField(AType resultType, adatetime(), MuExp baseExp, str fieldNam
     = "$adatetime_field_update(\"<fieldName>\", <trans(repl, jg)>, <transWithCast(adatetime(), baseExp, jg)>)";
     
 JCode transMuSetField(AType resultType, anode(_), MuExp baseExp, str fieldName, MuExp repl, JGenie jg)
-    = "$anode_field_update(\"<asJavaName(fieldName)>\", <trans(repl, jg)>, <transWithCast(anode([]), baseExp, jg)>)";    
+    = "$anode_field_update(\"<unescape(fieldName)>\", <trans(repl, jg)>, <transWithCast(anode([]), baseExp, jg)>)";    
 
 JCode transMuSetField(AType resultType, AType baseType, MuExp baseExp, int fieldIdentity, MuExp repl, JGenie jg)
     = "$atuple_update(<fieldIdentity>,  <trans(repl, jg)>, <trans(baseExp, jg)>)" when isTupleAType(baseType);
  
 JCode transMuSetField(AType resultType, a:aadt(str adtName, list[AType] parameters, SyntaxRole syntaxRole), MuExp baseExp, str fieldName, MuExp repl, JGenie jg)
-    = castArg(a, "$aadt_field_update(\"<asJavaName(fieldName)>\", <trans(repl, jg)>, <transWithCast(a, baseExp,jg)>)");
+    = castArg(a, "$aadt_field_update(\"<unescape(fieldName)>\", <trans(repl, jg)>, <transWithCast(a, baseExp,jg)>)");
 
 default JCode transMuSetField(AType resultType, AType baseType, MuExp baseExp, str fieldName, MuExp repl, JGenie jg){
-    return asubtype(baseType, treeType) ? castArg(baseType, "$aadt_field_update(\"<asJavaName(fieldName)>\", <trans(repl, jg)>, (IConstructor)<trans(baseExp,jg)>)")
-                                        : "<transWithCast(baseType, baseExp, jg)>.set(\"<asJavaName(fieldName)>\", <trans(repl, jg)>)"; /* order? */
+    return asubtype(baseType, treeType) ? castArg(baseType, "$aadt_field_update(\"<unescape(fieldName)>\", <trans(repl, jg)>, (IConstructor)<trans(baseExp,jg)>)")
+                                        : "<transWithCast(baseType, baseExp, jg)>.set(\"<unescape(fieldName)>\", <trans(repl, jg)>)"; /* order? */
 }      
 
 // ---- muPrim -----------------------------------------------------------
