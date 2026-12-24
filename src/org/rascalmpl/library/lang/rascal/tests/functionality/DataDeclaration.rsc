@@ -140,3 +140,15 @@ test bool escape1e() = \g(1, "a") has \lft;
 //test bool is2() = d("abc") is d;
 //test bool is3() = d(0, "abc") is d;
 
+// Field names that are keywords in Java (and thus need escaping in generated code)
+
+data JavaKeywordField = jkf(int var, int \module) | jkfKw(int n, int record = 5) | jkfNone(int x);
+
+test bool javaKeywordFieldGet() = jkf(1, 2).var == 1 && jkf(1, 2).\module == 2 && jkfKw(1, record = 3).record == 3;
+test bool javaKeywordFieldHas() = jkf(1, 2) has var && !(jkfNone(1) has var);
+test bool javaKeywordFieldIsDefined() = jkf(1, 2).var? && jkf(1, 2).\module? && jkfKw(1, record = 3).record?;
+test bool javaKeywordFieldIsNotDefined() = !jkfNone(1).var? && !jkfKw(1).record?;
+test bool javaKeywordFieldOtherwise() = (jkf(1, 2).var ? 33) == 1 && (jkfNone(1).var ? 33) == 33;
+test bool javaKeywordFieldAssign() { JavaKeywordField x = jkf(1, 2); x.var = 9; x.\module = 8; return x == jkf(9, 8); }
+test bool javaKeywordFieldAssignKw() { JavaKeywordField x = jkfKw(1); x.record = 8; return x.record == 8 && x == jkfKw(1, record = 8); }
+test bool javaKeywordFieldUpdate() = jkf(1, 2)[var = 4] == jkf(4, 2) && jkfKw(1)[record = 8] == jkfKw(1, record = 8);
