@@ -311,12 +311,7 @@ public abstract class $RascalModule {
                     args[i] = this;
                 }
 				else if (formals[i].isAssignableFrom(IDEServices.class)) {
-					if ($MONITOR instanceof IDEServices) {
-						args[i] = (IDEServices) $MONITOR;
-					}
-					else {
-						throw new IllegalArgumentException("No IDE services are available in this environment");
-					}
+					args[i] = $rex.getIDEServices();
 				}
 				else if (formals[i].isAssignableFrom(IResourceLocationProvider.class)) {
 					// We provide resources directly from the run-time classpath of the current module.
