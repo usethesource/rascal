@@ -2091,6 +2091,11 @@ JCode trans(muSubscript(MuExp exp, AType atype, MuExp idx), JGenie jg){
     if(overloadedAType(rel[loc, IdRole, AType] overloads) := atype){
         atype = lubList(toList(overloads<2>));
     }
+    if(isNonTerminalAType(atype) && (!isIterType(atype) || \opt(_) := atype)){
+        // Patterns such as appl(prod, args) need the children of the tree constructor itself,
+        // while the primitive "subscript" selects from the AST arguments of a nonterminal
+        return "$subscript_int(<transWithCast(atype, exp, jg)>, <trans2NativeInt(idx, jg)>)";
+    }
     return trans(muPrim("subscript", avalue(), [atype, aint()], [exp, idx], |unknown:///|), jg);
     //return "$subject_subscript(<trans(exp, jg)>, <trans2NativeInt(idx, jg)>)";
 }
