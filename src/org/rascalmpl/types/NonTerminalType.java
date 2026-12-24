@@ -404,9 +404,15 @@ public class NonTerminalType extends RascalType {
 			  IList seps1 = SymbolAdapter.getSeparators(symbol);
 			  IList seps2 = SymbolAdapter.getSeparators(otherSym);
 
+			  // a list without real separators is unrelated to a list with separators, even when the separator is a type parameter
+			  // (otherwise the layout in `A*` would match with `&S` in `{&E &S}*`):
+			  if (isLayoutOnly(seps1) != isLayoutOnly(seps2)) {
+				  return false;
+			  }
+
 			  // separators without layout symbols, e.g. `iter-seps(A, [])`, come from compiled code where layout has been removed from the type:
 			  if (seps1.isEmpty() || seps2.isEmpty()) {
-				  return isLayoutOnly(seps1) && isLayoutOnly(seps2);
+				  return true;
 			  }
 
 			  // this works around broken regular prods in the RVM which have the wrong or missing layout symbols:
