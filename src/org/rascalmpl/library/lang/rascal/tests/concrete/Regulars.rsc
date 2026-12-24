@@ -13,6 +13,12 @@ syntax BSepPlusList = {B ","}*;
 
 syntax AOpt = A?;
 
+syntax ABC = "a" | "b" | "c";
+syntax ABCStarList = ABC*;
+syntax ABCPlusList = ABC+;
+syntax ABCSepStarList = {ABC ","}*;
+syntax ABCBlock = "[" ABC* "]";
+
 syntax Empty = () ();
 
 syntax AAltB = (A | B);
@@ -99,6 +105,103 @@ test bool plusListCompanionSingle()
 
 test bool plusListCompanionMany() 
     = A+ _ := (A*) `aa`;
+
+// lists with several list holes, these require backtracking
+
+test bool twoStarHoles()
+    = (ABC*) `<ABC* x>a<ABC* y>` := (ABC*) `bbab` && "<x>" == "bb" && "<y>" == "b";
+
+test bool twoStarHolesAnonymous()
+    = (ABC*) `<ABC* _>a<ABC* _>` := (ABC*) `bbab`;
+
+test bool twoStarHolesNoMatch()
+    = (ABC*) `<ABC* _>a<ABC* _>` !:= (ABC*) `bbb`;
+
+test bool twoPlusHoles()
+    = (ABC*) `<ABC+ _>a<ABC+ _>` := (ABC*) `aab`;
+
+test bool twoPlusHolesNoMatch()
+    = (ABC*) `<ABC+ _>a<ABC+ _>` !:= (ABC*) `abb`;
+
+test bool twoStarHolesTwoElements()
+    = (ABC*) `<ABC* x>ab<ABC* y>` := (ABC*) `aabb` && "<x>" == "a" && "<y>" == "b";
+
+test bool twoStarHolesTwoElementsNoMatch()
+    = (ABC*) `<ABC* _>ab<ABC* _>` !:= (ABC*) `aacb`;
+
+test bool threeStarHoles()
+    = (ABC*) `<ABC* x>a<ABC* y>b<ABC* z>` := (ABC*) `cacbc` && "<x>" == "c" && "<y>" == "c" && "<z>" == "c";
+
+test bool twoSepStarHoles()
+    = ({ABC ","}*) `<{ABC ","}* x>,a,<{ABC ","}* y>` := ({ABC ","}*) `b,b,a,b` && "<x>" == "b,b" && "<y>" == "b";
+
+test bool twoSepStarHolesNoMatch()
+    = ({ABC ","}*) `<{ABC ","}* _>,a,<{ABC ","}* _>` !:= ({ABC ","}*) `b,b`;
+
+test bool twoStarHolesAllSolutions()
+    = ["<e>" | (ABC*) `<ABC* _><ABC e><ABC* _>` := (ABC*) `abc`] == ["a", "b", "c"];
+
+int abcInSwitch(ABC* l) {
+    switch(l) {
+        case (ABC*) `<ABC* _>ab<ABC* _>`: return 1;
+        case (ABC*) `<ABC* _>b<ABC* _>`: return 2;
+        default: return 3;
+    }
+}
+
+test bool twoStarHolesInSwitch()
+    = abcInSwitch((ABC*) `cabc`) == 1 && abcInSwitch((ABC*) `cbac`) == 2 && abcInSwitch((ABC*) `cac`) == 3;
+
+int abcBlockInSwitch(ABCBlock b) {
+    switch(b) {
+        case (ABCBlock) `[<ABC* _>a<ABC* _>b]`: return 1;
+        case (ABCBlock) `[<ABC* _>b<ABC* _>]`: return 2;
+        default: return 3;
+    }
+}
+
+test bool twoNestedStarHolesInSwitch()
+    = abcBlockInSwitch((ABCBlock) `[cacb]`) == 1 && abcBlockInSwitch((ABCBlock) `[cbc]`) == 2 && abcBlockInSwitch((ABCBlock) `[a]`) == 3;
+
+// list holes with a variable that already has a value only match an equal list
+
+@ignoreInterpreter{Interpreter always introduces a new variable for a list hole}
+test bool repeatedStarHole()
+    = (ABC*) `<ABC* x>a<ABC* x>` := (ABC*) `cbacb` && "<x>" == "cb";
+
+@ignoreInterpreter{Interpreter always introduces a new variable for a list hole}
+test bool repeatedStarHoleNoMatch()
+    = (ABC*) `<ABC* x>a<ABC* x>` !:= (ABC*) `bac`;
+
+@ignoreInterpreter{Interpreter always introduces a new variable for a list hole}
+test bool repeatedStarHoleBacktracking()
+    = (ABC*) `<ABC* x>a<ABC* x>` := (ABC*) `abaaaba` && "<x>" == "aba";
+
+@ignoreInterpreter{Interpreter always introduces a new variable for a list hole}
+test bool repeatedStarHoleAllSolutions()
+    = ["<x>" | (ABC*) `<ABC* x><ABC* x><ABC* _>` := (ABC*) `aaaa`] == ["", "a", "aa"];
+
+@ignoreInterpreter{Interpreter always introduces a new variable for a list hole}
+test bool repeatedSepStarHole()
+    = ({ABC ","}*) `<{ABC ","}* x>,a,<{ABC ","}* x>` := ({ABC ","}*) `b,c,a,b,c` && "<x>" == "b,c";
+
+@ignoreInterpreter{Interpreter always introduces a new variable for a list hole}
+test bool boundStarHole() {
+    ABC* z = (ABC*) `b`;
+    return (ABC*) `<ABC* _>a<ABC* z>c<ABC* _>` := (ABC*) `accabcb`;
+}
+
+@ignoreInterpreter{Interpreter always introduces a new variable for a list hole}
+test bool boundStarHoleNoMatch() {
+    ABC* z = (ABC*) `c`;
+    return (ABC*) `<ABC* z>a<ABC* _>` !:= (ABC*) `bab`;
+}
+
+@ignoreInterpreter{Interpreter always introduces a new variable for a list hole}
+test bool unsetSepStarHole() {
+    {ABC ","}* z;
+    return ({ABC ","}*) `<{ABC ","}* _>,a,<{ABC ","}* z>,b` := ({ABC ","}*) `a,a,c,b` && "<z>" == "a,c";
+}
 
 // opt
 
