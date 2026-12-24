@@ -2046,7 +2046,7 @@ public abstract class $RascalModule {
 		if(tp.isAbstractData()){
 			if(tp.getName().equals("Tree")){
 				IConstructor cons = (IConstructor) val;
-				if(cons.getName().equals("appl")){
+				if(cons.getName().equals("appl") && !org.rascalmpl.values.parsetrees.TreeAdapter.isError((ITree) cons)){ // an error tree has no constructor
 					IConstructor prod = (IConstructor) cons.get(0);
 					IConstructor def = (IConstructor) prod.get(0);
 					if(def.getName().equals("label")){
