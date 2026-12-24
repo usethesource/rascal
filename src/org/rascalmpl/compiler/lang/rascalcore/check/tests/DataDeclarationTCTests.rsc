@@ -603,3 +603,28 @@ test bool fieldSelectionFromDestructuringAssignment(){ // ht @toinehartman
                     return tm.kwArg; // Potential error: Unresolved type for useViaType `kwArg` in |file:.....|
                  }");
 }
+
+test bool siblingFieldNotVisibleInDefault1() = undeclaredVariableInModule("
+    module SiblingFieldNotVisibleInDefault1
+        data D = d1(int x) | d2(int y = x);
+    ");
+
+test bool siblingFieldNotVisibleInDefault2() = undeclaredVariableInModule("
+    module SiblingFieldNotVisibleInDefault2
+        data D = d1(int y = x) | d2(int x = 1);
+    ");
+
+test bool constructorFieldNotVisibleInCommonDefault() = undeclaredVariableInModule("
+    module ConstructorFieldNotVisibleInCommonDefault
+        data D(list[int] c = [ x | _ \<- [1..3] ]) = d1(int x);
+    ");
+
+test bool ownAndCommonFieldsVisibleInDefault() = checkModuleOK("
+    module OwnAndCommonFieldsVisibleInDefault
+        data D(int c = 1) = d1(int x, int y = x + c) | d2(int x, int z = 2, int y = x + z + c);
+    ");
+
+test bool siblingFieldSelectionInDefault() = checkModuleOK("
+    module SiblingFieldSelectionInDefault
+        data D = d1(int x = 1) | d2(int y = d1(x = 2).x);
+    ");
