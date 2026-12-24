@@ -1117,6 +1117,7 @@ MuExp muAssign(MuExp var, muValueBlock(AType t, [*MuExp exps, MuExp exp]))
 // ----
 
 MuExp insertAssignBool(MuExp var, MuExp exp, set[str] entered){
+    // falseCont is executed after the loop and may also contain a muSucceed for an enclosing scope
     return top-down-break visit(exp) { 
                 case muIfExp(cond, thenExp, elseExp) => muIfExp(cond, insertAssignBool(var, thenExp, entered), insertAssignBool(var, elseExp, entered))
                 case muSucceed(enter) => muBlock([muAssign(var, muCon(true)), muSucceed(enter)]) when enter in entered
@@ -1124,11 +1125,11 @@ MuExp insertAssignBool(MuExp var, MuExp exp, set[str] entered){
                 case muExists(str enter1, MuExp exp1) => muExists(enter1, insertAssignBool(var, exp1, entered + enter1))
                 case muAll(str enter1, MuExp exp1) => muAll(enter1, insertAssignBool(var, exp1, entered + enter1))
                 case muForAll(str label, MuExp var2, AType iterType, MuExp iterable, MuExp body, MuExp falseCont) =>
-                     muForAll(label, var2, iterType, iterable, insertAssignBool(var, body, entered + label), falseCont)
+                     muForAll(label, var2, iterType, iterable, insertAssignBool(var, body, entered + label), insertAssignBool(var, falseCont, entered))
                 case muForRange(str label, MuExp var2, MuExp first, MuExp second, MuExp last, MuExp body, MuExp falseCont) =>
-                     muForRange(label, var2, first, second, last, insertAssignBool(var, body, entered + label), falseCont)
+                     muForRange(label, var2, first, second, last, insertAssignBool(var, body, entered + label), insertAssignBool(var, falseCont, entered))
                 case muForRangeInt(str label, MuExp var2, int ifirst, int istep, MuExp last, MuExp body, MuExp falseCont) =>
-                     muForRangeInt(label, var2, ifirst, istep, last, insertAssignBool(var, body, entered + label), falseCont)
+                     muForRangeInt(label, var2, ifirst, istep, last, insertAssignBool(var, body, entered + label), insertAssignBool(var, falseCont, entered))
             };
 }
 
@@ -1400,17 +1401,18 @@ default MuExp muNot1(MuExp exp) =
 // ---- muIfElse --------------------------------------------------------------
 
 MuExp insertThenPart(MuExp exp, MuExp thenPart, set[str] entered){
+    // falseCont is executed after the loop and may also contain a muSucceed for an enclosing scope
     return top-down-break visit(exp) { 
                 case muSucceed(enter) => muBlock([thenPart, muSucceed(enter)]) when enter in entered
                 //case muFail(enter) => muBlock([muAssign(var, muCon(false)), muFail(enter)])
                 case muExists(str enter1, MuExp exp1) => muExists(enter1, insertThenPart(exp1, thenPart, entered))
                 case muAll(str enter1, MuExp exp1) => muAll(enter1, insertThenPart(exp1, thenPart, entered))
                 case muForAll(str label, MuExp var2, AType iterType, MuExp iterable, MuExp body, MuExp falseCont) =>
-                     muForAll(label, var2, iterType, iterable, insertThenPart(body, thenPart, entered), falseCont)
+                     muForAll(label, var2, iterType, iterable, insertThenPart(body, thenPart, entered), insertThenPart(falseCont, thenPart, entered))
                 case muForRange(str label, MuExp var2, MuExp first, MuExp second, MuExp last, MuExp body, MuExp falseCont) =>
-                     muForRange(label, var2, first, second, last, insertThenPart(body, thenPart, entered), falseCont)
+                     muForRange(label, var2, first, second, last, insertThenPart(body, thenPart, entered), insertThenPart(falseCont, thenPart, entered))
                 case muForRangeInt(str label, MuExp var2, int ifirst, int istep, MuExp last, MuExp body, MuExp falseCont) =>
-                     muForRangeInt(label, var2, ifirst, istep, last, insertThenPart(body, thenPart, entered), falseCont)
+                     muForRangeInt(label, var2, ifirst, istep, last, insertThenPart(body, thenPart, entered), insertThenPart(falseCont, thenPart, entered))
             };
 }
 
