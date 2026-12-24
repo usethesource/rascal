@@ -252,12 +252,13 @@ JCode transPrim("is", abool(), [AType a], [str x, str y], JGenie jg)            
 list[str] transPrimArgs("guarded_subscript", AType r, [AType a, aint()], [MuExp x, MuExp y], JGenie jg)  
                                                                                                 = [ transWithCast(a,x,jg), trans2NativeInt(y,jg) ] 
                                                                                                   when isListOnlyType(a) || (a == astr()) || isTupleAType(a) || 
-                                                                                                       isNodeAType(a) || isADTAType(a); 
+                                                                                                       isNodeAType(a) || isADTAType(a) || isNonTerminalAType(a); 
                                                                                        
 JCode transPrim("guarded_subscript", AType r, [astr(), aint()], [str x, str y], JGenie jg)      = "$guarded_astr_subscript_int(<x>,<y>)";
 JCode transPrim("guarded_subscript", AType r, [AType a, aint()], [str x, str y], JGenie jg)     = "$guarded_atuple_subscript_int(<x>,<y>)" when isTupleAType(a);
-JCode transPrim("guarded_subscript", AType r, [AType a, aint()], [str x, str y], JGenie jg)     = "$guarded_anode_subscript_int(<x>,<y>)" when isNodeAType(a);
-JCode transPrim("guarded_subscript", AType r, [AType a, aint()], [str x, str y], JGenie jg)     = "$guarded_aadt_subscript_int(<x>,<y>)" when isADTAType(a);
+JCode transPrim("guarded_subscript", AType r, [AType a, aint()], [str x, str y], JGenie jg)     = "$guarded_anode_subscript_int(<x>,<y>)" when isNodeAType(a), !isNonTerminalAType(a);
+JCode transPrim("guarded_subscript", AType r, [AType a, aint()], [str x, str y], JGenie jg)     = "$guarded_aadt_subscript_int(<x>,<y>)" when isADTAType(a), !isNonTerminalAType(a);
+JCode transPrim("guarded_subscript", AType r, [AType a, aint()], [str x, str y], JGenie jg)     = "$guarded_nonterminal_subscript_int(<x>,<y>)" when isNonTerminalAType(a);
 JCode transPrim("guarded_subscript", AType r, [AType a, AType b], [ str x, str y], JGenie jg)   
                                                                                                 = "$guarded_list_subscript(<x>,<y>)" when isListOnlyType(a);
 JCode transPrim("guarded_subscript", AType r, [AType a, AType b], [str x, str y], JGenie jg)    = "$guarded_map_subscript(<x>,<y>)" when isMapAType(a);
@@ -525,7 +526,8 @@ JCode transPrim("subscript", AType r, [\iter-star-seps(aadt(_,[], contextFreeSyn
                                                                                          = "$concrete_subscript_seps(<x>,<y>)";
 
 
-JCode transPrim("subscript", AType r, [AType a, aint()], [str x, str y], JGenie jg)      = "$subscript_int(<x>,<y>)" when isValueAType(a) || isNonTerminalAType(a) ;
+JCode transPrim("subscript", AType r, [AType a, aint()], [str x, str y], JGenie jg)      = "$subscript_int(<x>,<y>)" when isValueAType(a);
+JCode transPrim("subscript", AType r, [AType a, aint()], [str x, str y], JGenie jg)      = "$nonterminal_subscript_int(<x>,<y>)" when isNonTerminalAType(a);
 JCode transPrim("subscript", AType r, [astr(), aint()], [str x, str y], JGenie jg)       = "$astr_subscript_int(<x>,<y>)";
 JCode transPrim("subscript", AType r, [AType a, aint()], [str x, str y], JGenie jg)      = "$atuple_subscript_int(<x>,<y>)" when isTupleAType(a);
 
