@@ -26,6 +26,9 @@
  */
 package org.rascalmpl.runtime.traverse;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import org.rascalmpl.values.parsetrees.ITree;
 
 import io.usethesource.vallang.IValue;
@@ -73,10 +76,48 @@ public abstract class TraverseOnce {
 
 	abstract IValue traverseNodeOnce(IValue subject, final TraversalState tr);
 	
+	/*
+	 * The children of an ambiguous tree that occurs more than once are visited only once per traversal
+	 * (like in the interpreter); the result of that visit is reused for the other occurrences.
+	 */
+	
+	private static class AmbResult {
+		final IValue value;
+		final boolean matched;
+		final boolean changed;
+		
+		AmbResult(IValue value, boolean matched, boolean changed) {
+			this.value = value;
+			this.matched = matched;
+			this.changed = changed;
+		}
+	}
+	
+	private final Map<IValue, AmbResult> visitedAmbs = new HashMap<>();
+	
+	private static boolean isAmb(final IValue subject) {
+		return subject instanceof ITree && ((ITree) subject).isAmb();
+	}
+	
+	private IValue traverseAmbMemo(final IValue amb, final TraversalState tr, final ITraverse traverseChildren) {
+		AmbResult known = visitedAmbs.get(amb);
+		if (known == null) {
+			IValue value = traverseChildren.once(amb, tr);
+			known = new AmbResult(value, tr.hasMatched(), tr.hasChanged());
+			visitedAmbs.put(amb, known);
+		}
+		tr.setMatchedAndChanged(known.matched, known.changed);
+		return known.value;
+	}
+	
+	private IValue traverseTreeOnce(final IValue subject, final TraversalState tr) {
+		return isAmb(subject) ? traverseAmbMemo(subject, tr, this::traverseConcreteTreeOnce) : traverseConcreteTreeOnce(subject, tr);
+	}
+	
 	private IValue traverseOnce(final Type subjectType, final IValue subject,  final TraversalState tr) {
 
 		if (subjectType.isAbstractData()){
-			return traverseADTOnce(subject,tr);
+			return isAmb(subject) ? traverseAmbMemo(subject, tr, this::traverseADTOnce) : traverseADTOnce(subject,tr);
 		} else if (subjectType.isNode()){
 			return traverseNodeOnce(subject, tr);
 		} else if(subjectType.isList()){
@@ -125,7 +166,7 @@ public abstract class TraverseOnce {
 		boolean hasChanged = false;
 
 		if(tr.shouldDescentInConcreteValue((ITree)subject)){
-			result = traverseConcreteTreeOnce(subject, tr);
+			result = traverseTreeOnce(subject, tr);
 		}
 
 		hasMatched = tr.hasMatched();
@@ -189,7 +230,7 @@ public abstract class TraverseOnce {
 		boolean hasChanged = false;
 
 		if(tr.shouldDescentInConcreteValue((ITree)subject)){
-			result = traverseConcreteTreeOnce(subject, tr);
+			result = traverseTreeOnce(subject, tr);
 		}
 
 		hasMatched = tr.hasMatched();
@@ -234,7 +275,7 @@ public abstract class TraverseOnce {
 		boolean hasChanged = false;
 
 		if(tr.shouldDescentInConcreteValue((ITree)subject)){
-			result = traverseConcreteTreeOnce(subject, tr);
+			result = traverseTreeOnce(subject, tr);
 		}
 
 		if (tr.hasMatched()) {
@@ -307,7 +348,7 @@ public abstract class TraverseOnce {
 		boolean hasChanged = false;
 
 		if(tr.shouldDescentInConcreteValue((ITree)subject)){
-			result = traverseConcreteTreeOnce(subject, tr);
+			result = traverseTreeOnce(subject, tr);
 		}
 
 		if (tr.hasMatched()) {
@@ -378,7 +419,7 @@ public abstract class TraverseOnce {
 		hasChanged = tr.hasChanged();
 
 		if(tr.shouldDescentInConcreteValue((ITree)subject)){
-			result = traverseConcreteTreeOnce(subject, tr);
+			result = traverseTreeOnce(subject, tr);
 		}
 
 		tr.setMatchedAndChanged(tr.hasMatched() | hasMatched,
@@ -432,7 +473,7 @@ public abstract class TraverseOnce {
 		hasChanged = tr.hasChanged();
 
 		if(tr.shouldDescentInConcreteValue((ITree)subject)){
-			result = traverseConcreteTreeOnce(subject, tr);
+			result = traverseTreeOnce(subject, tr);
 		}
 
 		tr.setMatchedAndChanged(tr.hasMatched() | hasMatched,
@@ -490,7 +531,7 @@ public abstract class TraverseOnce {
 		hasChanged = tr.hasChanged();
 
 		if(tr.shouldDescentInConcreteValue((ITree)subject)){
-			result = traverseConcreteTreeOnce(subject, tr);
+			result = traverseTreeOnce(subject, tr);
 		}
 
 		tr.setMatchedAndChanged(tr.hasMatched() | hasMatched,
@@ -555,7 +596,7 @@ public abstract class TraverseOnce {
 		hasChanged = tr.hasChanged();
 
 		if(tr.shouldDescentInConcreteValue((ITree)subject)){
-			result = traverseConcreteTreeOnce(subject, tr);
+			result = traverseTreeOnce(subject, tr);
 		}
 
 		tr.setMatchedAndChanged(tr.hasMatched() | hasMatched,
@@ -626,7 +667,7 @@ public abstract class TraverseOnce {
 		
 		if(tr.isConcreteMatch()){
 			if(tr.shouldDescentInConcreteValue((ITree)subject)){
-				result = traverseConcreteTreeOnce(subject, tr);
+				result = traverseTreeOnce(subject, tr);
 			}
 		} else {
 			if(tr.shouldDescentInAbstractValue(subject)){

@@ -83,7 +83,7 @@ public class Traverse {
 					}
 				case No:
 					if(descriptor.isConcreteMatch()){
-						tr.traverse = (IValue s, TraversalState t) -> traversals.traverseOnceBottomUpBreakingNoFixedPointConcrete(subject, tr);
+						tr.traverse = (IValue s, TraversalState t) -> traversals.traverseOnceBottomUpBreakingNoFixedPointConcrete(s, t);
 						return tr.traverse.once(subject, tr);
 					} else {
 						tr.traverse = (IValue s, TraversalState t) -> traversals.traverseOnceBottomUpBreakingNoFixedPointAbstract(s, t);
