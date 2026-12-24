@@ -157,6 +157,9 @@ tuple[JCode, JCode, JCode, list[value]] muRascal2Java(MuModule m, TModel tm, map
                         'final <asQualifiedClassName(class)> <asBaseClassName(class)>; // TODO: asBaseClassName will generate name collisions if there are more of the same name in different packages
                         '<}>";
     
+    // The constructor of a library class may look up types and constructors of this module in $TS,
+    // therefore library_inits should come after constant_inits (that declares them) and before
+    // module_var_inits (that may call library functions).
     library_inits     = "<for(class <- jg.getImportedLibraries()){>
                         '<asBaseClassName(class)> = $initLibrary(\"<asQualifiedClassName(class)>\"); 
                         '<}>";
@@ -197,10 +200,10 @@ tuple[JCode, JCode, JCode, list[value]] muRascal2Java(MuModule m, TModel tm, map
                       
                         '   <for(imp <- imports+extends){>
                         '   $TS.importStore(<module2field(imp)>.$TS);<}>
-                        '   <library_inits>
                         '   <if(isEmpty(constants)){>expectNoConstantsFile(this.getClass(), \"<constantsFile>\");<} else {>
                         '   $constants = readBinaryConstantsFile(this.getClass(), \"<constantsFile>\", <size(constants)>, \"<md5Hash(constants)>\");<}>
                         '   <constant_inits>
+                        '   <library_inits>
                         '   <module_var_inits>
                         '   <constantKwpDefaultsInit>
                         '}";
