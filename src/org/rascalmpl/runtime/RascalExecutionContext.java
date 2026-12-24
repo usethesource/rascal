@@ -135,6 +135,8 @@ public class RascalExecutionContext implements IRascalMonitor {
 	
 	public PathConfig getPathConfig() { return pcfg; }
 	
+	public IDEServices getIDEServices() { return ideServices; }
+	
 	public void setModule($RascalModule module) { this.module = module; }
 	
 	public $RascalModule getModule() { return module; }
@@ -236,6 +238,8 @@ public class RascalExecutionContext implements IRascalMonitor {
 
 	@Override
 	public void endAllJobs() {
-		ideServices.endAllJobs();
+		// Jobs are not registered here nor forwarded to ideServices, so there is nothing to end.
+		// Do not forward this call: the default ideServices use this context as their monitor
+		// and would call this method again.
 	}
 }
