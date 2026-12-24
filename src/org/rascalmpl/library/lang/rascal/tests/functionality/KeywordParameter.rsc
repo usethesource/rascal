@@ -464,3 +464,23 @@ test bool moduleVarInDefaultIsEvaluatedOnAccess() {
     kwGlobal = old;
     return result;
 }
+
+// A field of one constructor is not visible in the default expressions of its siblings
+
+int kwSib = 10;
+
+data KWS1 = kws1a(int own = kwSib) | kws1b(int kwSib, int own = kwSib);
+data KWS2 = kws2a(int kwSib) | kws2b(int own = kwSib);
+data KWS3 = kws3a(int kwSib = 5) | kws3b(int own = kwSib + 1, list[int] elems = [ kwSib + i | i <- [0..2] ]);
+data KWS4 = kws4a(int n, int own = n + 1) | kws4b(int n, int own = n + 2) | kws4c(int m, int n = 3, int own = n + m);
+data KWS5(int common = kwSib, list[int] commons = [ kwSib | _ <- [0..2] ]) = kws5a(int kwSib);
+data KWS6(int common = 1) = kws6a(int own = common + 1) | kws6b(int n, int own = common + n);
+data KWS7 = kws7a(int kwSib = 1) | kws7b(KWS7 sub = kws7a(kwSib = 2), int own = kws7a(kwSib = 3).kwSib + kwSib);
+
+test bool siblingField1() = kws1a().own == 10 && kws1b(5).own == 5;
+test bool siblingField2() = kws2b().own == 10;
+test bool siblingKeywordField() = kws3b().own == 11 && kws3b().elems == [10, 11];
+test bool siblingsWithSameField() = kws4a(1).own == 2 && kws4b(1).own == 3 && kws4c(1).own == 4 && kws4c(1, n = 5).own == 6;
+test bool constructorFieldInCommonDefault() = kws5a(5).common == 10 && kws5a(5).commons == [10, 10];
+test bool commonFieldInConstructorDefault() = kws6a(common = 5).own == 6 && kws6b(2, common = 5).own == 7;
+test bool siblingCallInDefault() = kws7b().sub.kwSib == 2 && kws7b().own == 13;
