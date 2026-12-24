@@ -3850,7 +3850,23 @@ public abstract class $RascalModule {
 		throw RuntimeExceptionFactory.illegalArgument(tree);
 	}
 
-	
+	/**
+	 * Do two concrete lists have matching elements? Separators (including layout) and keyword parameters
+	 * (e.g. source locations) are ignored. The distance between two elements is delta.
+	 */
+	protected final boolean $concreteListMatch(final ITree left, final ITree right, final int delta){
+		final IList leftArgs = left.getArgs();
+		final IList rightArgs = right.getArgs();
+		if(leftArgs.length() != rightArgs.length()) {
+			return false;
+		}
+		for(int i = 0; i < leftArgs.length(); i += delta) {
+			if(!leftArgs.get(i).match(rightArgs.get(i))) {
+				return false;
+			}
+		}
+		return true;
+	}
 	
 	// ---- typeOf ----------------------------------------------------------
 	
