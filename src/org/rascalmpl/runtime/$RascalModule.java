@@ -1884,7 +1884,7 @@ public abstract class $RascalModule {
 		// Does fieldName exist as field in a parse tree?
 		if(TreeAdapter.isTree(cons)) {
 			if(TreeAdapter.isAppl((ITree) cons) && TreeAdapter.getLabeledField((ITree)cons, fieldName) != null) {
-				return TreeAdapter.setArg((ITree)cons, fieldName, (IConstructor) repl);
+				return TreeAdapter.putLabeledField((ITree)cons, fieldName, (ITree) repl);
 			} else if(!(TreeAdapter.isAmb((ITree) cons) && consType.hasField(fieldName))) {
 				return cons.asWithKeywordParameters().setParameter(fieldName, repl);
 			}
@@ -1925,8 +1925,15 @@ public abstract class $RascalModule {
 	protected final boolean $aadt_has_field(final IConstructor cons, final String fieldName, Type... consesWithField) {
 		
 		if(TreeAdapter.isTree(cons) && TreeAdapter.isAppl((ITree) cons)) {
-			FieldResult fldres = TreeAdapter.getLabeledField((ITree) cons, fieldName);
-			if(fldres != null) {
+			if(TreeAdapter.isError((ITree) cons)) {
+				// In an error tree only the fields before the dot exist (getLabeledField throws for the other ones)
+				IConstructor prod = TreeAdapter.getProduction((ITree) cons);
+				IList syms = ProductionAdapter.getSymbols(ProductionAdapter.getErrorProduction(prod));
+				int index = SymbolAdapter.indexOfLabel(syms, fieldName);
+				if(index >= 0 && index < ProductionAdapter.getErrorDot(prod)) {
+					return true;
+				}
+			} else if(TreeAdapter.getLabeledField((ITree) cons, fieldName) != null) {
 				return true;
 			}
 			if(cons.asWithKeywordParameters().getParameter(fieldName) != null) {
