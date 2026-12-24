@@ -436,3 +436,31 @@ test bool staticTypesOfCommonKeywordDefaults() {
     ws = workspaceInfo();
     return ws.defines<b,a> == {};
 }
+
+// Module variables in the default expressions of keyword fields
+
+int kwGlobal = 10;
+
+data KWG(int common = kwGlobal, int commonSum = common + kwGlobal)
+    = kwg(int n, int own = kwGlobal, int sum = n + kwGlobal + own, list[int] elems = [ kwGlobal + i | i <- [0..n] ])
+    ;
+
+data KWGShadow = kwgShadow(int kwGlobal, int own = kwGlobal);
+
+test bool moduleVarInCommonDefault() = kwg(1).common == 10;
+test bool moduleVarInCommonDefaultWithField() = kwg(1).commonSum == 20 && kwg(1, common = 1).commonSum == 11;
+test bool moduleVarInConstructorDefault() = kwg(1).own == 10;
+test bool moduleVarInConstructorDefaultWithFields() = kwg(1).sum == 21 && kwg(1, own = 2).sum == 13;
+test bool moduleVarInComprehensionInDefault() = kwg(2).elems == [10, 11];
+test bool moduleVarInDefaultOverridden() = kwg(1, own = 3).own == 3 && kwg(1, common = 4).common == 4;
+test bool moduleVarInDefaultNotSet() = !(kwg(1).own?) && !(kwg(1).common?);
+test bool fieldShadowsModuleVarInDefault() = kwgShadow(5).own == 5;
+
+test bool moduleVarInDefaultIsEvaluatedOnAccess() {
+    v = kwg(1);
+    old = kwGlobal;
+    kwGlobal = 100;
+    result = v.own == 100 && v.common == 100;
+    kwGlobal = old;
+    return result;
+}
