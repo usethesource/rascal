@@ -50,6 +50,7 @@ import java.util.regex.Pattern;
 import org.rascalmpl.debug.IRascalMonitor;
 import org.rascalmpl.exceptions.JavaMethodLink;
 import org.rascalmpl.exceptions.RuntimeExceptionFactory;
+import org.rascalmpl.exceptions.Throw;
 import org.rascalmpl.ideservices.IDEServices;
 import org.rascalmpl.interpreter.load.RascalSearchPath;
 import org.rascalmpl.interpreter.utils.IResourceLocationProvider;
@@ -3784,6 +3785,36 @@ public abstract class $RascalModule {
 			return ((INode) subject).get(idx);
 		}
 		throw new RuntimeException("Unsupported subscript of type " + subject.getType());
+	}
+	
+	// nonterminal subscript
+	
+	/**
+	 * Subscript of a nonterminal: select from its arguments without layout and literals (and separators, for lists)
+	 */
+	protected final IValue $nonterminal_subscript_int(final ITree subject, final int idx) {
+		IList args = TreeAdapter.isList(subject) ? TreeAdapter.getListASTArgs(subject) : TreeAdapter.getASTArgs(subject);
+		int n = (idx >= 0) ? idx : (args.length() + idx);
+		if(n >= 0 && n < args.length()) {
+			return args.get(n);
+		}
+		Throw outOfBounds = RuntimeExceptionFactory.indexOutOfBounds($RVF.integer(idx));
+		if(TreeAdapter.isError(subject)) {
+			IConstructor prod = ProductionAdapter.getErrorProduction(TreeAdapter.getProduction(subject));
+			if(idx < ProductionAdapter.getAstArgCount(prod)) {
+				// The argument is missing due to a (recovered) parse error
+				throw RuntimeExceptionFactory.parseErrorRecovery(outOfBounds.getException(), TreeAdapter.getLocation(subject));
+			}
+		}
+		throw outOfBounds;
+	}
+	
+	protected final GuardedIValue $guarded_nonterminal_subscript_int(final ITree subject, final int idx) {
+		try {
+			return new GuardedIValue($nonterminal_subscript_int(subject, idx));
+		} catch(Throw e) {
+			return UNDEFINED;
+		}
 	}
 	
 	// lexical subscript
