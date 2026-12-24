@@ -300,6 +300,7 @@ public data MuExp =
           | muIterSubscript(MuExp exp, AType atype, MuExp idx)  /* use the "physical" index that takes potential whitespace, separators, etc. into account */
           | muSubList(MuExp lst, MuExp from, MuExp len) /* order */
           | muConcreteSubList(MuExp lst, MuExp from, MuExp len, MuExp delta) /* order */
+          | muConcreteListMatch(MuExp lst1, MuExp lst2, MuExp delta) // equal elements, ignores separators, layout and keyword parameters
           
           // Regular expressions
           | muRegExpCompile(MuExp regExp, MuExp subject)
@@ -434,7 +435,7 @@ default bool producesNativeBool(MuExp exp)
     = getName(exp) in {"muEqual", "muMatch", "muMatchAndBind", "muEqualNativeInt", "muIsVarKwpDefined", "muIsKwpConstructorDefined", "muHasKwp", "muHasKwpWithValue", "muHasTypeAndArity",
                   "muHasNameAndArity", "muValueIsSubtypeOf", "muValueIsComparable", "muValueIsComparableWithInstantiatedType", 
                   "muValueIsSubtypeOfInstantiatedType", "muValueIsNonVoidSubtypeOf", "muValueIsSubtypeOfValue", "muLessNativeInt", "muGreaterEqNativeInt", "muAndNativeBool", "muNotNativeBool",
-                  "muRegExpFind",  "muIsDefinedValue", "muIsInitialized", "muHasField", "muTreeIsProductionEqual"};
+                  "muRegExpFind",  "muIsDefinedValue", "muIsInitialized", "muHasField", "muTreeIsProductionEqual", "muConcreteListMatch"};
 
 // Produces NativeInt
 

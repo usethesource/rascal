@@ -843,22 +843,28 @@ MuExp translateConcreteListPat(p:appl(Production _prod, list[Tree] lpats), AType
     typecheckNeeded = !asubtype(patType, subjectType);
 
     my_fail = getFail(p, btscopes);
-    failLab = my_fail;
-    if(!(npats == 0 || char(_) := lpats[-1])){
-        failLab = getResume(lpats[-1], btscopes);
-    }
     // When no element can backtrack (no multi-variables), every failure of this list pattern is
     // a failure of the pattern as a whole: use falseCont and do not fail via an enclosing label,
     // since callers that consider this pattern backtrackFree do not introduce that label.
     allBacktrackFree = all(lpat <- lpats, backtrackFreeConcrete(lpat));
-    trueCont = muIfElse(muGreaterEqNativeInt(cursor, sublen), trueCont, allBacktrackFree ? falseCont : muFail(failLab));
-    //TODO: simplified for compiler: trueCont = muIfElse(muGreaterEqNativeInt(cursor, sublen), trueCont, muFail((npats == 0 || char(_) := lpats[-1]) ? my_fail : getResume(lpats[-1], btscopes)));
+
+    // When the element at position i fails, resume at the nearest preceding element that can still backtrack
+    // (skipping separators and backtrack-free elements).
+    MuExp computeElemFail(int i){
+        if(allBacktrackFree) return falseCont;
+        j = i - delta;
+        while(j >= 0 && backtrackFreeConcrete(lpats[j])) j -= delta;
+        resume = j >= 0 ? getResume(lpats[j], btscopes) : my_fail;
+        if(resume != my_fail) return muFail(resume);
+        return (i == 0 && npats > 0 && !backtrackFreeConcrete(lpats[-1])) ? falseCont : muFail(my_fail);
+    }
+
     int i = size(lpats) - 1;
+    trueCont = muIfElse(muGreaterEqNativeInt(cursor, sublen), trueCont, computeElemFail(i + delta));
     while(i >= 0){
         trueCont = translatePatAsConcreteListElem(lpats[i], lookahead[i], subjectType, subject, sublen, cursor, i, btscopes, 
                                                             trueCont, 
-                                                            allBacktrackFree ? falseCont
-                                                                             : (backtrackFreeConcrete(lpats[i-1]) ? muFail(my_fail) : computeFail(p, lpats, i-1, btscopes, falseCont)),
+                                                            computeElemFail(i),
                                                             restore=restore,
                                                             delta=delta);
         i -= delta;
@@ -908,7 +914,6 @@ MuExp translateMultiVarAsConcreteListElem(MuExp var, bool isDefinition, Lookahea
     startcursor = muTmpInt(v + "_start", fuid);
     savedcursor = muTmpInt(cursor.name + "_saved", fuid);
     len = muTmpInt(v + "_len", fuid);
-    prevlen = muTmpInt(v + "_prevlen", fuid);
     //var.atype = alist(avalue()); // = muVar(prettyPrintName("<name>"), fuid, pos, alist(avalue()));
     varPresent = !isWildCard(var.name);
     needsCheck = !asubtype(subjectType, var.atype);
@@ -923,7 +928,8 @@ MuExp translateMultiVarAsConcreteListElem(MuExp var, bool isDefinition, Lookahea
                          muConInit(len, muAddNativeInt(muSubNativeInt(muSubNativeInt(sublen, startcursor), muCon(lookahead.nElem)), muCon(delta - 1))), 
                          muIfElse(muGreaterEqNativeInt(len, muCon(minLen)),
                                   muBlock([ muAssign(cursor, muAddNativeInt(startcursor, len)),
-                                            muExists(enter, trueCont)
+                                            muExists(enter, trueCont),
+                                            falseCont   // There are no other lengths to try when a following element fails
                                           ]),
                                   falseCont)
                        ]);
@@ -939,7 +945,7 @@ MuExp translateMultiVarAsConcreteListElem(MuExp var, bool isDefinition, Lookahea
            }
            code = muBlock([ muConInit(startcursor, cursor),
                             
-                            muForRangeInt(enter, len, minLen, delta, muMulNativeInt(muAbsNativeInt(muSubNativeInt(sublen, startcursor)), muCon(delta)), 
+                            muForRangeInt(enter, len, minLen, delta, muAddNativeInt(muSubNativeInt(sublen, startcursor), muCon(delta - 1)), 
                                           muBlock([ restore,
                                                     *( (varPresent && isUsed(var, trueCont) || (needsCheck && !varPresent)) ? [muConInit(var, muConcreteSubList(subject, startcursor, len, muCon(delta)))] : [] ),
                                                     asgCursor
@@ -947,22 +953,22 @@ MuExp translateMultiVarAsConcreteListElem(MuExp var, bool isDefinition, Lookahea
                                           falseCont)
                           ]);
         } else {
+           // The variable already has a value: only a sublist that is equal to that value can match.
+           // The variable may also be declared but still be unset; then bind it here (and unset it again on failure).
+           initialized = muTmpNative(v + "_initialized", fuid, nativeBool());
+           savedvar = muTmpITree(v + "_savedvar", fuid);
+           sublist = muTmpITree(v + "_sublist", fuid);
            code = muBlock([ muConInit(startcursor, cursor),
-                            muConInit(len, muSubNativeInt(muSubNativeInt(sublen, startcursor), muCon(lookahead.nElem))),   
-                            muConInit(prevlen, muSize(var, subjectType)),
-                            muIfElse(muGreaterEqNativeInt(len, prevlen), 
-                                 muIfElse(muIsInitialized(var),
-                                          muIf(muEqual(var, muSubList(subject, startcursor, prevlen)),
-                                               muBlock([ muAssign(cursor, muAddNativeInt(startcursor, prevlen)),
-                                                         trueCont
-                                                       ])),
-                                          muBlock([ muAssign(var, muSubList(subject, startcursor, prevlen)),
-                                                    muAssign(cursor, muAddNativeInt(startcursor, prevlen)),
-                                                    trueCont
-                                                  ]))
-                                 , falseCont // <<<<
-                                 )
-                             , falseCont    // <<<<     
+                            muConInit(savedvar, var),
+                            muConInit(initialized, muIsInitialized(var)),
+                            muForRangeInt(enter, len, minLen, delta, muAddNativeInt(muSubNativeInt(sublen, startcursor), muCon(delta - 1)), 
+                                          muBlock([ restore,
+                                                    muConInit(sublist, muConcreteSubList(subject, startcursor, len, muCon(delta))),
+                                                    muIfElse(initialized, muBlock([]), muAssign(var, sublist)),
+                                                    muIf(muConcreteListMatch(var, sublist, muCon(delta)),
+                                                         muBlock([ muAssign(cursor, muAddNativeInt(startcursor, len)), trueCont ]))
+                                                  ]),
+                                          muBlock([ muAssign(var, savedvar), falseCont ]))
                           ]);
         }
    }

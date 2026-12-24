@@ -2142,6 +2142,9 @@ JCode trans(muSubList(MuExp lst, MuExp from, MuExp len), JGenie jg)
 
 JCode trans(muConcreteSubList(MuExp lst, MuExp from, MuExp len, MuExp delta), JGenie jg)
     = "$concreteSubList(<trans(lst, jg)>, <trans2NativeInt(from, jg)>, <trans2NativeInt(len, jg)>, <trans2NativeInt(delta, jg)>)";
+
+JCode trans(muConcreteListMatch(MuExp lst1, MuExp lst2, MuExp delta), JGenie jg)
+    = "$concreteListMatch((ITree)<trans(lst1, jg)>, (ITree)<trans(lst2, jg)>, <trans2NativeInt(delta, jg)>)";
     
 // Regular expressions
 
