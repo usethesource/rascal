@@ -1172,6 +1172,12 @@ MuExp translatePat(p:(Pattern) `<Pattern expression> ( <{Pattern ","}* arguments
    contExp = trueCont;
    patType = getType(p);
    expType = getType(expression);
+   
+   if(isNonTerminalAType(subjectType) && !isNonTerminalAType(patType)){
+        // A constructor of Tree, such as appl(prod, args), is matched against a nonterminal:
+        // match the parse tree itself, instead of the AST arguments or list elements of the nonterminal
+        subjectType = treeType;
+   }
  
    if((KeywordArguments[Pattern]) `<OptionalComma _> <{KeywordArgument[Pattern] ","}+ keywordArgumentList>` := keywordArguments){
         AType kwAdtType = patType;
