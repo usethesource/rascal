@@ -240,3 +240,30 @@ test bool altHoleB()
 // test bool seqHoleAB()
 //     = ((A B)) `<A _><B _>` := ((A B)) `ab`;
 
+
+// Conditions with list holes in string templates: precisely one branch contributes, and only once
+
+str ifElseTemplate(ABC* t) = "<if((ABC*) `a<ABC* _>` := t){>yes<}else{>no<}>";
+
+test bool wildcardStarHoleInIfElseTemplate1() = ifElseTemplate((ABC*) `abc`) == "yes";
+test bool wildcardStarHoleInIfElseTemplate2() = ifElseTemplate((ABC*) `bc`) == "no";
+
+str ifTemplate(ABC* t) = "[<if((ABC*) `a<ABC* _>` := t){>yes<}>]";
+
+test bool wildcardStarHoleInIfTemplate1() = ifTemplate((ABC*) `abc`) == "[yes]";
+test bool wildcardStarHoleInIfTemplate2() = ifTemplate((ABC*) `bc`) == "[]";
+
+str ifElseTemplateMany(ABC* t) = "<if((ABC*) `<ABC* x>a<ABC* y>` := t){><x>-<y><}else{>no<}>";
+
+test bool starHolesInIfElseTemplate1() = ifElseTemplateMany((ABC*) `babac`) == "b-bac";
+test bool starHolesInIfElseTemplate2() = ifElseTemplateMany((ABC*) `bcb`) == "no";
+
+str ifTemplateMany(ABC* t) = "[<if((ABC*) `<ABC* x>a<ABC* y>` := t){><x>-<y><}>]";
+
+test bool starHolesInIfTemplate1() = ifTemplateMany((ABC*) `babac`) == "[b-bac]";
+test bool starHolesInIfTemplate2() = ifTemplateMany((ABC*) `bcb`) == "[]";
+
+str ifElseTemplateBacktrack(ABC* t) = "<if((ABC*) `<ABC* x>a<ABC* _>` := t, "<x>" == "ba"){><x><}else{>no<}>";
+
+test bool backtrackInIfElseTemplate1() = ifElseTemplateBacktrack((ABC*) `baaa`) == "ba";
+test bool backtrackInIfElseTemplate2() = ifElseTemplateBacktrack((ABC*) `cac`) == "no";
