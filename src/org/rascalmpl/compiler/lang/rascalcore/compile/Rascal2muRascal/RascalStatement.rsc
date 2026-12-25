@@ -329,14 +329,18 @@ MuExp translateTemplate(MuExp template, str indent, (StringTemplate) `if (<{Expr
     conds = normalizeAnd([c | Expression c <- conditions]);
     btscopes = getBTScopesAnd(conds, ifName, ());
     
-    code = translateAndConds(btscopes, 
-                          conds, 
-                          muBlock([ translateStats(preStats, btscopes),
-                                    translateMiddle(template, indent, body),
-                                    translateStats(postStats, btscopes)
-                                  ]),
-                                  muBlock([]));                                               
-    return code;
+    thenCode = muBlock([ translateStats(preStats, btscopes),
+                         translateMiddle(template, indent, body),
+                         translateStats(postStats, btscopes)
+                       ]);
+    if(all(Expression c <- conds, backtrackFree(c))){
+        return translateAndConds(btscopes, conds, thenCode, muBlock([]));
+    }
+    if(hasSequentialExit(thenCode)){
+        // Normal completion of the then part leaves the if template, otherwise other matches would be tried.
+        thenCode = muBlock([thenCode, muSucceed(ifName)]);
+    }
+    return muExists(ifName, translateAndConds(btscopes, conds, thenCode, muBlock([]), normalize=toStat));
 }    
 
 // -- if then else statement -----------------------------------------
@@ -394,18 +398,27 @@ MuExp translateTemplate(MuExp template, str indent, (StringTemplate) `if ( <{Exp
     conds = normalizeAnd([c | Expression c <- conditions]);
     btscopes = getBTScopesAnd(conds, ifName, ());
     
-    code = muValueBlock(astr(), [ translateAndConds(btscopes, 
-                                                 [ c | Expression c <- conditions ], 
-                                                 muBlock([ translateStats(preStatsThen, btscopes), 
-                                                           translateMiddle(template, indent, thenString),
-                                                           translateStats(postStatsThen, btscopes)
-                                                         ]),
-                                                 muBlock([ translateStats(preStatsElse, btscopes), 
-                                                           translateMiddle(template, indent, elseString),
-                                                           translateStats(postStatsElse, btscopes)
-                                                          ]))
-                                 ]); 
-    return code;                                             
+    thenCode = muBlock([ translateStats(preStatsThen, btscopes), 
+                         translateMiddle(template, indent, thenString),
+                         translateStats(postStatsThen, btscopes)
+                       ]);
+    elseCode = muBlock([ translateStats(preStatsElse, btscopes), 
+                         translateMiddle(template, indent, elseString),
+                         translateStats(postStatsElse, btscopes)
+                       ]);
+    if(all(Expression c <- conds, backtrackFree(c))){
+        return muValueBlock(astr(), [ translateAndConds(btscopes, conds, thenCode, elseCode) ]);
+    }
+    // As for the if-then-else statement: exhausting the conditions leaves the muExists for ifName and continues with
+    // the else part; normal completion of the then part skips the else part by leaving the enclosing ifElseName.
+    ifElseName = nextLabel("<ifName>_ELSE");
+    if(hasSequentialExit(thenCode)){
+        thenCode = muBlock([thenCode, muSucceed(ifElseName)]);
+    }
+    return muExists(ifElseName,
+                    muBlock([ muExists(ifName, translateAndConds(btscopes, conds, thenCode, muBlock([]), normalize=toStat)),
+                              elseCode
+                            ]));
 } 
 
 // -- switch statement -----------------------------------------------
