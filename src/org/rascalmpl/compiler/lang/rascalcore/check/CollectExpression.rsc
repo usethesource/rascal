@@ -346,7 +346,9 @@ void collect(current: (Expression) `# <Type tp>`, Collector c) {
         return areified(s.getType(tp));
     });
 
-    collect(tp, c);
+    beginReifiedType(c);
+        collect(tp, c);
+    endReifiedType(c);
 }
 
 // ---- reifiedType - type values
