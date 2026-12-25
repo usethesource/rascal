@@ -3785,10 +3785,18 @@ public abstract class $RascalModule {
 	// nonterminal subscript
 	
 	/**
-	 * Subscript of a nonterminal: select from its arguments without layout and literals (and separators, for lists)
+	 * Subscript of a nonterminal: select from its arguments without layout and literals (and separators, for lists).
+	 * Trees without such arguments (lexicals, ambiguities, characters and cycles) have no elements to select.
 	 */
 	protected final IValue $nonterminal_subscript_int(final ITree subject, final int idx) {
-		IList args = TreeAdapter.isList(subject) ? TreeAdapter.getListASTArgs(subject) : TreeAdapter.getASTArgs(subject);
+		IList args;
+		if(TreeAdapter.isList(subject)) {
+			args = TreeAdapter.getListASTArgs(subject);
+		} else if(TreeAdapter.isAppl(subject) && (TreeAdapter.isTop(subject) || !TreeAdapter.isLexical(subject))) {
+			args = TreeAdapter.getASTArgs(subject);
+		} else {
+			args = $RVF.list();
+		}
 		int n = (idx >= 0) ? idx : (args.length() + idx);
 		if(n >= 0 && n < args.length()) {
 			return args.get(n);

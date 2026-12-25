@@ -8,6 +8,7 @@ lexical X = [xyzXYZ];
 lexical XStar = X* xs;
 lexical XPlus = X+ xs1;
 lexical XComma = {X ","}* xcommas;
+lexical XChars = [xyz]+;
 
 syntax A = [abcABC];
 syntax AStar = A* as;
@@ -15,6 +16,7 @@ syntax APlus = A+ as1;
 syntax AComma = {A ","}* acommas;
 syntax ACommaPlus = {A ","}+ acommas;
 syntax APair = A "&" A;
+syntax AAmb = AAmb AAmb | "a";
 layout L = [ ]*;
 
 bool eqNoSrc(Tree t, Tree u) = unsetRec(t, "src") == unsetRec(u, "src");
@@ -230,3 +232,21 @@ test bool nontermSubscript4() = "<([APair] "a&b")[2]>" == "b";
 test bool nontermSubscriptIsDefined() = ([APair] "a&b")[1]? && !([APair] "a&b")[7]?;
 test bool nontermSubscriptOtherwise1() = "<([APair] "a&b")[0] ? ([A] "c")>" == "a";
 test bool nontermSubscriptOtherwise2() = "<([APair] "a&b")[7] ? ([A] "c")>" == "c";
+
+// A lexical or ambiguous tree has no arguments that can be selected by a subscript
+
+@ignoreInterpreter{Incorrect/not implemented}
+test bool lexicalSubscriptIsUndefined() = !([XChars] "xyz")[0]?;
+@ignoreInterpreter{Incorrect/not implemented}
+test bool lexicalSubscriptOtherwise() = "<([XChars] "xyz")[0] ? ([A] "c")>" == "c";
+@ignoreInterpreter{Incorrect/not implemented}
+@expected{IndexOutOfBounds}
+test bool lexicalSubscript() { ([XChars] "xyz")[0]; return false; }
+
+AAmb ambTree() = parse(#AAmb, "aaa", allowAmbiguity=true);
+
+@ignoreInterpreter{Incorrect/not implemented}
+test bool ambSubscriptIsUndefined() = !ambTree()[0]?;
+@ignoreInterpreter{Incorrect/not implemented}
+@expected{IndexOutOfBounds}
+test bool ambSubscript() { ambTree()[0]; return false; }
