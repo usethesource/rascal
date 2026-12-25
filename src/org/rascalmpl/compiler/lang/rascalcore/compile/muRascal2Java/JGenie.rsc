@@ -230,6 +230,10 @@ JGenie makeJGenie(MuModule m,
         return all(src <- srcs, fst == src.top) && any(imp <- importScopesCurrentModule, _isContainedIn(srcs[0], imp));
     }
     
+    // Access a function via $me, such that overloads in extending modules are taken into account.
+    // The interface of a module (the type of $me) does not contain main, so access that directly.
+    str viaMe(str jname) = isMainName(jname) ? jname : "$me.<jname>";
+    
     @memo
     str _getAccessor(list[loc] srcs){
         assert !isEmpty(srcs);
@@ -249,9 +253,9 @@ JGenie makeJGenie(MuModule m,
                             return _getFunctionNameInContext(fun.scopeIn, fun.name) + _getInnerFunctionSuffix(def.defined);
                         }
                         // A module that extends the current module may add overloads: dispatch via $me
-                        return def.idRole == functionId() ? "$me.<baseName>" : baseName;
+                        return def.idRole == functionId() ? viaMe(baseName) : baseName;
                     } else {
-                        res = def.scope in extendScopesCurrentModule ? "$me.<baseName>"
+                        res = def.scope in extendScopesCurrentModule ? viaMe(baseName)
                                                         : "<getImportedModuleName(def.defined)>.<baseName>";
                         return res;
                     }
@@ -267,9 +271,9 @@ JGenie makeJGenie(MuModule m,
                             return baseName;
                         }
                         if(_isContainedIn(def.defined, currentModuleScope)){
-                            return def.idRole == functionId() && def.scope == currentModuleScope ? "$me.<baseName>" : baseName;
+                            return def.idRole == functionId() && def.scope == currentModuleScope ? viaMe(baseName) : baseName;
                         } else {
-                            return def.scope in extendScopesCurrentModule ? "$me.<baseName>"
+                            return def.scope in extendScopesCurrentModule ? viaMe(baseName)
                                                              : "<getImportedModuleName(def.defined)>.<baseName>";
                         }
                      }
@@ -304,7 +308,7 @@ JGenie makeJGenie(MuModule m,
             if(isModuleId(scope)){
                 if(scope == currentModuleScope){
                     // A module that extends the current module may add overloads: dispatch via $me
-                    return all(d <- fun_defs, d.idRole == functionId()) ? "$me.<jname>" : jname;
+                    return all(d <- fun_defs, d.idRole == functionId()) ? viaMe(jname) : jname;
                 } else {
                     return "<module2field(scope)>.<jname>";
                 }
@@ -320,11 +324,11 @@ JGenie makeJGenie(MuModule m,
         }
         
         if(any(d <- srcs, _isContainedIn(d, currentModuleScope))){
-            return "$me.<jname>";
+            return viaMe(jname);
         }
         alternative_defined_in_extended_module = any(d <- srcs, ms <- extendScopesCurrentModule, _isContainedIn(d, ms));
         if(alternative_defined_in_extended_module){
-            return "$me.<jname>";
+            return viaMe(jname);
         }
         
        return jname;
