@@ -37,6 +37,13 @@ test bool reifyFunctionWithLabel() = #int (int a).symbol == \func(\int(),[label(
 
 test bool reifyParameter() = #&T.symbol == \parameter("T", \value());
 test bool reifyParameterWithBound() = #&T <: list[&U].symbol == \parameter("T", \list(\parameter("U",\value())));
+test bool reifyParameterWithNestedBound() = #&T <: list[&U <: int].symbol == \parameter("T", \list(\parameter("U",\int())));
+test bool reifyListOfParameterWithBound() = #list[&T <: num].symbol == \list(\parameter("T", \num()));
+test bool reifyMapOfParametersWithBound() = #map[&K <: num, &V <: str].symbol == \map(\parameter("K", \num()), \parameter("V", \str()));
+
+// In a pattern, a type parameter with bound only matches values of its bound
+bool matchesBound(value v) = &U <: num _ := v;
+test bool parameterWithBoundInPattern() = matchesBound(3) && matchesBound(2.5) && !matchesBound("a");
 
 test bool reifyTuple() = #tuple[int,str].symbol == \tuple([\int(),\str()]);
 test bool reifyTupleWithLabels() = #tuple[int a,str b].symbol == \tuple([\label("a", \int()), \label("b", \str())]);
