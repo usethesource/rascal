@@ -94,3 +94,41 @@ data ModelWithEmpty = modelWithEmpty(D[int] w, EmptyProg p);
 
 test bool reifyParametrizedAdtNextToEmptySymbol()
   = #ModelWithEmpty.symbol == \adt("ModelWithEmpty", []);
+
+
+// Regression: the definitions of a reified type should only contain the types that are reachable
+// from that type, and not all parametrized data types (such as D) that happen to be visible
+data D2[&T] = d2(D[&T] nested);
+data HasD = hasD(D[int] d);
+data HasKwD(D[str] d = d1("")) = hasKwD();
+data NoD = noD(int n);
+
+set[Symbol] definedSymbols(type[value] t) = t.definitions<0>;
+
+Symbol genericD = \adt("D", [\parameter("T", \value())]);
+Symbol genericD2 = \adt("D2", [\parameter("T", \value())]);
+
+test bool basicTypeHasNoDefinitions() = #int == type(\int(), ());
+test bool listTypeHasNoDefinitions() = #list[int] == type(\list(\int()), ());
+test bool mapTypeHasNoDefinitions() = definedSymbols(#map[str,value]) == {};
+test bool functionTypeHasNoDefinitions() = definedSymbols(#int (str)) == {};
+test bool adtHasOnlyItsOwnDefinition() = definedSymbols(#NoD) == {\adt("NoD", [])};
+
+test bool parametrizedAdtHasDefinition() = definedSymbols(#D[int]) == {genericD};
+test bool parametrizedAdtInListHasDefinition() = definedSymbols(#list[D[int]]) == {genericD};
+test bool nestedInstantiationHasDefinition() = definedSymbols(#D[D[real]]) == {genericD};
+test bool parametrizedAdtInParametrizedAdt() = definedSymbols(#D2[int]) == {genericD, genericD2};
+test bool parametrizedAdtInField() = definedSymbols(#HasD) == {\adt("HasD", []), genericD};
+test bool parametrizedAdtInKeywordField() = definedSymbols(#HasKwD) == {\adt("HasKwD", []), genericD};
+
+// Regression: common keyword fields are part of all constructors
+data CommonKw(int c1 = 1) = commonKw1(int k = 2) | commonKw2();
+data CommonKw(str c2 = "");
+
+set[Symbol] keywordFields(type[value] t, str consName)
+  = { *kws | /cons(label(consName, _), _, kws, _) := t.definitions };
+
+test bool commonAndOwnKeywordFields()
+  = keywordFields(#CommonKw, "commonKw1") == {label("c1", \int()), label("c2", \str()), label("k", \int())};
+test bool onlyCommonKeywordFields()
+  = keywordFields(#CommonKw, "commonKw2") == {label("c1", \int()), label("c2", \str())};

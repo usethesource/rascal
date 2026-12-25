@@ -743,6 +743,11 @@ set[AType] getAccessibleADTs(AType root){
     return res;
 }
 
+AType addCommonKeywordFields(AType consType, list[Keyword] common){
+    own = { kw.fieldName | kw <- consType.kwFields };
+    return consType[kwFields = consType.kwFields + [ kw | kw <- common, kw.fieldName notin own ]];
+}
+
 // Collect all types that are reachable from a given type
 
 map[AType,set[AType]] collectNeededDefs(AType t){
@@ -788,7 +793,11 @@ map[AType,set[AType]] collectNeededDefs(AType t){
         return t;
     }
 
-    adt_constructors1 = uncloseTypeParams(adt_constructors);
+    // Add the common keyword fields of each ADT to its constructors
+    adt_constructors1 = uncloseTypeParams(
+        ( adt : { addCommonKeywordFields(consType, adt_common_keyword_fields[adt] ? []) | consType <- adt_constructors[adt] }
+        | adt <- adt_constructors
+        ));
     my_definitions =
         ( adt1 : syntaxRole == dataSyntax() ? adt_constructors1[adt1] : (my_grammar_rules[adt1]? ? {aprod(my_grammar_rules[adt1])} : {})
         | /adt:aadt(str _, list[AType] _, SyntaxRole syntaxRole) := base_t,
@@ -809,8 +818,6 @@ map[AType,set[AType]] collectNeededDefs(AType t){
               syntaxRole == dataSyntax() || my_grammar_rules[adt1]?
             );
     }
-
-    my_definitions += (adt1 : adt_constructors1[adt1] | adt1 <- parameterized_uninstantiated_ADTs, adt1 in adt_constructors1);
 
     if(syntax_type){
      // Auxiliary rules for uses of instantiated parameterized nonterminals are never used, add them explicitly
