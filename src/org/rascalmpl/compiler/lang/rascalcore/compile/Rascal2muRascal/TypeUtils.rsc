@@ -628,13 +628,19 @@ tuple[str moduleName, AType atype, bool isKwp] getConstructorInfo(AType adtType,
 }
 
 // Find the module that declares keyword field fieldName of adtType ("" if not found).
-// The getter $getkw_<adt>_<fieldName> is only generated in that module.
-str getKeywordFieldDefiningModule(AType adtType, str fieldName){
+// The getter $getkw_<adt>_<fieldName> is only generated in that module and only handles the constructors declared there.
+// Several modules may declare a constructor with the same keyword field: prefer constructor consType, when known.
+str getKeywordFieldDefiningModule(AType adtType, AType consType, str fieldName){
+    if(acons(_, _, list[Keyword] kwFields) := consType){
+        for(Keyword kw <- kwFields, unescape(kw.fieldName) == fieldName){
+            return kw.definingModule;
+        }
+    }
     if(!isADTAType(adtType)) return "";
     adtType1 = unsetRec(adtType);
     int arity = size(adtType1.parameters ? []);
     for(AType adt <- adt_constructors, aadt(_,_,_) := adt, adt.adtName == adtType1.adtName, size(adt.parameters ? []) == arity){
-        for(AType consType <- adt_constructors[adt], Keyword kw <- consType.kwFields, unescape(kw.fieldName) == fieldName){
+        for(AType cons <- adt_constructors[adt], Keyword kw <- cons.kwFields, unescape(kw.fieldName) == fieldName){
             return kw.definingModule;
         }
     }

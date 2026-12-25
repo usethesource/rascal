@@ -1190,7 +1190,7 @@ MuExp translatePat(p:(Pattern) `<Pattern expression> ( <{Pattern ","}* arguments
         }
         for(kwarg <- keywordArgumentList){
             kwname = prettyPrintName(kwarg.name);
-            kwDefiningModule = getKeywordFieldDefiningModule(kwAdtType, unescape(kwname));
+            kwDefiningModule = getKeywordFieldDefiningModule(kwAdtType, expType, unescape(kwname));
             contExp = translatePat(kwarg.expression, getType(kwarg.expression), muGetKwp(subject, subjectType, kwname, kwDefiningModule), btscopes, contExp, falseCont, restore=restore);                 
         }
    }
