@@ -423,6 +423,9 @@ void collect(current: (FunctionDeclaration) `<FunctionDeclaration decl>`, Collec
             } else {
                 c.require("check on return type `<fname>`", decl.expression, [decl.expression, signature], makeReturnRequirement(decl.expression, signature));
             }
+            if(decl is conditional){
+                collect(decl.conditions, c); // evaluated first, so its variables are defined here and used in the expression
+            }
             collect(decl.expression, c);
         }
         if(decl is conditional){
@@ -442,7 +445,6 @@ void collect(current: (FunctionDeclaration) `<FunctionDeclaration decl>`, Collec
                     s.requireSubType(cond, abool(), error(cond, "Condition should be `bool`, found %t", cond));
                 }
             });
-            collect(decl.conditions, c);
         }
         if(decl is \default) collect(decl.body, c);
 
