@@ -1009,7 +1009,7 @@ MuExp translateQuantorAny(list[Expression] conds, BTSCOPES my_btscopes, MuExp do
         return muValueBlock(abool(), [ muVarInit(done, muCon(true)), trueCont ]);
     }
     for(i <- reverse(index(conds))){
-        cont = i == 0 ? falseCont : muFail(getFail(conds[i-1], my_btscopes), comment="any quantor");
+        cont = i == 0 ? falseCont : muFail(getResume(conds[i-1], my_btscopes), comment="any quantor");
         trueCont = translateBool(conds[i], my_btscopes, trueCont, cont);
     }
 
@@ -1028,7 +1028,7 @@ MuExp translateQuantorNotAny(list[Expression] conds, BTSCOPES my_btscopes, MuExp
         return muValueBlock(abool(), [ muVarInit(done, muCon(true)), trueCont ]);
     }
     for(i <- reverse(index(conds))){
-        cont = i == 0 ? falseCont : muFail(getFail(conds[i-1], my_btscopes), comment="not any");
+        cont = i == 0 ? falseCont : muFail(getResume(conds[i-1], my_btscopes), comment="not any");
         trueCont = translateBool(conds[i], my_btscopes, trueCont, cont);
     }
 
