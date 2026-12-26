@@ -76,3 +76,24 @@ test bool orValue9() = whenHelper([1,2,3]) && whenHelper([7]) && !whenHelper([1]
 test bool orValue10() = eq(([*_, 7, *_] := li() && true) || true, true);
 bool eq(bool a, bool b) = a == b;
 test bool orValue11() { bool r = (([*_, 2, *_] := li() && false) || true) && (([*_, 2, *_] := li() && false) || [*_, 3, *_] := li()); return r; }
+
+// The conditions of a `when` are evaluated before the body: a pattern in the body that uses
+// a variable from the conditions compares with its value and does not introduce a new variable.
+
+bool whenEqual(int a, int b) = x := a when x := b;
+bool whenEqualTyped(int a, int b) = x := a when int x := b;
+list[int] whenSelect(list[int] xs, int b) = [x | x <- xs] when x := b;
+list[int] whenAdd(list[int] xs, int b) = [x + y | int x <- xs] when y := b;
+bool whenPrefix(list[int] a, list[int] b) = [*x, _] := a when [*x] := b;
+int whenRepeated(int a) = x when x := a, x := a;
+int whenGuard(int a) = x + 1 when x := a, x > 2;
+default int whenGuard(int _) = 0;
+
+test bool whenVariableInBodyPattern1() = whenEqual(1, 1);
+test bool whenVariableInBodyPattern2() = !whenEqual(1, 2);
+test bool whenTypedVariableInBodyPattern() = whenEqualTyped(1, 1) && !whenEqualTyped(1, 2);
+test bool whenVariableInComprehensionPattern() = whenSelect([1,2,3,2], 2) == [2,2];
+test bool whenVariableInComprehensionResult() = whenAdd([1,2], 10) == [11,12];
+test bool whenListVariableInBodyPattern() = whenPrefix([1,2,3], [1,2]) && !whenPrefix([1,2,3], [1,3]);
+test bool whenVariableRepeatedInConditions() = whenRepeated(4) == 4;
+test bool whenVariableInLaterCondition() = whenGuard(3) == 4 && whenGuard(2) == 0;
