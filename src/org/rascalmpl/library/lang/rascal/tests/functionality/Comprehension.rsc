@@ -133,6 +133,20 @@ test bool any33()  = all(int X <- [10,10,10], 11 := X) || 13 == 13;
 test bool any34()  = all(int X <- [10,10,10], 10 := X) && 13 == 13;
 test bool any35()  = 13 == 14 || all(int X <- [10,10,10], 10 := X);
 test bool any36()  = 13 == 13 && all(int X <- [10,10,10], 10 := X);
+
+// any has to try all matches of a pattern, not only the first one
+
+test bool any37()  = any([*int x, *int _] := [1,2], x == [1]);
+test bool any38()  = any([*int x, *int _] := [1,2], x == [1,2]);
+test bool any39()  = any(int i <- [1,2], [*int x, *int _] := [i,i], x != [], i == 2);
+test bool any40()  = any([*int x, *int y] := [1,2], int i <- y, i == 2, x == [1]);
+test bool any41()  = any([*int x, *int _] := [1,2], int n := 1, x == [n]);
+test bool any42()  = any({int x, *int y} := {1,2,3}, y == {1,2});
+test bool any43()  = any(<[*int x, *int _], int _> := <[1,2],3>, x == [1]);
+test bool any44()  = any(/int x := [1,[2,[3]]], x == 3);
+test bool any45()  = !any([*int x, *int _] := [1,2], x == [7]);
+test bool any46()  = (!any([*int x, *int _] := [1,2], x == [1])) == false;
+test bool any47()  = (!any(int i <- [1,2], [*int x, *int _] := [i,i], x != [], i == 2)) == false;
   	
 // all
   		
