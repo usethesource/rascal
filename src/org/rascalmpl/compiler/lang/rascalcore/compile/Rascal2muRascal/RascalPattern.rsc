@@ -93,18 +93,6 @@ str getFail(BTSCOPE btscope) = btscope.\fail;
 str getEnter(Tree t, BTSCOPES btscopes) = btscopes[getLoc(t)].enter;
 str getEnter(loc l, BTSCOPES btscopes)  = btscopes[l].enter;
 
-//str getDirectParentOf(str path, str begin){
-//    parts = split("_", path);
-//    if(size(parts) == 0) throw "Cannot find parent of <path> that begins with <begin>";
-//    for(i <- reverse(index(parts))){
-//        if(startsWith(parts[i], begin)){
-//            return intercalate("_", parts[..i]);
-//        }
-//    }
-//    println("Cannot find parent of <path> that begins with <begin>, returning <path>");
-//    return path;
-//}
-
 str getParent(str path, str parent) {
     int i = findLast(path, parent);
     if(i < 0) throw "Cannot find root <parent> in path <path>";
@@ -128,12 +116,8 @@ str getEnter(loc l, str parent, BTSCOPES btscopes)  = getParent(btscopes[l].ente
 str getResume(Tree t, BTSCOPES btscopes) {
 
     try {
-        //println("getResume: <getLoc(t)>");
-        //println("btscopes[getLoc(t)]: < btscopes[getLoc(t)]>");
         return btscopes[getLoc(t)].resume;
     } catch _: {
-        //println("getResume: <t>, <getLoc(t)>");
-        //iprintln(btscopes);
         return "";
     }    
 }
@@ -150,12 +134,6 @@ str getFail(Tree t, str parent, BTSCOPES btscopes) = getParent(btscopes[getLoc(t
 str getFail(loc l, str parent, BTSCOPES btscopes)  = getParent(btscopes[l].\fail, parent);
 
 BTINFO registerBTScope(Tree t, BTSCOPE btscope, BTSCOPES btscopes){
-    l = getLoc(t);
-    //if(btscopes[l]? && btscopes[l] != btscope){
-    //    println("btscope: <l> is being redefined:
-    //            '<btscopes[l]> =\> 
-    //            '<btscope>");
-    //}
     btscopes[getLoc(t)] = btscope;
     return <btscope, btscopes>;
 }
@@ -184,30 +162,6 @@ BTINFO getBTInfo(Tree t, str enter, BTSCOPES btscopes) = getBTInfo(t, <enter, en
 
 default BTINFO getBTInfo(Tree t, BTSCOPE btscope, BTSCOPES btscopes)
     = registerBTScope(t, btscope, btscopes);
-
-//default BTINFO getBTInfo(Expression e, BTSCOPE btscope, BTSCOPES btscopes) {
-//    if(!btscopes[getLoc(e)]?){
-//        btscopes[getLoc(e)] = btscope;
-//    }
-//    return <btscopes[getLoc(e)], btscopes>;
-//}
-
-//str getResume(BTSCOPES btscopes){
-//    println("btscopes:"); iprintln(btscopes);
-//    r2l_scopes = sort(domain(btscopes), beginsAfter);
-//    println("r2l_scopes:"); iprintln(r2l_scopes);
-//   
-//    resume = btscopes[r2l_scopes[0]].resume;
-//    for(l <- r2l_scopes){
-//        btscope = btscopes[l];
-//        println("<l>: <btscope>");
-//        resume = btscope.resume;
-//        if(btscope.enter !=  btscope.resume){
-//            return btscope.resume;
-//        }
-//    }
-//    return resume;
-//}
 
 str getResume(BTSCOPES btscopes){
     r2l_scopes = reverse(sort(domain(btscopes)));
