@@ -76,7 +76,8 @@ data JGenie
         void(str) addImportedLibrary,
         list[str] () getImportedLibraries,
         bool (loc,loc) isContainedIn,
-        str(FUNID funId, str name) getFunctionNameInContext
+        str(FUNID funId, str name) getFunctionNameInContext,
+        str(loc defined) getInnerFunctionSuffix
       )
     ;
     
@@ -205,6 +206,10 @@ JGenie makeJGenie(MuModule m,
                 found_defs += def;
             }
         }
+        // Prefer a declaration in the current module
+        if(isConstructorAType(t1), any(Define def <- found_defs, def.idRole == constructorId(), _isContainedIn(def.scope, currentModuleScope))){
+            return "";
+        }
         for(ms <- sortedImportAndExtendScopes){
             for(Define def <- found_defs){
                 if(_isContainedIn(def.scope, ms)){
@@ -215,16 +220,7 @@ JGenie makeJGenie(MuModule m,
                 }
             }
         }
-        //for(Define def <- found_defs){
-        //  println("def: <def>");
-        //  for(ms <- sortedImportAndExtendScopes, isContainedIn(def.scope, ms)){
-        //    //for(ms <- allLocs2Module, ms in importAndExtendScopes, isContainedIn(def.scope, ms)){
-        //        defMod = allLocs2Module[ms];
-        //        res = defMod == moduleName ? "" : "<_getImportViaExtend(ms, defMod)><module2field(defMod)>.";
-        //        if(b)println("getTypeAccessor(<t>) =\> <res>)");
-        //        return res;
-        //    }
-        //}
+        
         if(b)println("getTypeAccessor(<t>) =\> \"\"");
         return ""; //throw "No accessor found for <t>";
     }
@@ -233,6 +229,10 @@ JGenie makeJGenie(MuModule m,
         fst = srcs[0].top;
         return all(src <- srcs, fst == src.top) && any(imp <- importScopesCurrentModule, _isContainedIn(srcs[0], imp));
     }
+    
+    // Access a function via $me, such that overloads in extending modules are taken into account.
+    // The interface of a module (the type of $me) does not contain main, so access that directly.
+    str viaMe(str jname) = isMainName(jname) ? jname : "$me.<jname>";
     
     @memo
     str _getAccessor(list[loc] srcs){
@@ -250,11 +250,12 @@ JGenie makeJGenie(MuModule m,
                     } else if(_isContainedIn(def.defined, currentModuleScope)){
                         if(def.scope != currentModuleScope){    // inner function
                             fun = muFunctions[def.defined];
-                            return _getFunctionNameInContext(fun.scopeIn, fun.name);
+                            return _getFunctionNameInContext(fun.scopeIn, fun.name) + _getInnerFunctionSuffix(def.defined);
                         }
-                        return baseName;
+                        // A module that extends the current module may add overloads: dispatch via $me
+                        return def.idRole == functionId() ? viaMe(baseName) : baseName;
                     } else {
-                        res = def.scope in extendScopesCurrentModule ? "$me.<baseName>"
+                        res = def.scope in extendScopesCurrentModule ? viaMe(baseName)
                                                         : "<getImportedModuleName(def.defined)>.<baseName>";
                         return res;
                     }
@@ -270,9 +271,9 @@ JGenie makeJGenie(MuModule m,
                             return baseName;
                         }
                         if(_isContainedIn(def.defined, currentModuleScope)){
-                            return baseName;
+                            return def.idRole == functionId() && def.scope == currentModuleScope ? viaMe(baseName) : baseName;
                         } else {
-                            return def.scope in extendScopesCurrentModule ? "$me.<baseName>"
+                            return def.scope in extendScopesCurrentModule ? viaMe(baseName)
                                                              : "<getImportedModuleName(def.defined)>.<baseName>";
                         }
                      }
@@ -306,12 +307,13 @@ JGenie makeJGenie(MuModule m,
             scope = getSingleFrom(scopes);
             if(isModuleId(scope)){
                 if(scope == currentModuleScope){
-                    return jname;
+                    // A module that extends the current module may add overloads: dispatch via $me
+                    return all(d <- fun_defs, d.idRole == functionId()) ? viaMe(jname) : jname;
                 } else {
                     return "<module2field(scope)>.<jname>";
                 }
             } else if(isFunctionId(scope)){
-                return _getFunctionNameInContext(scope, jname);
+                return _getFunctionNameInContext(scope, jname) + _getInnerFunctionSuffix(getOneFrom(fun_defs).defined);
             }
         }
        
@@ -322,14 +324,32 @@ JGenie makeJGenie(MuModule m,
         }
         
         if(any(d <- srcs, _isContainedIn(d, currentModuleScope))){
-            return "$me.<jname>";
+            return viaMe(jname);
         }
         alternative_defined_in_extended_module = any(d <- srcs, ms <- extendScopesCurrentModule, _isContainedIn(d, ms));
         if(alternative_defined_in_extended_module){
-            return "$me.<jname>";
+            return viaMe(jname);
         }
         
        return jname;
+    }
+
+    // Nested functions with the same name may be declared in different scopes of the same
+    // enclosing function, e.g. the two branches of an if-then-else. They get the same
+    // name in context and hence their resolvers would clash. Give each such scope a unique suffix.
+    // This has only be observed in the wild in lang::rascal::tests::basic::Functions::noCodeClone
+    @memo
+    str _getInnerFunctionSuffix(loc defined){
+        if(!currentTModel.definitions[defined]? || !muFunctions[defined]?) return "";
+        def = currentTModel.definitions[defined];
+        if(isModuleId(def.scope)) return "";
+        enclosing = muFunctions[defined].scopeIn;
+        if(!isFunctionId(enclosing)) return "";
+        scopes = sort({ d.scope | Define d <- range(currentTModel.definitions),
+                                  d.idRole == functionId(), d.id == def.id,
+                                  muFunctions[d.defined]?, muFunctions[d.defined].scopeIn == enclosing });
+        if(size(scopes) <= 1) return "";
+        return "_<indexOf(scopes, def.scope)>";
     }
 
     str _getFunctionNameInContext(FUNID context, str jname){
@@ -343,7 +363,7 @@ JGenie makeJGenie(MuModule m,
                 prefix = "<getFunctionName(current)>_<prefix>";
             }
         }
-        return "<prefix>_<jname>";
+        return "<prefix>_<asJavaName(jname)>";
     }
     
     loc definedInInnerScope(list[loc] srcs){
@@ -520,6 +540,7 @@ JGenie makeJGenie(MuModule m,
         str kwpTypeDecls = "";
         done = {};
         declared_ADT_names = {};
+        declared_NT_names = {};
         parameterized_ADTs = { a | a:aadt(str adtName, list[AType] parameters, SyntaxRole _) <- getADTs(), !isEmpty(parameters), all(p <- parameters, isTypeParameter(p)) };
         instantiated_Cons = { c | /c:acons(AType adtType, list[AType] fields, list[Keyword] kwpFields) := currentTModel.facts + currentTModel.specializedFacts, !isEmpty(adtType.parameters), all(p <- adtType.parameters, !isTypeParameter(p)) };
         
@@ -528,11 +549,6 @@ JGenie makeJGenie(MuModule m,
         }
         // Generate type constants in the right declaration order, such that
         // they are always declared before they are used in the list of type fields
-        
-        //println("<moduleName>: domain(type2id): <size(domain(type2id))>"); iprintln(domain(type2id),lineLimit=10000);
-        //println("type2id:");
-        //for(k <- type2id) println("<k>: <type2id[k]>");
-        //println("-----------------------------------------");
         
         bool simpler(AType a, AType b) {
             if(a == b || /b := a) return false;
@@ -559,6 +575,7 @@ JGenie makeJGenie(MuModule m,
                                 asr = smap[sr];
                                 tdecls += "public final io.usethesource.vallang.type.Type <type2id[s]>;\t/*<s>*/\n";
                                 if(asr in {"$sort", "$lex"}){
+                                    declared_NT_names += {aname};
                                     tdecls += "public final io.usethesource.vallang.type.Type <asNTName(type2id[s])>;\t/*<s>*/\n";
                                 }
                                 adtdef = "";
@@ -599,6 +616,12 @@ JGenie makeJGenie(MuModule m,
                                         adtinits_instantiate += "<prefixADT(aname)> = <_getATypeAccessor(padt)><asADTName(adtName)>_<size(parameters)>.instantiate(java.util.Map.of(<intercalate(", ", bindings)>));\n";
                                     }
                                 }
+                            } else if(isEmpty(parameters), smap[sr] in {"$sort", "$lex"}, aname notin declared_NT_names){
+                                // Data type and nonterminal with the same name: the ADT_ type is already declared,
+                                // but the NT_ type is still needed.
+                                declared_NT_names += {aname};
+                                tdecls += "public final io.usethesource.vallang.type.Type <asNTName(type2id[s])>;\t/*<s>*/\n";
+                                adtinits_noparam += "<asNTName(type2id[s])> = <smap[sr]>(\"<adtName>\");\n";
                             }
                         } else if(c:acons(AType adtType, list[AType] fields, list[Keyword] kwpFields) := s,
                                 !isSyntaxType(adtType)){
@@ -615,6 +638,8 @@ JGenie makeJGenie(MuModule m,
                                     kwpTypeDecls += "$TS.declareKeywordParameter(<cname>,\"<kwpField.fieldType.alabel>\", <_getATypeAccessor(kwpField.fieldType)><atype2vtype(kwpField.fieldType, thisJGenie)>);\n";
                                 }
                             }
+                        } else if(acons(AType adtType, _, _) := s, isSyntaxType(adtType)){
+                            ; // Don't generate constructors for syntactic types: vallang constructors require an ADT
                         } else {
                             tdecls += "public final io.usethesource.vallang.type.Type <type2id[s]>;\t/*<s>*/\n";
                             tinits += "<type2id[s]> = <atype2vtype(s, thisJGenie)>;\n";
@@ -716,7 +741,8 @@ JGenie makeJGenie(MuModule m,
                 _addImportedLibrary,
                 _getImportedLibraries,
                 _isContainedIn,
-                _getFunctionNameInContext
+                _getFunctionNameInContext,
+                _getInnerFunctionSuffix
             );
     
      //thisJGenie.shareType(anode([]));   // Add types that can be implicitly defined by lubbing overloaded functions

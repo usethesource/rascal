@@ -308,10 +308,11 @@ MuExp translate(s:(Statement) `<Label label> if ( <{Expression ","}+ conditions>
         resume = getResume(normalizeAnd(conds)[-1], btscopes);
         enterLabelled(label, ifName, resume);
         thenCode = translate(thenStatement, btscopes);
-        if(hasSequentialExit(thenCode) && !exitViaReturn(thenCode)){            
-            thenCode = muBlock([thenCode, muFail(ifName)]); // fail to potential backtracking alternative
+        if(hasSequentialExit(thenCode) && !exitViaReturn(thenCode)){
+            // Normal completion of the then part leaves the if statement.
+            thenCode = muBlock([thenCode, muSucceed(ifName)]);
         }
-        code = muExists(ifName, 
+        code = muExists(ifName,
                        translateAndConds(btscopes, 
                                          conds, 
                                          thenCode,
@@ -328,14 +329,18 @@ MuExp translateTemplate(MuExp template, str indent, (StringTemplate) `if (<{Expr
     conds = normalizeAnd([c | Expression c <- conditions]);
     btscopes = getBTScopesAnd(conds, ifName, ());
     
-    code = translateAndConds(btscopes, 
-                          conds, 
-                          muBlock([ translateStats(preStats, btscopes),
-                                    translateMiddle(template, indent, body),
-                                    translateStats(postStats, btscopes)
-                                  ]),
-                                  muBlock([]));                                               
-    return code;
+    thenCode = muBlock([ translateStats(preStats, btscopes),
+                         translateMiddle(template, indent, body),
+                         translateStats(postStats, btscopes)
+                       ]);
+    if(all(Expression c <- conds, backtrackFree(c))){
+        return translateAndConds(btscopes, conds, thenCode, muBlock([]));
+    }
+    if(hasSequentialExit(thenCode)){
+        // Normal completion of the then part leaves the if template, otherwise other matches would be tried.
+        thenCode = muBlock([thenCode, muSucceed(ifName)]);
+    }
+    return muExists(ifName, translateAndConds(btscopes, conds, thenCode, muBlock([]), normalize=toStat));
 }    
 
 // -- if then else statement -----------------------------------------
@@ -362,16 +367,20 @@ MuExp translate(s:(Statement) `<Label label> if ( <{Expression ","}+ conditions>
         resume = getResume(normalizeAnd(conds)[-1], btscopes);
         enterLabelled(label, ifName, resume);
         thenCode = translate(thenStatement, btscopes);
+        // Exhausting the conditions leaves the muExists for ifName and continues with the else part;
+        // normal completion of the then part has to skip the else part: leave the enclosing ifElseName.
+        ifElseName = nextLabel("<ifName>_ELSE");
         if(hasSequentialExit(thenCode) && !exitViaReturn(thenCode)){
-            thenCode = muBlock([thenCode, muFail(ifName)]); // fail to potential backtracking alternative
+            thenCode = muBlock([thenCode, muSucceed(ifElseName)]);
         }
-        code = muBlock([muExists(ifName, 
-                        translateAndConds(btscopes, 
-                                          conds, 
-                                          thenCode, 
-                                          muBlock([]), 
-                                          normalize=toStat)),
-                        elseCode]);
+        code = muExists(ifElseName,
+                        muBlock([muExists(ifName,
+                                    translateAndConds(btscopes,
+                                                      conds,
+                                                      thenCode,
+                                                      muBlock([]),
+                                                      normalize=toStat)),
+                                 elseCode]));
         //code = muExists(ifName, 
         //                translateAndConds(btscopes, 
         //                                  conds, 
@@ -389,18 +398,27 @@ MuExp translateTemplate(MuExp template, str indent, (StringTemplate) `if ( <{Exp
     conds = normalizeAnd([c | Expression c <- conditions]);
     btscopes = getBTScopesAnd(conds, ifName, ());
     
-    code = muValueBlock(astr(), [ translateAndConds(btscopes, 
-                                                 [ c | Expression c <- conditions ], 
-                                                 muBlock([ translateStats(preStatsThen, btscopes), 
-                                                           translateMiddle(template, indent, thenString),
-                                                           translateStats(postStatsThen, btscopes)
-                                                         ]),
-                                                 muBlock([ translateStats(preStatsElse, btscopes), 
-                                                           translateMiddle(template, indent, elseString),
-                                                           translateStats(postStatsElse, btscopes)
-                                                          ]))
-                                 ]); 
-    return code;                                             
+    thenCode = muBlock([ translateStats(preStatsThen, btscopes), 
+                         translateMiddle(template, indent, thenString),
+                         translateStats(postStatsThen, btscopes)
+                       ]);
+    elseCode = muBlock([ translateStats(preStatsElse, btscopes), 
+                         translateMiddle(template, indent, elseString),
+                         translateStats(postStatsElse, btscopes)
+                       ]);
+    if(all(Expression c <- conds, backtrackFree(c))){
+        return muValueBlock(astr(), [ translateAndConds(btscopes, conds, thenCode, elseCode) ]);
+    }
+    // As for the if-then-else statement: exhausting the conditions leaves the muExists for ifName and continues with
+    // the else part; normal completion of the then part skips the else part by leaving the enclosing ifElseName.
+    ifElseName = nextLabel("<ifName>_ELSE");
+    if(hasSequentialExit(thenCode)){
+        thenCode = muBlock([thenCode, muSucceed(ifElseName)]);
+    }
+    return muExists(ifElseName,
+                    muBlock([ muExists(ifName, translateAndConds(btscopes, conds, thenCode, muBlock([]), normalize=toStat)),
+                              elseCode
+                            ]));
 } 
 
 // -- switch statement -----------------------------------------------
@@ -545,9 +563,9 @@ tuple[list[MuCase], MuExp] translateSwitchCases(str switchName, MuExp switchVal,
 	    key = fingerprint(pwa.pattern, getType(pwa.pattern), useConcreteFingerprint);
 	    if(!table[key]?) table[key] = [];
 	    caseLabel = "CASE_<abs(key)>_<i>";
-	    btscopes = getBTScopes(c.patternWithAction.pattern, caseLabel, btscopes);
-	    //iprintln(btscopes);
 	    if(!isSpoiler(c.patternWithAction.pattern, key)){
+	       // Spoilers already got their backtracking scopes above; computing them twice would mix labels
+	       btscopes = getBTScopes(c.patternWithAction.pattern, caseLabel, btscopes);
 	       table = addPatternWithActionCode(switchName, switchVal, fuid, pwa, table, key, caseLabel, succeedCase, btscopes);
 	    }
 	  }
@@ -710,7 +728,24 @@ MuExp translateCatches(MuExp rethrow, MuExp thrown, list[Catch] catches, BTSCOPE
           } else {
               ifname = nextLabel();
               btscopes = getBTScopes(c.pattern, ifname, btscopes);
-              exp = translatePat(c.pattern, patType, thrown, btscopes, trBody, catch_code);
+              if(translatableWithoutEnter(c.pattern)){
+                  exp = translatePat(c.pattern, patType, thrown, btscopes, trBody, catch_code);
+              } else {
+                  if(noSequentialExit(trBody)){
+                      exp = muBlock([ muExists(ifname, translatePat(c.pattern, patType, thrown, btscopes, trBody, muBlock([]))),
+                                      catch_code
+                                    ]);
+                  } else {
+                      // Record whether the pattern matched
+                      matched = muTmpBool(nextTmp("catch_matched"), topFunctionScope());
+                      exp = muBlock([ muVarInit(matched, muCon(false)),
+                                      muExists(ifname, translatePat(c.pattern, patType, thrown, btscopes,
+                                                                    muBlock([muAssign(matched, muCon(true)), trBody, muSucceed(ifname)]),
+                                                                    muBlock([]))),
+                                      muIfElse(matched, muBlock([]), catch_code)
+                                    ]);
+                  }
+              }
           }
           catch_code = asubtype(getType(thrown), patType) ? exp : muIfElse(muValueIsSubtypeOf(thrown, patType), exp, catch_code);
       } else {

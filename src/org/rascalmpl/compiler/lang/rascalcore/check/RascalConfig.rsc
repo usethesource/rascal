@@ -123,6 +123,15 @@ Accept rascalIsAcceptableSimple(loc def, Use use, Solver s){
         return ignoreContinue();
     }
 
+    // A field of a constructor is not visible elsewhere in the same data declaration,
+    // i.e., in the default expressions of other constructors and of common keyword fields.
+    // This only holds for plain names (these can also be a variable), explicit field selection e.f is always allowed.
+    if(d.idRole in {fieldId(), keywordFieldId()} && !isEmpty(use.idRoles & variableRoles) && s.isContainedIn(use.occ, d.scope)){
+        for(loc variant <- s.getStack(key_variants), s.isContainedIn(d.defined, variant)){
+            return s.isContainedIn(use.occ, variant) ? acceptBinding() : ignoreContinue();
+        }
+    }
+
     if (d.idRole in {moduleVariableId(), variableId(), patternVariableId()}) {
         for (lrel[loc, loc] disallowedUseRange := s.getStack(key_disallow_use_of_def)
         , ranges:[_, *_] := disallowedUseRange[d.defined]

@@ -107,6 +107,82 @@ test bool keywordParam93(){
 	return f12() == true;
 }
 
+// Keyword parameters that are shared with (and possibly assigned by) inner functions and closures
+
+test bool keywordParam94(){
+    int f(int c = 1){
+        g = int() { return c; };
+        return g();
+    }
+    return f() == 1 && f(c=5) == 5;
+}
+
+test bool keywordParam95(){
+    bool f(bool c = false){
+        h = void() { c = true; };
+        h();
+        return c;
+    }
+    return f() == true;
+}
+
+test bool keywordParam96(){
+    int f(int c = 1){
+        int g() = c;
+        c = 2;
+        return g();
+    }
+    return f() == 2;
+}
+
+test bool keywordParam97(){
+    int f(int c = 1){
+        int g(){
+            int h(){
+                c = 3;
+                return c;
+            }
+            return h();
+        }
+        x = g();
+        return x + c;
+    }
+    return f() == 6;
+}
+
+test bool keywordParam98(){
+    bool f(bool c = true){
+        void g(){
+            c = false;
+        }
+        g();
+        return c;
+    }
+    return f(c=true) == false;
+}
+
+test bool keywordParam99(){
+    int f(int c = 1){
+        int g(int d = 10){
+            c += d;
+            return c;
+        }
+        y = g();
+        z = g(d=5);
+        return y + z + c;
+    }
+    return f() == 11 + 16 + 16;
+}
+
+test bool keywordParam100(){
+    int f(int c = 1, int e = 2){
+        int g() = c + e;
+        c = 10;
+        return g() + e;
+    }
+    return f(e=3) == 16;
+}
+
 test bool keywordParam101(){
     int f13(int c = 10){
         int g13(int d = 100){
@@ -360,3 +436,51 @@ test bool staticTypesOfCommonKeywordDefaults() {
     ws = workspaceInfo();
     return ws.defines<b,a> == {};
 }
+
+// Module variables in the default expressions of keyword fields
+
+int kwGlobal = 10;
+
+data KWG(int common = kwGlobal, int commonSum = common + kwGlobal)
+    = kwg(int n, int own = kwGlobal, int sum = n + kwGlobal + own, list[int] elems = [ kwGlobal + i | i <- [0..n] ])
+    ;
+
+data KWGShadow = kwgShadow(int kwGlobal, int own = kwGlobal);
+
+test bool moduleVarInCommonDefault() = kwg(1).common == 10;
+test bool moduleVarInCommonDefaultWithField() = kwg(1).commonSum == 20 && kwg(1, common = 1).commonSum == 11;
+test bool moduleVarInConstructorDefault() = kwg(1).own == 10;
+test bool moduleVarInConstructorDefaultWithFields() = kwg(1).sum == 21 && kwg(1, own = 2).sum == 13;
+test bool moduleVarInComprehensionInDefault() = kwg(2).elems == [10, 11];
+test bool moduleVarInDefaultOverridden() = kwg(1, own = 3).own == 3 && kwg(1, common = 4).common == 4;
+test bool moduleVarInDefaultNotSet() = !(kwg(1).own?) && !(kwg(1).common?);
+test bool fieldShadowsModuleVarInDefault() = kwgShadow(5).own == 5;
+
+test bool moduleVarInDefaultIsEvaluatedOnAccess() {
+    v = kwg(1);
+    old = kwGlobal;
+    kwGlobal = 100;
+    result = v.own == 100 && v.common == 100;
+    kwGlobal = old;
+    return result;
+}
+
+// A field of one constructor is not visible in the default expressions of its siblings
+
+int kwSib = 10;
+
+data KWS1 = kws1a(int own = kwSib) | kws1b(int kwSib, int own = kwSib);
+data KWS2 = kws2a(int kwSib) | kws2b(int own = kwSib);
+data KWS3 = kws3a(int kwSib = 5) | kws3b(int own = kwSib + 1, list[int] elems = [ kwSib + i | i <- [0..2] ]);
+data KWS4 = kws4a(int n, int own = n + 1) | kws4b(int n, int own = n + 2) | kws4c(int m, int n = 3, int own = n + m);
+data KWS5(int common = kwSib, list[int] commons = [ kwSib | _ <- [0..2] ]) = kws5a(int kwSib);
+data KWS6(int common = 1) = kws6a(int own = common + 1) | kws6b(int n, int own = common + n);
+data KWS7 = kws7a(int kwSib = 1) | kws7b(KWS7 sub = kws7a(kwSib = 2), int own = kws7a(kwSib = 3).kwSib + kwSib);
+
+test bool siblingField1() = kws1a().own == 10 && kws1b(5).own == 5;
+test bool siblingField2() = kws2b().own == 10;
+test bool siblingKeywordField() = kws3b().own == 11 && kws3b().elems == [10, 11];
+test bool siblingsWithSameField() = kws4a(1).own == 2 && kws4b(1).own == 3 && kws4c(1).own == 4 && kws4c(1, n = 5).own == 6;
+test bool constructorFieldInCommonDefault() = kws5a(5).common == 10 && kws5a(5).commons == [10, 10];
+test bool commonFieldInConstructorDefault() = kws6a(common = 5).own == 6 && kws6b(2, common = 5).own == 7;
+test bool siblingCallInDefault() = kws7b().sub.kwSib == 2 && kws7b().own == 13;

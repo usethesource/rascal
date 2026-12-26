@@ -161,3 +161,17 @@ void endUseBoundedTypeParameters(Collector c){
 }
  
  data OrInfo = orInfo(set[str] vars);
+
+// Mark that we are collecting the type `T` in a reified type expression `#T`
+
+private /*const*/ str key_insideReifiedType = "insideReifiedType";
+
+void beginReifiedType(Collector c){
+    c.push(key_insideReifiedType, true);
+}
+
+void endReifiedType(Collector c){
+    c.pop(key_insideReifiedType);
+}
+
+bool insideReifiedType(Collector c) = !isEmpty(c.getStack(key_insideReifiedType));

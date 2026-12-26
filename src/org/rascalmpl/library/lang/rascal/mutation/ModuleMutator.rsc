@@ -197,8 +197,9 @@ str getModuleName((Module) `<Tags _> module <{Name "::"}+ _> :: <Name last> <Imp
 str getModuleName((Module) `<Tags _> module <Name last> <Import* _> <Body _>`) = "<last>"; 
 default str getModuleName(Module x) { throw "can not find name of <x.header>"; }
 
-test bool renameTest1() = rename(20, "", "", (Module) `module a::b::X`) == (Module) `module a::b::X20`;
-test bool renameTest2() = rename(20, "", "", (Module) `module X`) == (Module) `module X20`;
+// Use := instead of ==, since == also compares source locations
+test bool renameTest1() = (Module) `module a::b::X20` := rename(20, "", "", (Module) `module a::b::X`);
+test bool renameTest2() = (Module) `module X20` := rename(20, "", "", (Module) `module X`);
 
-test bool renameTest3() = rename(20, "", "mutants", (Module) `module a::b::X`) == (Module) `module a::b::mutants::X20`;
-test bool renameTest4() = rename(20, "", "mutants", (Module) `module X`) == (Module) `module mutants::X20`;
+test bool renameTest3() = (Module) `module a::b::mutants::X20` := rename(20, "", "mutants", (Module) `module a::b::X`);
+test bool renameTest4() = (Module) `module mutants::X20` := rename(20, "", "mutants", (Module) `module X`);

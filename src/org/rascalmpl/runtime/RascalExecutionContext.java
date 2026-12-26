@@ -98,11 +98,8 @@ public class RascalExecutionContext implements IRascalMonitor {
 	    	reg.registerLogical(new TargetURIResolver(projectRoot, projectName));
 	    }
 	    
-	    String projectPath =  projectRoot.getPath();
-	    String projectsDirPath = projectPath.substring(0, projectPath.length() - projectName.length()-1);
-	    
 		try {
-			ISourceLocation projectsDir = $RVF.sourceLocation(projectRoot.getScheme(), projectRoot.getAuthority(),projectsDirPath);
+			ISourceLocation projectsDir = URIUtil.getParentLocation(URIUtil.createFileLocation(System.getProperty("user.dir")));
 			String[]entries = URIResolverRegistry.getInstance().listEntries(projectsDir);
 			if (entries != null) {
 				//System.err.print("INFO adding projects: ");
@@ -137,6 +134,8 @@ public class RascalExecutionContext implements IRascalMonitor {
 	public PrintWriter getErrWriter() { return errwriter; }
 	
 	public PathConfig getPathConfig() { return pcfg; }
+	
+	public IDEServices getIDEServices() { return ideServices; }
 	
 	public void setModule($RascalModule module) { this.module = module; }
 	
@@ -239,6 +238,8 @@ public class RascalExecutionContext implements IRascalMonitor {
 
 	@Override
 	public void endAllJobs() {
-		ideServices.endAllJobs();
+		// Jobs are not registered here nor forwarded to ideServices, so there is nothing to end.
+		// Do not forward this call: the default ideServices use this context as their monitor
+		// and would call this method again.
 	}
 }

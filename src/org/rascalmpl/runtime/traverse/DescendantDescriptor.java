@@ -29,6 +29,7 @@ package org.rascalmpl.runtime.traverse;
 import java.util.HashSet;
 
 import org.rascalmpl.values.parsetrees.ITree;
+import org.rascalmpl.values.parsetrees.ProductionAdapter;
 
 //import org.rascalmpl.library.experiments.Compiler.RVM.Interpreter.RascalExecutionContext;
 import io.usethesource.vallang.IBool;
@@ -88,6 +89,9 @@ public class DescendantDescriptor implements IDescendantDescriptor {
 		//assert concreteMatch : "shouldDescentInConcreteValue: concrete traversal required";
 		if (subject.isAppl()) {
 			IConstructor prod = (IConstructor) subject.getProduction();
+			if (ProductionAdapter.isError(prod)) {
+				prod = ProductionAdapter.getErrorProduction(prod); // an error tree has (some of) the children of the original production
+			}
 			IBool res =  mSymbolSet.contains(prod) ? TRUE : FALSE;
 			if(debug) System.err.println("shouldDescentInConcreteValue(" + res + "): " + subject);
 			return res;

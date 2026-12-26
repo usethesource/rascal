@@ -50,6 +50,7 @@ import java.util.regex.Pattern;
 import org.rascalmpl.debug.IRascalMonitor;
 import org.rascalmpl.exceptions.JavaMethodLink;
 import org.rascalmpl.exceptions.RuntimeExceptionFactory;
+import org.rascalmpl.exceptions.Throw;
 import org.rascalmpl.ideservices.IDEServices;
 import org.rascalmpl.interpreter.load.RascalSearchPath;
 import org.rascalmpl.interpreter.utils.IResourceLocationProvider;
@@ -63,9 +64,11 @@ import org.rascalmpl.shell.CommandlineParser;
 import org.rascalmpl.types.DefaultRascalTypeVisitor;
 import org.rascalmpl.types.NonTerminalType;
 import org.rascalmpl.types.RascalTypeFactory;
+import org.rascalmpl.uri.ILogicalSourceLocationResolver;
 import org.rascalmpl.uri.SourceLocationURICompare;
 import org.rascalmpl.uri.URIResolverRegistry;
 import org.rascalmpl.uri.URIUtil;
+import org.rascalmpl.uri.jar.JarURIResolver;
 import org.rascalmpl.uri.project.ProjectURIResolver;
 import org.rascalmpl.uri.project.TargetURIResolver;
 import org.rascalmpl.values.IRascalValueFactory;
@@ -188,10 +191,66 @@ public abstract class $RascalModule {
 				reg.registerLogical(new ProjectURIResolver(root, projectName));
 				reg.registerLogical(new TargetURIResolver(root, projectName));
 			}
+
+			$registerRascalProject(reg);
 		}
 		catch (IOException e) {
 			$ERRWRITER.println("Test setup failed: " + e.getMessage());
 		}
+	}
+
+	/**
+	 * Tests from the Rascal standard library refer to files in the rascal project itself,
+	 * e.g. |project://rascal/src/org/rascalmpl/library/...|. Register project://rascal
+	 * (unless the environment already provides it) using the rascal runtime on the classpath:
+	 *
+	 * - when that is the target/classes folder of a source checkout, the checkout is the project root;
+	 * - otherwise (e.g., the rascal jar) the src/ folder is mapped to the root of the classpath entry,
+	 *   since non-Java resources from src/ are copied there.
+	 */
+	private static void $registerRascalProject(URIResolverRegistry reg) throws IOException {
+		var rascalPrj = URIUtil.correctLocation("project", "rascal", "");
+		if (reg.exists(rascalPrj)) {
+			return;
+		}
+
+		var runtime = PathConfig.resolveProjectOnClasspath("rascal");
+
+		if (reg.isDirectory(runtime)) {
+			var checkout = URIUtil.getParentLocation(URIUtil.getParentLocation(runtime));
+			if (reg.exists(URIUtil.getChildLocation(checkout, "src/org/rascalmpl/library"))) {
+				reg.registerLogical(new ProjectURIResolver(checkout, "rascal"));
+				return;
+			}
+		}
+		else {
+			runtime = JarURIResolver.jarify(runtime);
+		}
+
+		final var classpathRoot = runtime;
+		reg.registerLogical(new ILogicalSourceLocationResolver() {
+			@Override
+			public ISourceLocation resolve(ISourceLocation input) throws IOException {
+				if (!input.getAuthority().equalsIgnoreCase("rascal")) {
+					return null;
+				}
+				var path = input.getPath();
+				if (path.startsWith("/src/")) {
+					path = path.substring("/src".length());
+				}
+				return URIUtil.getChildLocation(classpathRoot, path);
+			}
+
+			@Override
+			public String scheme() {
+				return "project";
+			}
+
+			@Override
+			public String authority() {
+				return "rascal";
+			}
+		});
 	}
     @SuppressWarnings("unchecked")
     protected <T> T $initLibrary(String className) {
@@ -252,12 +311,7 @@ public abstract class $RascalModule {
                     args[i] = this;
                 }
 				else if (formals[i].isAssignableFrom(IDEServices.class)) {
-					if ($MONITOR instanceof IDEServices) {
-						args[i] = (IDEServices) $MONITOR;
-					}
-					else {
-						throw new IllegalArgumentException("No IDE services are available in this environment");
-					}
+					args[i] = $rex.getIDEServices();
 				}
 				else if (formals[i].isAssignableFrom(IResourceLocationProvider.class)) {
 					// We provide resources directly from the run-time classpath of the current module.
@@ -360,16 +414,28 @@ public abstract class $RascalModule {
 	protected final boolean $isComparable(Type t1, Type t2) {
 		return $isSubtypeOf(t1, t2) || $isSubtypeOf(t2, t1);
 	}
-	
-	// private final boolean checkRightValueOrParam(Type left, Type right) {
-	// 	if(right.isTop()) {
-	// 		return true;
-	// 	}
-	// 	if(right.isParameter()) {
-	// 		return $isSubtypeOf(left, right.getBound());
-	// 	}
-	// 	return false;
-	// }
+
+	private static final java.util.concurrent.atomic.AtomicInteger $renameCounter = new java.util.concurrent.atomic.AtomicInteger();
+
+	/**
+	 * Give the type parameters in the (actual) type t fresh names, before matching it against
+	 * a formal type with type parameters. This keeps type bindings hygienic, e.g., when a generic
+	 * function is applied to itself, as in curry(curry, f): otherwise &T would be bound to a type
+	 * that contains &T, leading to cyclic bindings (see AbstractFunction.renameType in the interpreter).
+	 */
+	protected static Type $renameTypeParameters(Type t) {
+		if (!t.isOpen()) {
+			return t;
+		}
+		Map<Type, Type> renamings = new HashMap<>();
+		t.match(TypeFactory.getInstance().voidType(), renamings);
+		String suffix = ":" + $renameCounter.incrementAndGet();
+		for (Entry<Type, Type> entry : renamings.entrySet()) {
+			Type key = entry.getKey();
+			entry.setValue(TypeFactory.getInstance().parameterType(key.getName() + suffix, key.getBound()));
+		}
+		return t.instantiate(renamings);
+	}
 	
 	//TODO: consider caching this method
 	
@@ -912,7 +978,7 @@ public abstract class $RascalModule {
 		Type consType = cons.getConstructorType();
 
 		if (consType == RascalValueFactory.Tree_Amb) {
-			throwOnAmbFieldAccess(cons, fieldName);
+			throwOnLabeledFieldOfAmb(cons, fieldName);
 		}
 		
 		if(TreeAdapter.isTree(cons) && TreeAdapter.isAppl((ITree) cons)) {				
@@ -948,7 +1014,11 @@ public abstract class $RascalModule {
 		}
 	}
 
-	private void throwOnAmbFieldAccess(final IConstructor cons, final String fieldName) {
+	/**
+	 * Accessing or updating a labeled field of a production is not possible when that production is one of the 
+	 * alternatives of an ambiguity cluster.
+	 */
+	private void throwOnLabeledFieldOfAmb(final IConstructor cons, final String fieldName) {
 		ITree tree = (ITree) cons;
 		ISet alts = (ISet) tree.get(0);
 		for (IValue alt : alts) {
@@ -966,8 +1036,6 @@ public abstract class $RascalModule {
 				}
 			}
 		}
-
-		throw RuntimeExceptionFactory.noSuchField(fieldName);
 	}
 
 	protected final IValue $aloc_get_field(final ISourceLocation sloc, final String field) {
@@ -1806,14 +1874,14 @@ public abstract class $RascalModule {
 		Type consType = cons.getConstructorType();
 
 		if (consType == RascalValueFactory.Tree_Amb) {
-			throwOnAmbFieldAccess(cons, fieldName);
+			throwOnLabeledFieldOfAmb(cons, fieldName);
 		}
 
 		// Does fieldName exist as field in a parse tree?
 		if(TreeAdapter.isTree(cons)) {
 			if(TreeAdapter.isAppl((ITree) cons) && TreeAdapter.getLabeledField((ITree)cons, fieldName) != null) {
-				return TreeAdapter.setArg((ITree)cons, fieldName, (IConstructor) repl);
-			} else {
+				return TreeAdapter.putLabeledField((ITree)cons, fieldName, (ITree) repl);
+			} else if(!(TreeAdapter.isAmb((ITree) cons) && consType.hasField(fieldName))) {
 				return cons.asWithKeywordParameters().setParameter(fieldName, repl);
 			}
 		}
@@ -1853,8 +1921,15 @@ public abstract class $RascalModule {
 	protected final boolean $aadt_has_field(final IConstructor cons, final String fieldName, Type... consesWithField) {
 		
 		if(TreeAdapter.isTree(cons) && TreeAdapter.isAppl((ITree) cons)) {
-			FieldResult fldres = TreeAdapter.getLabeledField((ITree) cons, fieldName);
-			if(fldres != null) {
+			if(TreeAdapter.isError((ITree) cons)) {
+				// In an error tree only the fields before the dot exist (getLabeledField throws for the other ones)
+				IConstructor prod = TreeAdapter.getProduction((ITree) cons);
+				IList syms = ProductionAdapter.getSymbols(ProductionAdapter.getErrorProduction(prod));
+				int index = SymbolAdapter.indexOfLabel(syms, fieldName);
+				if(index >= 0 && index < ProductionAdapter.getErrorDot(prod)) {
+					return true;
+				}
+			} else if(TreeAdapter.getLabeledField((ITree) cons, fieldName) != null) {
 				return true;
 			}
 			if(cons.asWithKeywordParameters().getParameter(fieldName) != null) {
@@ -1923,6 +1998,7 @@ public abstract class $RascalModule {
 
 					if(TreeAdapter.isChar(tree)) return arity == 1;
 					if(TreeAdapter.isAmb(tree)) return arity == 1;
+					if(TreeAdapter.isCycle(tree)) return arity == 2;
 
 					IList args = org.rascalmpl.values.parsetrees.TreeAdapter.getArgs(tree);
 					if(args == null && arity != 0) return false;
@@ -1973,7 +2049,7 @@ public abstract class $RascalModule {
 		if(tp.isAbstractData()){
 			if(tp.getName().equals("Tree")){
 				IConstructor cons = (IConstructor) val;
-				if(cons.getName().equals("appl")){
+				if(cons.getName().equals("appl") && !org.rascalmpl.values.parsetrees.TreeAdapter.isError((ITree) cons)){ // an error tree has no constructor
 					IConstructor prod = (IConstructor) cons.get(0);
 					IConstructor def = (IConstructor) prod.get(0);
 					if(def.getName().equals("label")){
@@ -2391,95 +2467,94 @@ public abstract class $RascalModule {
 		return Rascal_FALSE;
 	}
 
+	// left > right  ==  right < left;  left >= right  ==  right <= left (tuples of different arity are comparable)
+	protected final IBool $atuple_greater_atuple(final ITuple left, final ITuple right) {
+		return $atuple_less_atuple(right, left);
+	}
+
+	protected final IBool $atuple_greaterequal_atuple(final ITuple left, final ITuple right) {
+		return $atuple_lessequal_atuple(right, left);
+	}
+
+	// Tuples are ordered lexicographically (as in the interpreter): the first position where the elements
+	// differ decides; when one tuple is a prefix of the other, the shorter one is smaller.
 	protected final IBool $atuple_less_atuple(final ITuple left, final ITuple right) {
 		int leftArity = left.arity();
 		int rightArity = right.arity();
 
 		for (int i = 0; i < Math.min(leftArity, rightArity); i++) {
-			Object result;
-			if(leftArity < rightArity || i < leftArity - 1)
-				result = $equal(left.get(i), right.get(i));
-			else
-				result = $less(left.get(i), right.get(i));
-
-			if(!((IBool)result).getValue()){
+			IValue l = left.get(i);
+			IValue r = right.get(i);
+			if($less(l, r).getValue()){
+				return Rascal_TRUE;
+			}
+			if(!((IBool)$equal(l, r)).getValue()){
 				return Rascal_FALSE;
 			}
 		}
 
-		return $RVF.bool(leftArity <= rightArity);
+		return $RVF.bool(leftArity < rightArity);
 	}
 
-	protected final IBool $anode_less_anode(final INode left, final INode right) {
+	// Ordering of nodes (as in the interpreter): first on name, then on arity (fewer arguments is smaller),
+	// then lexicographically on the arguments, and finally on the keyword parameters.
+	// Result: -1 (left < right), 0 (left == right), or 1 (not left <= right).
+	private int $anode_compare(final INode left, final INode right) {
 		int compare = left.getName().compareTo(right.getName());
-
-		if (compare <= -1) {
-			return Rascal_TRUE;
+		if (compare != 0) {
+			return compare < 0 ? -1 : 1;
 		}
-
-		if (compare >= 1){
-			return Rascal_FALSE;
-		}
-
-		// if the names are not ordered, then we order lexicographically on the arguments:
 
 		int leftArity = left.arity();
 		int rightArity = right.arity();
+		if (leftArity != rightArity) {
+			return leftArity < rightArity ? -1 : 1;
+		}
 
-		Object result =  Rascal_FALSE;
-		for (int i = 0; i < Math.min(leftArity, rightArity); i++) {
-
-			if(leftArity < rightArity || i < leftArity - 1)
-				result = $lessequal(left.get(i), right.get(i));
-			else
-				result = $less(left.get(i), right.get(i));
-
-			if(!((IBool)result).getValue()){
-				return Rascal_FALSE;
+		for (int i = 0; i < leftArity; i++) {
+			int c = $element_compare(left.get(i), right.get(i));
+			if (c != 0) {
+				return c;
 			}
 		}
 
-		if (!left.mayHaveKeywordParameters() && !right.mayHaveKeywordParameters()) {
-//			if (left.asAnnotatable().hasAnnotations() || right.asAnnotatable().hasAnnotations()) {
-//				// bail out 
-//				return Rascal_FALSE;
-//			}
+		boolean leftHasParams = left.mayHaveKeywordParameters() && left.asWithKeywordParameters().hasParameters();
+		boolean rightHasParams = right.mayHaveKeywordParameters() && right.asWithKeywordParameters().hasParameters();
+		if (!leftHasParams && rightHasParams) {
+			return -1;
 		}
-
-		if (!left.asWithKeywordParameters().hasParameters() && right.asWithKeywordParameters().hasParameters()) {
-			return Rascal_TRUE;
+		if (leftHasParams && !rightHasParams) {
+			return 1;
 		}
-
-		if (left.asWithKeywordParameters().hasParameters() && !right.asWithKeywordParameters().hasParameters()) {
-			return Rascal_FALSE;
-		}
-
-		if (left.asWithKeywordParameters().hasParameters() && right.asWithKeywordParameters().hasParameters()) {
+		if (leftHasParams && rightHasParams) {
 			Map<String, IValue> paramsLeft = left.asWithKeywordParameters().getParameters();
 			Map<String, IValue> paramsRight = right.asWithKeywordParameters().getParameters();
-			if (paramsLeft.size() < paramsRight.size()) {
-				return Rascal_TRUE;
+			if (paramsLeft.size() != paramsRight.size()) {
+				return paramsLeft.size() < paramsRight.size() ? -1 : 1;
 			}
-			if (paramsLeft.size() > paramsRight.size()) {
-				return Rascal_FALSE;
+			if (!paramsRight.keySet().equals(paramsLeft.keySet())) {
+				return paramsRight.keySet().containsAll(paramsLeft.keySet()) ? -1 : 1;
 			}
-			if (paramsRight.keySet().containsAll(paramsLeft.keySet()) && !paramsRight.keySet().equals(paramsLeft.keySet())) {
-				return Rascal_TRUE;
-			}
-			if (paramsLeft.keySet().containsAll(paramsLeft.keySet()) && !paramsRight.keySet().equals(paramsLeft.keySet())) {
-				return Rascal_FALSE;
-			}
-			//assert paramsLeft.keySet().equals(paramsRight.keySet());
-			for (String k: paramsLeft.keySet()) {
-				result = $less(paramsLeft.get(k), paramsRight.get(k));
-
-				if(!((IBool)result).getValue()){
-					return Rascal_FALSE;
+			for (String k : paramsLeft.keySet()) {
+				int c = $element_compare(paramsLeft.get(k), paramsRight.get(k));
+				if (c != 0) {
+					return c;
 				}
 			}
 		}
+		return 0;
+	}
 
-		return $RVF.bool((leftArity < rightArity) || ((IBool)result).getValue());
+	// Compare two elements: -1 (left < right), 0 (left == right), or 1 (not left <= right)
+	private int $element_compare(final IValue left, final IValue right) {
+		if ($less(left, right).getValue()) {
+			return -1;
+		}
+		return $equal(left, right).getValue() ? 0 : 1;
+	}
+
+	protected final IBool $anode_less_anode(final INode left, final INode right) {
+		return $RVF.bool($anode_compare(left, right) < 0);
 	}
 
 	protected final IBool $alist_less_alist(final IList left, final IList right) {
@@ -2507,6 +2582,18 @@ public abstract class $RascalModule {
 	}
 
 	// ---- lessequal ---------------------------------------------------------
+
+	// `left > right` is `right < left` and `left >= right` is `right <= left` (as in the interpreter).
+	// Note that `!(left <= right)` is only correct for total orders: for partial orders (tuples, lists, sets, maps,
+	// nodes, locations) and for incomparable values both `<=` and `>` can be false.
+	// (The arguments are passed in source order so that they are evaluated from left to right.)
+	protected final IBool $greater(final IValue left, final IValue right){
+		return $less(right, left);
+	}
+
+	protected final IBool $greaterequal(final IValue left, final IValue right){
+		return $lessequal(right, left);
+	}
 
 	protected final IBool $lessequal(final IValue left, final IValue right){
 
@@ -2606,36 +2693,6 @@ public abstract class $RascalModule {
 			}
 			});
 
-
-//		switch (ToplevelType.getToplevelType(leftType)) {
-//		// TODO: is this really faster than a TypeVisitor?? No because getTopLevelType includes a TypeVisitor itself.
-//		// TODO: check type of right
-//		case BOOL:
-//			return $abool_lessequal_abool((IBool)left, (IBool)right);
-//		case STR:
-//			return $astr_lessequal_astr((IString)left, (IString)right);
-//		case DATETIME:
-//			return $adatetime_lessequal_adatetime((IDateTime)left, (IDateTime)right);
-//		case LOC:
-//			return $aloc_lessequal_aloc((ISourceLocation)left, (ISourceLocation)right);
-//		case LIST:
-//		case LREL:
-//			return $alist_lessequal_alist((IList)left, (IList)right);
-//		case SET:
-//		case REL:
-//			return $aset_lessequal_aset((ISet)left, (ISet)right);
-//		case MAP:
-//			return $amap_lessequal_amap((IMap)left, (IMap)right);
-//		case CONSTRUCTOR:
-//		case NODE:
-//			return $anode_lessequal_anode((INode)left, (INode)right);
-//		case ADT:
-//			return aadt_lessequal_aadt((IAbstractDataType)left, right);
-//		case TUPLE:
-//			return $atuple_lessequal_atuple((ITuple)left, (ITuple)right);
-//		default:
-//			throw new InternalCompilerError("less: unexpected type " + leftType);
-//		}
 	}
 	
 	protected final IBool $aint_lessequal_aint(final IInteger a, final IInteger b) {
@@ -2755,35 +2812,21 @@ public abstract class $RascalModule {
 	}
 
 	protected final IBool $anode_lessequal_anode(final INode left, final INode right) {
-		int compare = left.getName().compareTo(right.getName());
-
-		if (compare <= -1) {
-			return Rascal_TRUE;
-		}
-
-		if (compare >= 1){
-			return Rascal_FALSE;
-		}
-
-		// if the names are not ordered, then we order lexicographically on the arguments:
-
-		int leftArity = left.arity();
-		int rightArity = right.arity();
-
-		for (int i = 0; i < Math.min(leftArity, rightArity); i++) {
-			if(!$lessequal(left.get(i), right.get(i)).getValue()){
-				return Rascal_FALSE;
-			}
-		}
-		return $RVF.bool(leftArity <= rightArity);
+		return $RVF.bool($anode_compare(left, right) <= 0);
 	}
 
+	// Lexicographic, see $atuple_less_atuple
 	protected final IBool $atuple_lessequal_atuple(final ITuple left, final ITuple right) {
 		int leftArity = left.arity();
 		int rightArity = right.arity();
 
-		for (int i = 0; i < Math.min(leftArity, rightArity); i++) {			
-			if(!$lessequal(left.get(i), right.get(i)).getValue()){
+		for (int i = 0; i < Math.min(leftArity, rightArity); i++) {
+			IValue l = left.get(i);
+			IValue r = right.get(i);
+			if($less(l, r).getValue()){
+				return Rascal_TRUE;
+			}
+			if(!((IBool)$equal(l, r)).getValue()){
 				return Rascal_FALSE;
 			}
 		}
@@ -3739,6 +3782,44 @@ public abstract class $RascalModule {
 		throw new RuntimeException("Unsupported subscript of type " + subject.getType());
 	}
 	
+	// nonterminal subscript
+	
+	/**
+	 * Subscript of a nonterminal: select from its arguments without layout and literals (and separators, for lists).
+	 * Trees without such arguments (lexicals, ambiguities, characters and cycles) have no elements to select.
+	 */
+	protected final IValue $nonterminal_subscript_int(final ITree subject, final int idx) {
+		IList args;
+		if(TreeAdapter.isList(subject)) {
+			args = TreeAdapter.getListASTArgs(subject);
+		} else if(TreeAdapter.isAppl(subject) && (TreeAdapter.isTop(subject) || !TreeAdapter.isLexical(subject))) {
+			args = TreeAdapter.getASTArgs(subject);
+		} else {
+			args = $RVF.list();
+		}
+		int n = (idx >= 0) ? idx : (args.length() + idx);
+		if(n >= 0 && n < args.length()) {
+			return args.get(n);
+		}
+		Throw outOfBounds = RuntimeExceptionFactory.indexOutOfBounds($RVF.integer(idx));
+		if(TreeAdapter.isError(subject)) {
+			IConstructor prod = ProductionAdapter.getErrorProduction(TreeAdapter.getProduction(subject));
+			if(idx < ProductionAdapter.getAstArgCount(prod)) {
+				// The argument is missing due to a (recovered) parse error
+				throw RuntimeExceptionFactory.parseErrorRecovery(outOfBounds.getException(), TreeAdapter.getLocation(subject));
+			}
+		}
+		throw outOfBounds;
+	}
+	
+	protected final GuardedIValue $guarded_nonterminal_subscript_int(final ITree subject, final int idx) {
+		try {
+			return new GuardedIValue($nonterminal_subscript_int(subject, idx));
+		} catch(Throw e) {
+			return UNDEFINED;
+		}
+	}
+	
 	// lexical subscript
 	
 	protected final IValue $lexical_subscript(final org.rascalmpl.values.parsetrees.ITree subject, final int idx) {
@@ -3810,7 +3891,23 @@ public abstract class $RascalModule {
 		throw RuntimeExceptionFactory.illegalArgument(tree);
 	}
 
-	
+	/**
+	 * Do two concrete lists have matching elements? Separators (including layout) and keyword parameters
+	 * (e.g. source locations) are ignored. The distance between two elements is delta.
+	 */
+	protected final boolean $concreteListMatch(final ITree left, final ITree right, final int delta){
+		final IList leftArgs = left.getArgs();
+		final IList rightArgs = right.getArgs();
+		if(leftArgs.length() != rightArgs.length()) {
+			return false;
+		}
+		for(int i = 0; i < leftArgs.length(); i += delta) {
+			if(!leftArgs.get(i).match(rightArgs.get(i))) {
+				return false;
+			}
+		}
+		return true;
+	}
 	
 	// ---- typeOf ----------------------------------------------------------
 	

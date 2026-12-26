@@ -32,7 +32,9 @@ import java.lang.reflect.InvocationTargetException;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 
@@ -93,6 +95,7 @@ import io.usethesource.vallang.IBool;
 import io.usethesource.vallang.IConstructor;
 import io.usethesource.vallang.IInteger;
 import io.usethesource.vallang.IMap;
+import io.usethesource.vallang.IList;
 import io.usethesource.vallang.ISet;
 import io.usethesource.vallang.ISourceLocation;
 import io.usethesource.vallang.IString;
@@ -443,7 +446,7 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
         protected IValue parse(IValue start, IString input, ISourceLocation origin, boolean allowAmbiguity, int maxAmbDepth, boolean allowRecovery, int maxRecoveryAttempts, int maxRecoveryTokens, boolean hasSideEffects, ISet filters, ParserGenerator generator) {
             Type reified = start.getType();
             IConstructor grammar = checkPreconditions(start, reified);
-            System.err.println("parse uses grammar:"); System.err.println(grammar);
+            // System.err.println("parse uses grammar:"); System.err.println(grammar);
             if (origin == null) {
                 origin = URIUtil.rootLocation("unknown");
             }
@@ -490,7 +493,7 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
         
         private ITree parseObject(IConstructor grammar,  ISourceLocation location, char[] input,  boolean allowAmbiguity, int maxAmbDepth, boolean allowRecovery, int maxRecoveryAttempts, int maxRecoveryTokens, boolean hasSideEffects,  ISet filters) {
             IConstructor startSort = (IConstructor) grammar.get("symbol");
-            IGTD<IConstructor, ITree, ISourceLocation> parser = getObjectParser((IMap) grammar.get("definitions"));
+            IGTD<IConstructor, ITree, ISourceLocation> parser = getObjectParser(addRegularStartSymbols(startSort, (IMap) grammar.get("definitions")));
             String name = getParserGenerator().getParserMethodName(startSort);
  
 
@@ -506,6 +509,51 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
             return (ITree) parser.parse(name, uri, input, maxAmbDepth, exec, new DefaultNodeFlattener<IConstructor, ITree, ISourceLocation>(), new UPTRNodeFactory(allowAmbiguity || allowRecovery), recoverer);
         }
         
+        /**
+         * The parser generator only generates stubs for regular symbols (lists, optionals, sequences, alternatives, empty)
+         * that occur in the right-hand side of a production. A regular symbol that is used as start symbol,
+         * e.g. in `parse(#(A*), "")`, may not occur in any production and then no parse method would be generated for it.
+         * Add a `regular` definition for each regular symbol that occurs in the start symbol, so that it will be expanded.
+         * TODO: this functionality should probably be moved to ParserGenerator
+         */
+        private IMap addRegularStartSymbols(IConstructor startSort, IMap definitions) {
+            Set<IConstructor> regulars = new HashSet<>();
+            collectRegulars(startSort, regulars);
+            for (IConstructor reg : regulars) {
+                if (!definitions.containsKey(reg)) {
+                    definitions = definitions.put(reg, vf.constructor(RascalValueFactory.Production_Choice, reg, vf.set(vf.constructor(RascalValueFactory.Production_Regular, reg))));
+                }
+            }
+            return definitions;
+        }
+
+        private void collectRegulars(IValue v, Set<IConstructor> regulars) {
+            if (v instanceof IConstructor && ((IConstructor) v).getType().isSubtypeOf(RascalValueFactory.Symbol)) {
+                IConstructor sym = (IConstructor) v;
+                switch (sym.getName()) {
+                    case "opt": case "iter": case "iter-star": case "iter-seps": case "iter-star-seps":
+                    case "alt": case "seq": case "empty":
+                        regulars.add(sym);
+                        break;
+                    default:
+                        break;
+                }
+                for (IValue child : sym.getChildren()) {
+                    collectRegulars(child, regulars);
+                }
+            }
+            else if (v instanceof IList) {
+                for (IValue elem : (IList) v) {
+                    collectRegulars(elem, regulars);
+                }
+            }
+            else if (v instanceof ISet) {
+                for (IValue elem : (ISet) v) {
+                    collectRegulars(elem, regulars);
+                }
+            }
+        }
+
         private IConstructor parseObject(IConstructor startSort, ISet filters, ISourceLocation location,  boolean allowAmbiguity, int maxAmbDepth, boolean allowRecovery, int maxRecoveryAttempts, int maxRecoveryTokens, boolean hasSideEffects){
             try {
                 char[] input = getResourceContent(location);

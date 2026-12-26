@@ -245,6 +245,8 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
         };
     nonlocal_fun_defs = toSet(nonlocal_fun_defs0);
     set[Define] relevant_fun_defs = local_fun_defs + nonlocal_fun_defs;
+    // Labeled alternatives of syntax definitions cannot be called as constructors
+    relevant_fun_defs = { def | def <- relevant_fun_defs, !(defType(AType tp) := def.defInfo && isConstructorAType(tp) && isSyntaxType(tp.adt)) };
     cons_defs = { cdef | cdef <- relevant_fun_defs, defType(AType tp) := cdef.defInfo, isConstructorAType(tp) };
 
     implementing_module = "";
@@ -295,6 +297,12 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
         }
     }
     resolver_name = "<inner_scope><asJavaName(functionName)>";
+    if(!isEmpty(inner_scope)){
+        // Distinguish same-named nested functions in different scopes of the same enclosing function
+        if(Define def <- relevant_fun_defs, def in local_fun_defs){
+            resolver_name += jg.getInnerFunctionSuffix(def.defined);
+        }
+    }
 
     fun_kwFormals = acons_kwfields;
     for(def <- relevant_fun_defs, isModuleId(def.scope), def notin cons_defs, defType(AType tp) := def.defInfo){
@@ -313,7 +321,8 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
     resolver_arity_formal_types = size(resolver_formals_types);
     resolver_return_type = resolver_fun_type has ret ? resolver_fun_type.ret : resolver_fun_type.adt;
 
-    if(resolver_arity_formal_types == 0 && size(relevant_fun_defs + cons_defs) > 1
+    // Without arguments, only multiple constructors are ambiguous; functions are tried before a constructor (e.g., function NULL() and constructor NULL())
+    if(resolver_arity_formal_types == 0 && size(cons_defs) > 1
        || size(relevant_fun_defs) == 0
           && size(cons_defs) > 1
           && (  size(acons_fields) == 1
@@ -378,17 +387,24 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
     bool isBeforeLP(loc a, loc b)
         = isBefore(a in logical2physical ? logical2physical[a] : a, b in logical2physical ? logical2physical[b] : b);
 
+    // Order in which alternatives are tried:
+    // functions before constructors, non-default before default functions, and within these groups:
+    // functions in the current module before imported/extended ones, functions in an extending module
+    // before those in the extended module, and functions in the same module in textual order.
     bool funBeforeExtendedBeforeDefaultBeforeConstructor(Define a, Define b){
-        return    a != b
-               && defType(AType ta) := a.defInfo
-               && defType(AType tb) := b.defInfo
-               && isFunctionAType(ta)
-               && (isConstructorAType(tb)
-                  || !ta.isDefault && tb.isDefault
-                  || <a.scope, b.scope> in extends
-                  || isBeforeLP(a.defined, b.defined)
-                  )
-               ;
+        if(a == b) return false;
+        if(defType(AType ta) := a.defInfo, defType(AType tb) := b.defInfo){
+            if(isConstructorAType(ta) != isConstructorAType(tb)) return isConstructorAType(tb);
+            if(ta.isDefault != tb.isDefault) return tb.isDefault;
+        }
+        aLocal = a in local_fun_defs;
+        bLocal = b in local_fun_defs;
+        if(aLocal != bLocal) return aLocal;
+
+        if(<a.scope, b.scope> in extends) return true;
+        if(<b.scope, a.scope> in extends) return false;
+
+        return isBeforeLP(a.defined, b.defined);
     }
 
     sorted_relevant_fun_defs = sort(relevant_fun_defs, funBeforeExtendedBeforeDefaultBeforeConstructor);
@@ -476,10 +492,13 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
                              'if($result != null) return $result;";
             }
         } else {
+            // The resolver may return a more specific Java type than IConstructor
+            ccst = resolver_returns_void ? "" : "(<atype2javatype(resolver_return_type)>)";
+            if(ccst == "(IConstructor)" || ccst == "(IValue)") ccst = "";
             if(hasKeywordParameters(def_type)){
-                base_call = "return $RVF.constructor(<jg.getATypeAccessor(def_type)><atype2idpart(def_type)>, new IValue[]{<actuals_base>}, $kwpActuals);";
+                base_call = "return <ccst>$RVF.constructor(<jg.getATypeAccessor(def_type)><atype2idpart(def_type)>, new IValue[]{<actuals_base>}, $kwpActuals);";
             } else {
-                base_call = "return $RVF.constructor(<jg.getATypeAccessor(def_type)><atype2idpart(def_type)>, new IValue[]{<actuals_base>});";
+                base_call = "return <ccst>$RVF.constructor(<jg.getATypeAccessor(def_type)><atype2idpart(def_type)>, new IValue[]{<actuals_base>});";
             }
         }
 
@@ -508,9 +527,10 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
                     handleDef(def);
             }
         }
-        for(def <- sorted_default_fun_defs){
-            handleDef(def);
-        }
+    }
+    // Default functions are tried after all non-default ones (also for functions without arguments)
+    for(def <- sorted_default_fun_defs){
+        handleDef(def);
     }
 
     // Process all constructors
@@ -599,6 +619,22 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
                 '   <body>
                 '}
                 '";
+
+    // The keyword parameters in the resolver's signature may come only from overloaded constructors
+    // The functions themselves have no keyword parameters:
+    // also generate a variant without keyword parameters that delegates to the above resolver.
+    if(onlyGlobalFuns,
+       contains(argTypes, kwpActuals),
+       !isEmpty(cons_defs),
+       !isEmpty(relevant_fun_defs),
+       all(def <- relevant_fun_defs, defType(AType tp) := def.defInfo, isFunctionAType(tp), isEmpty(tp.kwFormals))){
+        formalsNoKwp = intercalate(", ", ["IValue $P<i>" | i <- index(resolver_formals_types)]);
+        actualsWithKwp = isEmpty(actuals) ? "java.util.Collections.emptyMap()" : "<actuals>, java.util.Collections.emptyMap()";
+        resolvers += "public <atype2javatype(resolver_return_type)> <resolver_name>(<formalsNoKwp>){ // Generated by Resolver
+                     '   <resolver_returns_void ? "" : "return "><resolver_name>(<actualsWithKwp>);
+                     '}
+                     '";
+    }
 
     return resolvers;
 }

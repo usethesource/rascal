@@ -525,13 +525,26 @@ private default MuExp translateConcreteExpression(t:appl(Production p, list[Tree
   = muTreeAppl(muCon(p), [translateConcreteExpression(a) | a <- args], (t.src?) ? t.src : |unknown:///|); // TODO: t@\loc does not work here, why?????
 
 
+// The hole for a list variable may also be declared with the type of a single element, e.g. `<S x>` where x has type S*.
+// Therefore we also look at the type of the variable itself.
+private Symbol getHoleVarType(appl(prod(Symbol::label("$MetaHole", Symbol _),[_], _), [ConcreteHole hole])) = atype2symbol(getType(hole.name.src));
+private default Symbol getHoleVarType(Tree _) = Symbol::\void();
+
+private bool isPlusListOf(Symbol elem, Symbol::\iter(elem)) = true;
+private bool isPlusListOf(Symbol elem, Symbol::\iter-seps(elem, _)) = true;
+private default bool isPlusListOf(Symbol _, Symbol _) = false;
+
+private bool isStarListOf(Symbol elem, Symbol::\iter-star(elem)) = true;
+private bool isStarListOf(Symbol elem, Symbol::\iter-star-seps(elem, _)) = true;
+private default bool isStarListOf(Symbol _, Symbol _) = false;
+
 bool isListPlusVar(Symbol elem, appl(prod(label("$MetaHole", _),[sort("ConcreteHole")], {\tag("holeType"(Symbol::\iter(elem)))}), [_])) = true;
 bool isListPlusVar(Symbol elem, appl(prod(label("$MetaHole", _),[sort("ConcreteHole")], {\tag("holeType"(Symbol::\iter-seps(elem,_)))}), [_])) = true;
-default bool isListPlusVar(Symbol _, Tree _) = false;
+default bool isListPlusVar(Symbol elem, Tree x) = isPlusListOf(elem, getHoleVarType(x));
 
 bool isListStarVar(Symbol elem, t:appl(prod(label("$MetaHole", _),[sort("ConcreteHole")], {\tag("holeType"(Symbol::\iter-star(elem)))}), [_])) = true;
 bool isListStarVar(Symbol elem, t:appl(prod(label("$MetaHole", _),[sort("ConcreteHole")], {\tag("holeType"(Symbol::\iter-star-seps(elem,_)))}), [_])) = true;
-default bool isListStarVar(Symbol _,Tree _) = false;
+default bool isListStarVar(Symbol elem, Tree x) = isStarListOf(elem, getHoleVarType(x));
 
 bool isListVar(Symbol elem, Tree x) = isListPlusVar(elem, x) || isListStarVar(elem, x);
 
@@ -563,7 +576,7 @@ private MuExp translateConcreteExpressionList(Symbol eltType, list[Tree] elems, 
 
 private MuExp translateConcreteExpressionSeparatedList(Symbol _, list[Symbol] _, [], loc _) = muCon([]);
 
-private MuExp translateConcreteExpressionSeparatedList(Symbol eltType, list[Symbol] _, [Tree single], loc src) {
+private default MuExp translateConcreteExpressionSeparatedList(Symbol eltType, list[Symbol] sepTypes, list[Tree] elems, loc src) {
     loc fuid = topFunctionScope();
 
     writer = muTmpListWriter(nextTmp("writer"), fuid);
@@ -572,81 +585,48 @@ private MuExp translateConcreteExpressionSeparatedList(Symbol eltType, list[Symb
 
     code = [muConInit(writer, muPrim("open_list_writer", avalue(), [], [], src))];
 
-    if (isListVar(eltType, single)) {
-       varExp = muTreeGetArgs(translateConcreteExpression(single));
-       code += [muPrim("splice_list", avoid(), [avalue(), treeType], [writer, varExp], src)];
-    }
-    else {
-       code += [muPrim("add_list_writer", avoid(), [avalue(), treeType], [writer, translateConcreteExpression(single/*elem*/)], src)];
-    }
-    leaveWriter();
+    MuExp isEmptyList(MuExp listArgs) = muEqual(listArgs, muCon([]));
 
-    return muValueBlock(\alist(treeType), [*code, muPrim("close_list_writer", alist(treeType), [avalue()], [writer], src)]);
-}
+    // Star variables can be empty at run time, all other elements contribute at least one element to the result.
+    // The separators before an element are only needed when that element is not empty and when it is preceded
+    // by at least one other element in the result.
+    bool alwaysPreceded = false;   // is there a preceding element that is never empty?
+    list[MuExp] precedingStars = []; // the arguments of the preceding star variables
 
-private MuExp translateConcreteExpressionSeparatedList(Symbol eltType, list[Symbol] sepTypes, list[Tree] elems:[_,_,*_], loc src) {
-    loc fuid = topFunctionScope();
+    int delta = size(sepTypes);
 
-    writer = muTmpListWriter(nextTmp("writer"), fuid);
+    for (int i <- [0, delta + 1 .. size(elems)]) {
+        Tree elem = elems[i];
+        elemExp = translateConcreteExpression(elem);
+        isStar = isListStarVar(eltType, elem);
 
-    enterWriter(writer.name);
+        if (i > 0) {
+            MuExp sepCode = muBlock([muPrim("add_list_writer", avoid(), [avalue(), treeType], [writer, muCon(sep)], sep.src) | Tree sep <- elems[i - delta .. i]]);
 
-    code = [muConInit(writer, muPrim("open_list_writer", avalue(), [], [], src))];
-
-    // first we compile all element except the final separators and the final element:
-    while ([Tree first, *Tree sepTrees, Tree second, *Tree more] := elems && size(sepTypes) == size(sepTrees)) {
-      varExp = translateConcreteExpression(first);
-
-      // first we splice or add the first element:
-      if (isListVar(eltType, first)) {
-        code += [muPrim("splice_list", avoid(), [avalue(), treeType], [writer, muTreeGetArgs(varExp)], first.src)];
-      }
-      else {
-        code += [muPrim("add_list_writer", avoid(), [avalue(), treeType], [writer, varExp], first.src)];
-      }
-
-      sepCode    = [muPrim("add_list_writer", avoid(), [avalue(), treeType], [writer, muCon(e)], e.src) | e <- sepTrees];
-      secondVarExp = translateConcreteExpression(second);
-
-      // then separators are optionally added:
-      if (isListStarVar(eltType, first) && isListStarVar(eltType, second)) {
-
-            if (more == []) {
-              // if they are both star variables, and this is the last element then they both must be non-empty:
-              sepCode = [muIfExp(muNotNativeBool(muEqual(muTreeGetArgs(varExp), muCon([]))),
-                         muValueBlock(avoid(), sepCode),
-                         muBlock([]))];
-
-              sepCode = [muIfExp(muNotNativeBool(muEqual(muTreeGetArgs(secondVarExp), muCon([]))),
-                          muValueBlock(avoid(), sepCode),
-                          muBlock([]))];
+            if (!alwaysPreceded) {
+                allEmpty = (isEmptyList(precedingStars[0]) | muAndNativeBool(it, isEmptyList(star)) | star <- precedingStars[1..]);
+                sepCode = muIfElse(allEmpty, muBlock([]), sepCode);
             }
-            else {
-              // only print the separators if the first list is non-empty
-              sepCode = [muIfExp(muNotNativeBool(muEqual(muTreeGetArgs(varExp), muCon([]))),
-                         muValueBlock(avoid(), sepCode),
-                         muBlock([]))];
+            if (isStar) {
+                sepCode = muIfElse(isEmptyList(muTreeGetArgs(elemExp)), muBlock([]), sepCode);
             }
-
             code += sepCode;
-      }
-      else {
-        // one of first or second is not a star var, so we always need the separators
-        code += sepCode;
-      }
+        }
 
-      if (more == []) {
-        // the last element must be printed, or sliced now:
-        if (isListVar(eltType, second)) {
-          code += [muPrim("splice_list", avoid(), [avalue(), treeType], [writer, muTreeGetArgs(secondVarExp)], second.src)];
+        if (isListVar(eltType, elem)) {
+            code += muPrim("splice_list", avoid(), [avalue(), treeType], [writer, muTreeGetArgs(elemExp)], elem.src);
         }
         else {
-          code += [muPrim("add_list_writer", avoid(), [avalue(), treeType], [writer, secondVarExp], second.src)];
+            code += muPrim("add_list_writer", avoid(), [avalue(), treeType], [writer, elemExp], elem.src);
         }
-      }
-      elems = [second, *more];
-    }
 
+        if (isStar) {
+            precedingStars += muTreeGetArgs(elemExp);
+        }
+        else {
+            alwaysPreceded = true;
+        }
+    }
 
     leaveWriter();
 
@@ -705,11 +685,13 @@ MuExp translate (e:(Expression) `<Parameters parameters> { <Statement* statement
    
 
     leaveSignatureSection();
+    // Formals of the closure that are used by nested functions
+    extendedFormalVars = hasExtendedFunctionFormals(fuid) ? getExtendedFunctionFormals(fuid, fuid) : formalVars;
     addFunctionToModule(muFunction(cname,
                                    fuid,
                                    ftype,
                                    formalVars,
-                                   [],
+                                   extendedFormalVars,
                                    kwps,
                                    surrounding,
   								   isVarArgs,
@@ -934,12 +916,8 @@ MuExp translateBool(e:(Expression) `<Expression expression> ( <{Expression ","}*
 // -- any expression ------------------------------------------------
 
 BTINFO getBTInfo(e:(Expression) `any ( <{Expression ","}+ generators> )`, BTSCOPE btscope, BTSCOPES btscopes){
-    BTSCOPE btscope1 = <"<btscope.enter>_ANY", btscope.resume,  btscope.resume>;
-    ngenerators = normalizeAnd([g | g <- generators]);
-    for(gen <- ngenerators){
-        <btscope1, btscopes> = getBTInfo(gen, btscope1, btscopes);
-    }
-    return registerBTScope(e, <btscope1.enter, btscope1.resume, btscope.resume>, btscopes);
+    // At most one solution: the generators have their own backtracking scopes (see translateQuantor)
+    return registerBTScope(e, btscope, btscopes);
 }
 
 MuExp translate (e:(Expression) `any ( <{Expression ","}+ generators> )`){
@@ -954,12 +932,8 @@ MuExp translateBool (e:(Expression) `any ( <{Expression ","}+ generators> )`, BT
 // -- all expression ------------------------------------------------
 
 BTINFO getBTInfo(e:(Expression) `all ( <{Expression ","}+ generators> )`, BTSCOPE btscope, BTSCOPES btscopes){
-    BTSCOPE btscope1 = <"<btscope.enter>_ALL", btscope.resume,  btscope.resume>;
-    ngenerators = normalizeAnd([g | g <- generators]);
-    for(gen <- ngenerators){
-        <btscope1, btscopes> = getBTInfo(gen, btscope1, btscopes);
-    }
-    return registerBTScope(e, <btscope1.enter, btscope1.resume, btscope.resume>, btscopes);
+    // At most one solution: the generators have their own backtracking scopes (see translateQuantor)
+    return registerBTScope(e, btscope, btscopes);
 }
 
 MuExp translate (e:(Expression) `all ( <{Expression ","}+ generators> )`){
@@ -1532,8 +1506,10 @@ public MuExp translateIfDefinedOtherwise(MuExp muLHS, MuExp muRHS, loc _src) {
 // -- not expression ------------------------------------------------
 
 BTINFO getBTInfo(Expression e:(Expression) `!<Expression exp>`, BTSCOPE btscope, BTSCOPES btscopes){
-    <exp_btscope, btscopes1> = getBTInfo(exp, btscope, btscopes);
-    return registerBTScope(e, exp_btscope, btscopes1);
+    // A negation has at most one solution: a failure after it resumes what precedes the negation,
+    // and not the negated expression (that is translated with its own backtracking scopes).
+    <_, btscopes1> = getBTInfo(exp, btscope, btscopes);
+    return registerBTScope(e, btscope, btscopes1);
 }
 
 Expression stripParens((Expression) `(<Expression exp>)`) = stripParens(exp);
@@ -1586,9 +1562,9 @@ MuExp translateBool((Expression) `!<Expression exp>`, BTSCOPES btscopes, MuExp t
         case (Expression) `<Expression _> != <Expression _>`:
             return muIfExp(infix("equal", exp1), trueCont, falseCont);
         case (Expression) `<Pattern pat> := <Expression exp2>`:
-            return muIfExp(translateNoMatchOp(exp1, pat, exp2,  btscopes), trueCont, falseCont);
+            return muIfExp(translateMatchOp(exp1, pat, exp2, getBTScopes(exp1, nextTmp("MATCH"))), falseCont, trueCont);
         case (Expression) `<Pattern pat> !:= <Expression exp2>`:
-            return muIfExp(translateMatchOp(exp1, pat, exp2,  btscopes), trueCont, falseCont);
+            return muIfExp(translateMatchOp(exp1, pat, exp2, getBTScopes(exp1, nextTmp("NOMATCH"))), trueCont, falseCont);
         // case (Expression) `<Pattern pat> \<- <Expression exp2>`:
         //     return translateNoGenOp(exp1, pat, exp2, btscopes, trueCont, falseCont);
         case (Expression) `<Pattern pat> \<- <Expression exp2>`:{
@@ -1775,24 +1751,22 @@ MuExp translateBool(e:(Expression) `<Pattern pat> := <Expression exp>`, BTSCOPES
 // -- no match expression -------------------------------------------
 
 BTINFO getBTInfo(e:(Expression) `<Pattern pat> !:= <Expression exp>`, BTSCOPE btscope, BTSCOPES btscopes){
+    // A no match has at most one solution: a failure after it resumes what precedes it, and not pat
     <my_btscope, btscopes1> = getBTInfo(pat, btscope, btscopes);
     my_btscope.enter = btscope.enter;
-    <btscope2, btscopes2> = getBTInfo(exp, my_btscope, btscopes1);
-    return registerBTScope(e, my_btscope, btscopes2);
+    <_, btscopes2> = getBTInfo(exp, my_btscope, btscopes1);
+    return registerBTScope(e, btscope, btscopes2);
 }
 
 MuExp translate(e:(Expression) `<Pattern pat> !:= <Expression exp>`, BTSCOPES btscopes)
     = translateNoMatchOp(e, pat, exp, btscopes);
 
 MuExp translateNoMatchOp(Expression e, Pattern pat, Expression exp,  BTSCOPES btscopes) {
-    my_btscope = btscopes[getLoc(e)];
-    return muNot(muExists(my_btscope.enter, translateMatch(pat, exp, btscopes, muSucceed(my_btscope.enter), muFail(my_btscope.\fail))));
+    return muIfExp(translateMatchOp(e, pat, exp, btscopes), muCon(false), muCon(true));
 }
 
 MuExp translateBool(e:(Expression) `<Pattern pat> !:= <Expression exp>`, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont){
-    my_btscope = btscopes[getLoc(e)];
-    return muNot(translateMatch(pat, exp, btscopes, trueCont, falseCont));
-    //return muNot(muExists(my_btscope.enter, translateMatch(pat, exp, btscopes, trueCont, falseCont)));
+    return muIfExp(translateMatchOp(e, pat, exp, getBTScopes(e, nextTmp("NOMATCH"))), falseCont, trueCont);
 }
 
 // -- generator expression ----------------------------------------------------
@@ -1960,7 +1934,8 @@ MuExp translate(Expression e:(Expression) `<Expression lhs> && <Expression rhs>`
 }
 
 MuExp translateBool(Expression e: (Expression) `<Expression lhs> && <Expression rhs>`, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont){
-    return translateAndConds(btscopes, [lhs, rhs], trueCont, falseCont);
+    // This && is an operand of a larger expression that already introduces the enter label
+    return translateAndCondsInScope(btscopes, [lhs, rhs], trueCont, falseCont);
 }
 
 list[Expression] normalizeAnd((Expression) `<Expression lhs> && <Expression rhs>`)
@@ -1975,9 +1950,19 @@ list[Expression] normalizeAnd(list[Expression] exps)
 
 MuExp identity(MuExp exp) = exp;
 
-MuExp translateAndConds(BTSCOPES btscopes, list[Expression] conds, MuExp trueCont, MuExp falseCont, MuExp(MuExp) normalize = identity){
-    //pretty(btscopes);
+// translateAndConds: translate the conjunction of conds and introduce the enter label of its backtracking scope
 
+MuExp translateAndConds(BTSCOPES btscopes, list[Expression] conds, MuExp trueCont, MuExp falseCont, MuExp(MuExp) normalize = identity){
+    code = translateAndCondsInScope(btscopes, conds, trueCont, falseCont, normalize=normalize);
+    if(isEmpty(conds)) return code;
+    conds = normalizeAnd(conds);
+    return all(cond <- conds, backtrackFree(cond)) ? code : muExists(getEnter(conds[0], btscopes), code);
+}
+
+// translateAndCondsInScope: as translateAndConds, but the context has to introduce the enter label.
+// Introducing the same label twice is wrong: simplification of muExists only preserves the innermost one.
+
+MuExp translateAndCondsInScope(BTSCOPES btscopes, list[Expression] conds, MuExp trueCont, MuExp falseCont, MuExp(MuExp) normalize = identity){
     if(isEmpty(conds)) return normalize(trueCont);
     conds = normalizeAnd(conds);
 
@@ -1990,22 +1975,10 @@ MuExp translateAndConds(BTSCOPES btscopes, list[Expression] conds, MuExp trueCon
         return normalize(trueCont);
     }
     for(i <- reverse(index(conds))){
-         //cont = i == 0 ? falseCont : computeFail(conds, i-1, btscopes, falseCont);   // <<<
-        //altCont = i == 0 ? falseCont : computeFail(conds, i-1, btscopes, falseCont);
-        cont = i == 0 ? falseCont : muFail(getResume(conds[i-1], btscopes));   // <<<
-        //if(altCont != cont){
-        //    println("<i>: <conds[i]>
-        //            '  cont    = <cont>,
-        //            '  altCont = <altCont>");
-        //}
-        //cont = altCont;
+        cont = i == 0 ? falseCont : muFail(getResume(conds[i-1], btscopes));
         trueCont = normalize(translateBool(conds[i], btscopes, trueCont, cont));
     }
-
-    enter = getEnter(conds[0], btscopes);
-    res = muExists(getEnter(conds[0], btscopes), trueCont);
-    //iprintln(res);
-    return res;
+    return trueCont;
 }
 
 MuExp computeFail(list[Expression] conds, int i, btscopes, MuExp falseCont){
@@ -2075,16 +2048,22 @@ MuExp translate(Expression e:(Expression) `<Expression lhs> || <Expression rhs>`
    if(backtrackFree(lhs)){
         return muIfExp(translate(lhs), muCon(true), translate(rhs));
    }
-   code = muExists(getEnter(e, btscopes), translateOrConds(btscopes, [lhs, rhs], muSucceed(getResume(lhs, btscopes)), muFail(getFail(rhs, btscopes))));
+   code = muExists(getEnter(e, btscopes), translateOrConds(btscopes, [lhs, rhs], muSucceed(getEnter(e, btscopes)), muFail(getFail(rhs, btscopes)), getResume(e, btscopes)));
    return code;
 }
 
-MuExp translateBool((Expression) `<Expression lhs> || <Expression rhs>`, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont){
-   if(backtrackFree(lhs) && backtrackFree(rhs)){
+MuExp translateBool(e: (Expression) `<Expression lhs> || <Expression rhs>`, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont){
+   if(backtrackFree(lhs) && backtrackFree(rhs) && !bindsVariables(lhs) && !bindsVariables(rhs) && !containsFail(trueCont, getResume(e, btscopes))){
         return muIfExp(translate(lhs), trueCont, muIfExp(translate(rhs), trueCont, falseCont));
    }
-    return translateOrConds(btscopes, [lhs, rhs], trueCont, falseCont);
+    return translateOrConds(btscopes, [lhs, rhs], trueCont, falseCont, getResume(e, btscopes));
 }
+
+// Does exp contain a muFail(label), i.e., can it ask for the next alternative of the scope with that label?
+bool containsFail(MuExp exp, str label) = /muFail(label) := exp;
+
+// Does e (possibly) bind variables that are visible after e? Only a match can export bindings.
+bool bindsVariables(Expression e) = /(Expression) `<Pattern _> := <Expression _>` := e;
 
 // ---- translateOrConds
 
@@ -2096,47 +2075,53 @@ default list[Expression] normalizeOr(Expression e) = [e];
 list[Expression] normalizeOr(list[Expression] exps)
     = [ *normalizeOr(e) | e <- exps ];
 
-MuExp translateOrConds(BTSCOPES btscopes, list[Expression] conds, MuExp trueCont, MuExp falseCont, MuExp(MuExp) normalize = identity){
-    //iprintln(btscopes);
+// translateOrConds: translate the alternatives `conds` of an || expression.
+// - trueCont is executed for every success of an alternative;
+// - falseCont is executed when all alternatives have been exhausted;
+// - failLabel is the resume label of the || expression: a muFail(failLabel) in trueCont (e.g., a `fail` statement
+//   or a failing condition that follows the ||) asks for the next solution of the ||. It is redirected to the
+//   resume label of the current alternative; when that alternative is exhausted, the next alternative is tried.
+
+MuExp translateOrConds(BTSCOPES btscopes, list[Expression] conds, MuExp trueCont, MuExp falseCont, str failLabel, MuExp(MuExp) normalize = identity){
     if(isEmpty(conds)) return normalize(trueCont);
     conds = normalizeOr(conds);
 
     falseCont = normalize(falseCont);
 
     nconds = size(conds);
+    trueContCanFail = containsFail(trueCont, failLabel);
 
     result = falseCont;
-    failTrueCont = getFailScope(trueCont);
     for(i <- reverse(index(conds))){
         cond = conds[i];
         if(backtrackFree(cond)){
-            if(i == nconds-1){
-                 code = muIfExp(translate(cond), trueCont, result);
-                 result = code;
+            if(i == nconds-1 || !trueContCanFail){
+                // A muFail(failLabel) in trueCont (if any) leaves the || as a whole
+                result = bindsVariables(cond) ? normalize(translateBool(cond, btscopes, trueCont, result))
+                                              : muIfExp(translate(cond), trueCont, result);
             } else {
-                trueCont1 = visit(trueCont) { case muFail(failTrueCont) => muBlock([]) };
-                code =  muIfExp(translate(cond), trueCont1, result);
-                result = code;
+                // cond has at most one solution: a muFail(failLabel) in trueCont continues with the next alternatives.
+                // Leaving the muExists for altLabel (either since cond fails or trueCont fails) continues with them.
+                altLabel = nextLabel("OR_ALT");
+                trueCont1 = redirectFail(trueCont, failLabel, altLabel);
+                doneLabel = "";
+                if(hasSequentialExit(trueCont1)){
+                    // Normal completion of trueCont should not continue with the next alternatives
+                    doneLabel = nextLabel("OR_DONE");
+                    trueCont1 = muBlock([trueCont1, muSucceed(doneLabel)]);
+                }
+                condCode = bindsVariables(cond) ? normalize(translateBool(cond, btscopes, trueCont1, muFail(altLabel)))
+                                                : muIf(translate(cond), trueCont1);
+                code = muBlock([muExists(altLabel, condCode), result]);
+                result = isEmpty(doneLabel) ? code : muExists(doneLabel, code);
             }
         } else {
-            falseCont1 = result; // i < nconds - 1 ? result : muFail(getEnter(conds[i+1], btscopes), comment="translateOrConds, i==nconds-1");   // <<<
-            trueCont1 = visit(trueCont) { case muFail(failTrueCont) => muBlock([]) };
-            trueCont1  = redirect(trueCont, getFailScope(trueCont), getResume(conds[i], btscopes));
-
-            code = normalize(translateBool(conds[i], btscopes, trueCont1, falseCont1));
-            result = code;
+            // A muFail(failLabel) in trueCont asks for the next solution of cond; when cond is exhausted continue with result
+            trueCont1 = redirectFail(trueCont, failLabel, getResume(cond, btscopes));
+            result = normalize(translateBool(cond, btscopes, trueCont1, result));
         }
     }
     return result;
-}
-
-str getFailScope(MuExp exp){
-    seen_scopes = {};
-    top-down visit(exp){
-           case muExists(str label, MuExp body): { seen_scopes += label; }
-           case muFail(label): if(label notin seen_scopes) return label;
-    };
-    return "";
 }
 
 MuExp redirect(MuExp exp, from, to){
@@ -2144,6 +2129,13 @@ MuExp redirect(MuExp exp, from, to){
            case mf: muFail(from) => muFail(to, comment="redirected <from> to <to>; <mf.comment>")
            case ms: muSucceed(from) => muSucceed(to, comment="redirected <from> to <to>; <ms.comment>")
            case mc: muContinue(from) =>  muContinue(to)
+    };
+}
+
+// Only redirect failures: a muSucceed(from) leaves the scope from and should not be redirected
+MuExp redirectFail(MuExp exp, str from, str to){
+    return visit(exp){
+           case mf: muFail(from) => muFail(to, comment="redirected <from> to <to>; <mf.comment>")
     };
 }
 
@@ -2191,35 +2183,32 @@ BTINFO getBTInfo(Expression e:(Expression) `<Expression lhs> ==\> <Expression rh
 
 // ---- translate implies expression
 
-MuExp translate(Expression e:(Expression) `<Expression lhs> ==\> <Expression rhs>`){
-    return translate(e, getBTScopes(e, nextTmp("IMPLIES")));
+// The type checker requires that both arguments of ==> (and <==>) are backtrack free
+// and they do not export any bindings. Each argument is therefore translated as a self-contained
+// boolean value with its own backtracking scope (via translate(Expression)). This avoids sharing
+// the enter label of the context, which led to labels that were removed by simplification.
+// The result is first stored in a temporary: this keeps the generated code linear (trueCont is not
+// duplicated) and avoids using a conditional value as condition.
+
+MuExp translate((Expression) `<Expression lhs> ==\> <Expression rhs>`)
+    = translateImplication(lhs, rhs);
+
+MuExp translate((Expression) `<Expression lhs> ==\> <Expression rhs>`, BTSCOPES _btscopes)
+    = translateImplication(lhs, rhs);
+
+MuExp translateBool((Expression) `<Expression lhs> ==\> <Expression rhs>`, BTSCOPES _btscopes, MuExp trueCont, MuExp falseCont){
+    implies_val = muTmpIValue(nextTmp("implies_val"), topFunctionScope(), abool());
+    return muBlock([ muVarInit(implies_val, implicationValue(lhs, rhs)), muIfElse(implies_val, trueCont, falseCont) ]);
 }
 
-MuExp translate(e:(Expression) `<Expression lhs> ==\> <Expression rhs>`, BTSCOPES btscopes) {
-    if(backtrackFree(lhs)){
-        return translateBool(lhs, btscopes, translate(rhs), muCon(true));
-    }
-    trueCont1 = muBlock([muComment("trueCont1"), muSucceed(getEnter(lhs, btscopes))]);
-    trueCont2 = muBlock([muComment("trueCont2"), muFail(getResume(rhs, btscopes))]);
-    enterLhs = getEnter(lhs, "IMPLIES", btscopes);
-    enterRhs = getEnter(rhs, "IMPLIES", btscopes);
-
-    code = translateBool(lhs, btscopes, translateBool(rhs, btscopes, muBlock([muComment("falseCont rhs"), muFail(getResume(rhs, btscopes))]), trueCont1),
-                                                           muBlock([muComment("falseCont lhs"), muFail(getResume(rhs, btscopes))]));
-
-
-    //code = muExists(enterLhs, translateBool(lhs, btscopes, translateBool(rhs, btscopes, muSucceed(enterLhs), muFail(getResume(e, "IMPLIES", btscopes))),
-    //                                                                      muSucceed(enterLhs)));
-
-
-    return code;
+MuExp translateImplication(Expression lhs, Expression rhs){
+    implies_val = muTmpIValue(nextTmp("implies_val"), topFunctionScope(), abool());
+    return muValueBlock(abool(), [ muVarInit(implies_val, implicationValue(lhs, rhs)), implies_val ]);
 }
 
-MuExp translateBool(e:(Expression) `<Expression lhs> ==\> <Expression rhs>`, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont){
-    trueCont2 = redirect(trueCont, getResume(lhs, btscopes), getResume(rhs, btscopes));
-    falseCont2 = redirect(falseCont, getResume(rhs, btscopes), getResume(e, btscopes));
-    return muExists(getEnter(e, btscopes), translateBool(lhs, btscopes, translateBool(rhs, btscopes, trueCont2, falseCont2), trueCont));
-}
+// x ==> y is !x || y: y is only evaluated when x holds
+MuExp implicationValue(Expression lhs, Expression rhs)
+    = muIfExp(translate(lhs), translate(rhs), muCon(true));
 
 // ==== equivalent expression =================================================
 
@@ -2259,30 +2248,27 @@ BTINFO getBTInfo(Expression e:(Expression) `<Expression lhs> \<==\> <Expression 
     return registerBTScope(e, <btscope.enter, rhs_btscope.resume, lhs_btscope.\fail>, btscopes2);
 }
 
-MuExp translate(Expression e:(Expression) `<Expression lhs> \<==\> <Expression rhs>`){
-    return translate(e, getBTScopes(e, nextTmp("EQUIV")));
+MuExp translate(Expression e:(Expression) `<Expression lhs> \<==\> <Expression rhs>`)
+    = translateEquivalence(e, lhs, rhs);
+
+MuExp translate(e:(Expression) `<Expression lhs> \<==\> <Expression rhs>`, BTSCOPES _btscopes)
+    = translateEquivalence(e, lhs, rhs);
+
+MuExp translateBool(e:(Expression) `<Expression lhs> \<==\> <Expression rhs>`, BTSCOPES _btscopes, MuExp trueCont, MuExp falseCont){
+    equiv_val = muTmpIValue(nextTmp("equiv_val"), topFunctionScope(), abool());
+    return muBlock([ muVarInit(equiv_val, translateEquivalence(e, lhs, rhs)), muIfElse(equiv_val, trueCont, falseCont) ]);
 }
 
-MuExp translate(e:(Expression) `<Expression lhs> \<==\> <Expression rhs>`, BTSCOPES btscopes) {
-    if(backtrackFree(e)){
-        loc fuid = topFunctionScope();
-        rhs_val = muTmpIValue(nextTmp("rhs_val"), fuid, abool());
-        return muValueBlock(abool(), [ muConInit(rhs_val, translate(rhs)),
-                                       muIfExp(translate(lhs),
-                                               rhs_val,
-                                               muPrim("not", abool(), [abool()], [rhs_val], e.src))
-                                     ]);
-   }
-
-   enterLhs = getEnter(lhs, "EQUIV", btscopes);
-   code = muExists(enterLhs, translateBool(lhs, btscopes, translateBool(rhs, btscopes, muSucceed(getResume(rhs, btscopes)), muFail(getFail(rhs, btscopes))),
-                                                          translateBool(rhs, btscopes, muFail(enterLhs), muSucceed(enterLhs))));
-
-   return code;
-}
-
-MuExp translateBool((Expression) `<Expression lhs> \<==\> <Expression rhs>`, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont) {
-    return translateBool(lhs, btscopes, translateBool(rhs, btscopes, trueCont, falseCont), translateBool(rhs, btscopes, trueCont, falseCont));
+// x <==> y: evaluate x and y (in that order, each once) and compare the results.
+// See the comment at the implication for why each argument is translated on its own.
+MuExp translateEquivalence(Expression e, Expression lhs, Expression rhs){
+    loc fuid = topFunctionScope();
+    lhs_val = muTmpIValue(nextTmp("lhs_val"), fuid, abool());
+    rhs_val = muTmpIValue(nextTmp("rhs_val"), fuid, abool());
+    return muValueBlock(abool(), [ muVarInit(lhs_val, translate(lhs)),
+                                   muVarInit(rhs_val, translate(rhs)),
+                                   muPrim("equal", abool(), [abool(), abool()], [lhs_val, rhs_val], e.src)
+                                 ]);
 }
 
 // -- conditional expression ----------------------------------------
@@ -2294,8 +2280,23 @@ BTINFO getBTInfo(Expression e:(Expression) `<Expression condition> ? <Expression
 
 MuExp translate(e: (Expression) `<Expression condition> ? <Expression thenExp> : <Expression elseExp>`) {
 	btscopes = getBTScopes(condition, nextTmp("COND"));
-	res = translateBool(condition, btscopes,  translate(thenExp), translate(elseExp));
-	return res;
+	if(translatableWithoutEnter(condition)){
+	   return translateBool(condition, btscopes,  translate(thenExp), translate(elseExp));
+	}
+	// The condition may backtrack (e.g., a pattern match) and then fails via `continue <enter>`:
+	// that label must be introduced by an enclosing muExists. The else branch is evaluated
+	// after the muExists, when the condition did not succeed.
+	enter = getEnter(condition, btscopes);
+	resultType = getType(e);
+	result = muTmpIValue(nextTmp("cond_result"), topFunctionScope(), resultType);
+	found = muTmpIValue(nextTmp("cond_found"), topFunctionScope(), abool());
+	thenCode = muBlock([ muAssign(result, translate(thenExp)), muAssign(found, muCon(true)), muSucceed(enter) ]);
+	return muValueBlock(resultType,
+	                    [ muVarDecl(result),
+	                      muVarInit(found, muCon(false)),
+	                      muExists(enter, translateBool(condition, btscopes, thenCode, muBlock([]))),
+	                      muIfExp(found, result, translate(elseExp))
+	                    ]);
 }
 
 bool isConditional((Expression) `<Expression condition> ? <Expression thenExp> : <Expression elseExp>`) = true;

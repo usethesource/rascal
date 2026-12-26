@@ -627,12 +627,44 @@ tuple[str moduleName, AType atype, bool isKwp] getConstructorInfo(AType adtType,
     //throw "getConstructorInfo, no constructor found for <adtType1>, <fieldType>, <fieldName>";
 }
 
+// Find the module that declares keyword field fieldName of adtType ("" if not found).
+// The getter $getkw_<adt>_<fieldName> is only generated in that module and only handles the constructors declared there.
+// Several modules may declare a constructor with the same keyword field: prefer constructor consType, when known.
+str getKeywordFieldDefiningModule(AType adtType, AType consType, str fieldName){
+    if(acons(_, _, list[Keyword] kwFields) := consType){
+        for(Keyword kw <- kwFields, unescape(kw.fieldName) == fieldName){
+            return kw.definingModule;
+        }
+    }
+    if(!isADTAType(adtType)) return "";
+    adtType1 = unsetRec(adtType);
+    int arity = size(adtType1.parameters ? []);
+    for(AType adt <- adt_constructors, aadt(_,_,_) := adt, adt.adtName == adtType1.adtName, size(adt.parameters ? []) == arity){
+        for(AType cons <- adt_constructors[adt], Keyword kw <- cons.kwFields, unescape(kw.fieldName) == fieldName){
+            return kw.definingModule;
+        }
+    }
+    for(AType adt <- adt_common_keyword_fields, aadt(_,_,_) := adt, adt.adtName == adtType1.adtName, size(adt.parameters ? []) == arity){
+        for(Keyword kw <- adt_common_keyword_fields[adt], unescape(kw.fieldName) == fieldName){
+            return kw.definingModule;
+        }
+    }
+    if(asubtype(adtType1, treeType)){
+        for(Keyword kw <- adt_common_keyword_fields[treeType] ? [], unescape(kw.fieldName) == fieldName){
+            return kw.definingModule;
+        }
+    }
+    return "";
+}
+
 alias KeywordParamMap = map[str kwName, AType kwType];
 
 KeywordParamMap getKeywords(Parameters parameters){
     KeywordFormals kwfs = parameters.keywordFormals;
     return ("<kwf.name>" : kwtp | kwf <- kwfs.keywordFormalList, kwtp := getType(kwf));
 }
+
+bool hasExtendedFunctionFormals(loc funsrc) = vars_per_fun[funsrc]?;
 
 list[MuExp] getExtendedFunctionFormals(loc funsrc, loc scopeId){
     vars = vars_per_fun[funsrc];
@@ -717,6 +749,11 @@ set[AType] getAccessibleADTs(AType root){
     return res;
 }
 
+AType addCommonKeywordFields(AType consType, list[Keyword] common){
+    own = { kw.fieldName | kw <- consType.kwFields };
+    return consType[kwFields = consType.kwFields + [ kw | kw <- common, kw.fieldName notin own ]];
+}
+
 // Collect all types that are reachable from a given type
 
 map[AType,set[AType]] collectNeededDefs(AType t){
@@ -724,7 +761,6 @@ map[AType,set[AType]] collectNeededDefs(AType t){
     my_grammar_rules = current_grammar.rules;
 
     list[AType] tparams = [];
-    is_start = false;
     syntax_type = false;
     base_t = t;
 
@@ -763,16 +799,31 @@ map[AType,set[AType]] collectNeededDefs(AType t){
         return t;
     }
 
-    adt_constructors1 = uncloseTypeParams(adt_constructors);
+    // Add the common keyword fields of each ADT to its constructors
+    adt_constructors1 = uncloseTypeParams(
+        ( adt : { addCommonKeywordFields(consType, adt_common_keyword_fields[adt] ? []) | consType <- adt_constructors[adt] }
+        | adt <- adt_constructors
+        ));
     my_definitions =
         ( adt1 : syntaxRole == dataSyntax() ? adt_constructors1[adt1] : (my_grammar_rules[adt1]? ? {aprod(my_grammar_rules[adt1])} : {})
         | /adt:aadt(str _, list[AType] _, SyntaxRole syntaxRole) := base_t,
           adt1 := unset(uninstantiate(adt), "alabel")
+        );
 
-        )
-        +
-        (adt1 : adt_constructors1[adt1] | adt1 <- parameterized_uninstantiated_ADTs, adt1 in adt_constructors1)
-        ;
+    // Add the definitions of all ADTs and nonterminals that are reachable from the definitions so far,
+    // e.g. via the (keyword) fields of constructors
+    solve(my_definitions){
+        my_definitions =
+            my_definitions +
+            ( adt1 : syntaxRole == dataSyntax() ? (adt_constructors1[adt1] ? {})
+                                                : {aprod(my_grammar_rules[adt1])}
+            | /adt:aadt(str _, list[AType] _, SyntaxRole syntaxRole) := my_definitions,
+              adt1 := uninstantiate(unsetRec(adt)),
+              syntax_type ? syntaxRole != dataSyntax() : true,
+              !my_definitions[adt1]?,
+              syntaxRole == dataSyntax() || my_grammar_rules[adt1]?
+            );
+    }
 
     if(syntax_type){
      // Auxiliary rules for uses of instantiated parameterized nonterminals are never used, add them explicitly
@@ -780,22 +831,12 @@ map[AType,set[AType]] collectNeededDefs(AType t){
         definedLayouts = getLayouts(base_t, allADTs);
         my_definitions += ( adt : {aprod(my_grammar_rules[adt])} | adt <- allADTs, my_grammar_rules[adt]? );
 
+        // The rules for start nonterminals are not found via the ADTs above, add them explicitly
+        my_definitions += ( st : {aprod(my_grammar_rules[st])} | st:\start(AType _, SyntaxRole _) <- my_grammar_rules );
+
         if(!isEmpty(parameterized_uninstantiated_ADTs)){ // add generic parameter type Tree
             my_definitions += (treeType : {});
         }
-    }
-
-    solve(my_definitions){
-        my_definitions =
-            my_definitions +
-            ( adt1 : syntax_type ? {aprod(my_grammar_rules[adt1])}
-                                 : (adt_constructors1[adt1] ? {aprod(my_grammar_rules[adt1])})
-            | /adt:aadt(str _, list[AType] _, SyntaxRole syntaxRole) := my_definitions,
-              adt1 := uninstantiate(unsetRec(adt)),
-              syntax_type ? syntaxRole != dataSyntax() : true,
-              my_definitions[adt1]?,
-              my_grammar_rules[adt1]?
-            );
     }
 
     return my_definitions;
