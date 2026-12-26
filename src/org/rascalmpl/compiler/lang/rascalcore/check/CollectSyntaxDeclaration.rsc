@@ -151,7 +151,11 @@ void collectStartRule(Start current, AType nonterminalType, Collector c) {
 
 // ---- Prod ------------------------------------------------------------------
 
-AProduction getProd(AType adtType, Tree tree, Solver s){
+// A reference to a labelled production is resolved later, see lang::rascal::grammar::definition::References
+AProduction getProd(AType adtType, (Prod) `: <Name referenced>`, Solver _)
+    = reference(adtType, prettyPrintName(referenced));
+
+default AProduction getProd(AType adtType, Tree tree, Solver s){
     symType = s.getType(tree);
     if(aprod(AProduction p) := symType) return p;
     return prod(adtType, [symType]/*, src=getLoc(tree)*/);
