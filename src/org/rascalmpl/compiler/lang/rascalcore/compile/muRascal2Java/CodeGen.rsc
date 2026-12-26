@@ -984,6 +984,17 @@ tuple[list[JCode], list[JCode]] getPositionalAndKeywordActuals(consType:acons(AT
     }
 }
 
+// An overloaded type: the function is called via its resolver, therefore handle the actuals in the same way as for a muOFun
+tuple[list[JCode], list[JCode]] getPositionalAndKeywordActuals(ovlType:overloadedAType(rel[loc, IdRole, AType] _), list[MuExp] actuals, lrel[str name, MuExp exp] kwpActuals, JGenie jg){
+    resulting_actuals = getActuals(getFunctionOrConstructorArgumentTypes(ovlType), actuals, jg);
+
+    if(hasKeywordParameters(ovlType)){
+        return <resulting_actuals, [getKwpActuals(getFunctionOrConstructorKeywords(ovlType), kwpActuals, jg)]>;
+    } else {
+        return <resulting_actuals, []>;
+    }
+}
+
 JCode trans(muOCall(MuExp fun, AType ftype, list[MuExp] largs, lrel[str kwpName, MuExp exp] kwargs, src), JGenie jg){
     // println("muOCall((<fun>, <ftype>, ..., <src>");
     argTypes =    getFunctionOrConstructorArgumentTypes(ftype);
