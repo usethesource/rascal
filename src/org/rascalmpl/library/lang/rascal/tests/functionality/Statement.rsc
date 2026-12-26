@@ -227,6 +227,23 @@ test bool testFor3() {int n = 0; for(int _ <- [1,2,3,4]){ n = n + 1; if (n == 3)
 test bool testFor4() {int n = 0; for(int _ <- [1,2,3,4], n <= 3){ if (n == 3) continue; n = n + 1; } return n == 3;}
 test bool testFor5() {int n = 0; loop:for(int _ <- [1,2,3,4], n <= 3){ if (n == 3) fail loop; n = n + 1; } return n == 3;}
 
+// An unlabelled fail in a for statement continues with the next element of that for statement,
+// also when the for statement is nested in another statement
+
+list[int] failInForInIf(bool b) { list[int] r = []; if(b) { for(int i <- [1,2,3]) { r += i; fail; } r += 9; } return r; }
+
+@ignoreCompiler{fail leaves the enclosing if statement}
+test bool failInForInIf1() = failInForInIf(true) == [1,2,3,9];
+
+int failInForInSwitch(int n) { int r = 0; switch(n) { case int _: { for(int i <- [1,2,3]) { r += i; fail; } r += 10; } } return r; }
+
+@ignoreCompiler{fail leaves the enclosing switch case}
+test bool failInForInSwitch1() = failInForInSwitch(1) == 16;
+
+int failInIfInFor(int _) { int r = 0; for(int i <- [1,2,3]) { if(i > 1) { r += i; fail; } r += 100; } return r; }
+
+test bool failInIfInFor1() = failInIfInFor(1) == 305;
+
 test bool labelledForContinue(){
   res = "";
   next_fun:
