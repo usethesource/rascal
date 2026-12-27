@@ -129,15 +129,14 @@ MuExp translate(s: (Statement) `<Label label> while ( <{Expression ","}+ conditi
         loopBody = muExists(whileBT, loopBody);
     } else {
         my_resume = getResume(conds[-1], btscopes);
-        my_entry = getEnter(conds[0], btscopes);
         enterFailScope(label, whileName, my_resume);
-        wbody = muBlock([ redirect(translateLoopBody(body), whileName, my_resume), muContinue(/*my_entry*/ /*my_resume*/ whileName) ]);
+        wbody = muBlock([ redirect(translateLoopBody(body), whileName, my_resume), muContinue(whileName) ]);
         loopBody = muExists(whileBT, 
                        muWhileDo(whileName, muCon(true), 
                                  translateAndConds(btscopes, 
                                                    conds, 
-                                                   wbody, //muBlock([ redirect(translateLoopBody(body), whileName, my_resume), muContinue(/*my_entry*/ /*my_resume*/ whileName) ]), 
-                                                   muBreak(whileName), //hasSequentialExit(wbody) ? muBlock([]) : muBreak(whileBT),
+                                                   wbody,
+                                                   muBreak(whileName),
                                                    normalize=toStat)
                                 )
                        );
@@ -386,12 +385,6 @@ MuExp translate(s:(Statement) `<Label label> if ( <{Expression ","}+ conditions>
                                                       muBlock([]),
                                                       normalize=toStat)),
                                  elseCode]));
-        //code = muExists(ifName, 
-        //                translateAndConds(btscopes, 
-        //                                  conds, 
-        //                                  thenCode, 
-        //                                  elseCode, 
-        //                                  normalize=toStat));
     }
     leaveFailScope();
     return code;

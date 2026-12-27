@@ -860,11 +860,6 @@ private MuExp translateReducer(Expression e){
     pushIt(reducerTmp);
     code =  muValueBlock(getType(e), [ muVarInit(reducerTmp, translate(e.init)), translateAndConds(btscopes, conds, muAssign(reducerTmp, translate(e.result)), muBlock([])),  reducerTmp ]);
     popIt();
-    //if(!btfree){
-    //    code = updateBTScope(code, redName, getResumptionScope(redName));
-    //}
-    //
-    //leaveBacktrackingScope(redName);
     return code;
 }
 
@@ -1003,7 +998,7 @@ MuExp translateQuantorAny(list[Expression] conds, BTSCOPES my_btscopes, MuExp do
     code = muBlock([ muAssign(done, muCon(!negate)), muSucceed(enter_gen) ]);
 
     for(i <- reverse(index(conds))){
-        cont = i == 0 ? muBlock([]) : muFail(getResume(conds[i-1], my_btscopes), comment="any quantor");
+        cont = failBefore(conds, i, my_btscopes, muBlock([]), comment="any quantor");
         code = translateBool(conds[i], my_btscopes, code, cont);
     }
 
@@ -1507,10 +1502,6 @@ MuExp translate(e:(Expression) `!<Expression exp>`) {
             return translateNoMatchOp(exp1, pat, exp2,  getBTScopes(exp1, nextTmp("MATCH")));
         case (Expression) `<Pattern pat> !:= <Expression exp2>`:
             return translateMatchOp(exp1, pat, exp2,  getBTScopes(exp1, nextTmp("NOMATCH")));
-        // case (Expression) `<Pattern pat> \<- <Expression exp2>`:{
-        //     my_btscopes = getBTScopes(exp1, nextTmp("NOGEN"));
-        //     return translateNoGenOp(exp1, pat, exp2, my_btscopes);
-        //     }
         case (Expression) `<Pattern pat> \<- <Expression exp2>`:{
              return translateQuantor([ exp1 ], quantorAll = false, negateGenerators = true);
         }
@@ -1540,8 +1531,6 @@ MuExp translateBool((Expression) `!<Expression exp>`, BTSCOPES btscopes, MuExp t
             return muIfExp(translateMatchOp(exp1, pat, exp2, getBTScopes(exp1, nextTmp("MATCH"))), falseCont, trueCont);
         case (Expression) `<Pattern pat> !:= <Expression exp2>`:
             return muIfExp(translateMatchOp(exp1, pat, exp2, getBTScopes(exp1, nextTmp("NOMATCH"))), trueCont, falseCont);
-        // case (Expression) `<Pattern pat> \<- <Expression exp2>`:
-        //     return translateNoGenOp(exp1, pat, exp2, btscopes, trueCont, falseCont);
         case (Expression) `<Pattern pat> \<- <Expression exp2>`:{
             return muIfExp(translateQuantor([ exp1 ], quantorAll = false, negateGenerators = true), trueCont, falseCont);
         }
@@ -1820,14 +1809,6 @@ MuExp translateBool(e:(Expression) `<Pattern pat> \<- <Expression exp>`, BTSCOPE
     return  translateGenerator(e, pat, exp, btscopes, trueCont, falseCont);
 }
 
-MuExp translateNoGenOp(Expression e, Pattern pat, Expression exp, BTSCOPES btscopes){
-    my_enter = getEnter(e, "NOGEN", btscopes);
-    return muExists(my_enter, translateGenerator(e, pat, exp, btscopes, muSucceed(getEnter(e, "NOGEN", btscopes)),  muFail(getResume(e, "NOGEN", btscopes))));
-}
-MuExp translateNoGenOp(Expression e, Pattern pat, Expression exp, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont){
-    return translateGenerator(e, pat, exp, btscopes, falseCont, trueCont);
-}
-
 /*****************************************************************************/
 /*                  Boolean Operators                                        */
 /*****************************************************************************/
@@ -1907,7 +1888,6 @@ MuExp translate(Expression e:(Expression) `<Expression lhs> && <Expression rhs>`
         return translateBool(lhs, btscopes, translate(rhs), muCon(false));
     }
     enterLhs = getEnter(e, btscopes);
-    failLhs = getFail(e, btscopes);
 
     code = muExists(enterLhs, translateAndConds(btscopes, [lhs, rhs], muSucceed(enterLhs), muFail(enterLhs)));// <<<<
     return code;
@@ -1955,25 +1935,10 @@ MuExp translateAndCondsInScope(BTSCOPES btscopes, list[Expression] conds, MuExp 
         return normalize(trueCont);
     }
     for(i <- reverse(index(conds))){
-        cont = i == 0 ? falseCont : muFail(getResume(conds[i-1], btscopes));
+        cont = failBefore(conds, i, btscopes, falseCont);
         trueCont = normalize(translateBool(conds[i], btscopes, trueCont, cont));
     }
     return trueCont;
-}
-
-MuExp computeFail(list[Expression] conds, int i, btscopes, MuExp falseCont){
-    //iprintln(btscopes);
-    if(i < 0) return falseCont;
-
-    resume_0 = getResume(conds[0], btscopes);
-    enter_0 = getEnter(conds[0], btscopes);
-    fail_0 = getFail(conds[0], btscopes);
-
-
-    resume_i = getResume(conds[i], btscopes);
-    enter_i = getEnter(conds[i], btscopes);
-    fail_i = getFail(conds[i], btscopes);
-    return resume_i == fail_0 ? falseCont : muFail(resume_i);
 }
 
 // ==== or expression =========================================================
@@ -2301,8 +2266,6 @@ default MuExp translate(Expression e) {
 	return backtrackFree(e) ? translate(e, btscopes)
 	                        : muExists(getEnter(e, btscopes), translateBool(e, btscopes, muSucceed(getEnter(e,btscopes)), muFail(getFail(e, btscopes))));
 
-    //return translateBool(e, btscopes, muSucceed(getFail(e, btscopes)), muFail(getResume(e, btscopes)));
-    //return muExists(getEnter(e, btscopes), translateBool(e, btscopes, muSucceed(getEnter(e,btscopes)), muFail(getResume(e, btscopes))));
 }
 
 default MuExp translateBool(Expression e, BTSCOPES _btscopes, MuExp _trueCont, MuExp _falseCont) {

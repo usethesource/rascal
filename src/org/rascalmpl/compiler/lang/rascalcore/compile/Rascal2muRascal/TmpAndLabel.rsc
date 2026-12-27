@@ -46,14 +46,10 @@ public void resetTmpAndLabel(){
 	tmpVar = -1;
 	tmpLabel = -1;
 	loops = [];
-	backtrackingScopes = [];
-	resumptionScopes = ();
 	itVariables = [];
 	writerVariables = [];
 	//tryCatchFinally = [];
 	visits = [];
-	resetAllCounter();
-	resetOrCounter();
 	functionScopes = [];
 	functionDeclarations = [];
 	failScopes = [[]];
@@ -120,9 +116,6 @@ loc getCurrentLoopScope() {
   return top(loops).fuid;
 }
 
-bool inLoop(str name)
-    = name in domain(loops);
-
 loc getCurrentLoopScope(DataTarget target) {
   if(target is empty) {
       return getCurrentLoopScope();
@@ -170,8 +163,6 @@ str getLabel(Label label) =
 
 str getLabel(Label label, str alt) =
   (label is \default) ? "<label.name>" : nextLabel(alt);
-
-str asTmp(str name) = "TMP<name>";
 
 // Keep track of possibly nested "it" variables in reducers
 
@@ -277,30 +268,6 @@ void fillCaseType(AType t) {
 //void clearCaseType() {
 //	visits = avoid() + tail(visits);
 //}
-
-private int allCounter = 0;								// *** state
-
-int getNextAll() {
-    int counter = allCounter;
-    allCounter = allCounter + 1;
-    return counter;
-}
-
-void resetAllCounter() {
-    allCounter = 0;
-}
-
-private int orCounter = 0;								// *** state
-
-int getNextOr() {
-    int counter = orCounter;
-    orCounter = orCounter + 1;
-    return counter;
-}
-
-void resetOrCounter() {
-    orCounter = 0;
-}
 
 // TODO: duplicates in CheckerCommon
 private int closureCounter = 0;
