@@ -938,7 +938,6 @@ BTINFO getBTInfo(e:(Expression) `all ( <{Expression ","}+ generators> )`, BTSCOP
 
 MuExp translate (e:(Expression) `all ( <{Expression ","}+ generators> )`){
     gens = normalizeAnd([ g | g <- generators ]);
-    my_btscopes = getBTScopesAnd(gens, nextTmp("ALL"), ());
     return translateQuantor(gens);
 }
 
@@ -950,89 +949,61 @@ MuExp translateBool (e:(Expression) `all ( <{Expression ","}+ generators> )`, BT
 MuExp translateQuantor(list[Expression] generators, bool quantorAll = true, bool negateGenerators = false){
     conds = normalizeAnd([ g | g <- generators]);
     done = muTmpIValue(nextTmp("done"), topFunctionScope(), abool());
-    enter_quantor = nextTmp(quantorAll ? "ALL" : "ANY");
-    my_btscopes = getBTScopesAnd(conds, enter_quantor, ());
     if(quantorAll){
-     return negateGenerators ? translateQuantorNotAll(conds, my_btscopes, done)
-                             : translateQuantorAll(conds, my_btscopes, done);
+        return translateQuantorAll(conds, done, negateGenerators);
     }
-    return negateGenerators ? translateQuantorNotAny(conds, my_btscopes, done)
-                            : translateQuantorAny(conds, my_btscopes, done);
+    my_btscopes = getBTScopesAnd(conds, nextTmp("ANY"), ());
+    return translateQuantorAny(conds, my_btscopes, done, negateGenerators);
 }
 
-MuExp translateQuantorAll(list[Expression] conds, BTSCOPES my_btscopes, MuExp done){
-    enter_gen = getEnter(conds[0], my_btscopes);
-    trueCont = muContinue(enter_gen);
-    falseCont = muBlock([]);
+// `all` holds when every match of the conditions conds[..i] can be extended with a match of conds[i]:
+// - a condition without any match makes `all` false, but a generator without elements does not;
+// - each condition is translated in its own backtracking scope: when it has no (more) matches, its scope is left and
+//   the next match of the previous condition is tried.
+// `!all` is translated in the same way, with the opposite result.
 
-    if(all(cond <- conds, backtrackFree(cond))){
-        for(cond <- reverse(conds)){
-            trueCont = translateBool(cond, my_btscopes, trueCont, falseCont);
+MuExp translateQuantorAll(list[Expression] conds, MuExp done, bool negate){
+    loc fuid = topFunctionScope();
+    enterAll = nextTmp("ALL");
+    exitFalse = muBlock([ muAssign(done, muCon(negate)), muSucceed(enterAll) ]);
+
+    code = muBlock([]);
+    for(cond <- reverse(conds)){
+        if(backtrackFree(cond) && !bindsVariables(cond)){
+            code = muIfElse(translate(cond), code, exitFalse);
+            continue;
         }
-        return muValueBlock(abool(), [ muVarInit(done, muCon(true)), trueCont ]);
+        cond_btscopes = getBTScopes(cond, nextTmp("ALL_COND"));
+        enterCond = getEnter(cond, cond_btscopes);
+        if(hasSequentialExit(code)){
+            code = muBlock([ code, muFail(getResume(cond, cond_btscopes), comment="all quantor") ]);
+        }
+        if((Expression) `<Pattern _> \<- <Expression _>` := stripParens(cond)){
+            code = muExists(enterCond, translateBool(cond, cond_btscopes, code, muBlock([])));
+        } else {
+            matched = muTmpIValue(nextTmp("matched"), fuid, abool());
+            code = muBlock([ muVarInit(matched, muCon(false)),
+                             muExists(enterCond, translateBool(cond, cond_btscopes, muBlock([ muAssign(matched, muCon(true)), code ]), muBlock([]))),
+                             muIfElse(matched, muBlock([]), exitFalse)
+                           ]);
+        }
     }
-    for(i <- reverse(index(conds))){
-        cont = i == 0 ? falseCont : muBlock([ muAssign(done, muCon(false)), muBreak(getFail(conds[i-1], my_btscopes))]);
-        trueCont = translateBool(conds[i], my_btscopes, trueCont, cont);
-    }
-
-    return muValueBlock(abool(), [ muVarInit(done, muCon(true)), muExists(enter_gen, trueCont), done ]);
+    return muValueBlock(abool(), [ muVarInit(done, muCon(!negate)), muExists(enterAll, code), done ]);
 }
 
-MuExp translateQuantorNotAll(list[Expression] conds, BTSCOPES my_btscopes, MuExp done){
+// `any` holds when there is a combination of matches for which all conditions hold.
+// `!any` is translated in the same way, with the opposite result.
+
+MuExp translateQuantorAny(list[Expression] conds, BTSCOPES my_btscopes, MuExp done, bool negate){
     enter_gen = getEnter(conds[0], my_btscopes);
-    trueCont = falseCont = muBlock([]);
+    code = muBlock([ muAssign(done, muCon(!negate)), muSucceed(enter_gen) ]);
 
-    if(all(cond <- conds, backtrackFree(cond))){
-        for(cond <- reverse(conds)){
-            trueCont = translateBool(cond, my_btscopes, trueCont, falseCont);
-        }
-        return muValueBlock(abool(), [ muVarInit(done, muCon(true)), trueCont ]);
-    }
     for(i <- reverse(index(conds))){
-        cont = i == 0 ? falseCont : muBlock([ muAssign(done, muCon(true)), muSucceed(enter_gen)]);
-        trueCont = translateBool(conds[i], my_btscopes, trueCont, cont);
+        cont = i == 0 ? muBlock([]) : muFail(getResume(conds[i-1], my_btscopes), comment="any quantor");
+        code = translateBool(conds[i], my_btscopes, code, cont);
     }
 
-    return muValueBlock(abool(), [ muVarInit(done, muCon(false)), muExists(enter_gen, trueCont), done ]);
-}
-
-MuExp translateQuantorAny(list[Expression] conds, BTSCOPES my_btscopes, MuExp done){
-    enter_gen = getEnter(conds[0], my_btscopes);
-    trueCont = muBlock([ muAssign(done, muCon(true)), muSucceed(enter_gen) ]);
-    falseCont = muBlock([]);
-
-    if(all(cond <- conds, backtrackFree(cond))){
-        for(cond <- reverse(conds)){
-            trueCont = translateBool(cond, my_btscopes, trueCont, falseCont);
-        }
-        return muValueBlock(abool(), [ muVarInit(done, muCon(true)), trueCont ]);
-    }
-    for(i <- reverse(index(conds))){
-        cont = i == 0 ? falseCont : muFail(getResume(conds[i-1], my_btscopes), comment="any quantor");
-        trueCont = translateBool(conds[i], my_btscopes, trueCont, cont);
-    }
-
-    return muValueBlock(abool(), [ muVarInit(done, muCon(false)), muExists(enter_gen, trueCont), done ]);
-}
-
-MuExp translateQuantorNotAny(list[Expression] conds, BTSCOPES my_btscopes, MuExp done){
-    enter_gen = getEnter(conds[0], my_btscopes);
-    trueCont = muBlock([ muAssign(done, muCon(false)), muSucceed(enter_gen) ]);
-    falseCont = muBlock([]);
-
-    if(all(cond <- conds, backtrackFree(cond))){
-        for(cond <- reverse(conds)){
-            trueCont = translateBool(cond, my_btscopes, trueCont, falseCont);
-        }
-        return muValueBlock(abool(), [ muVarInit(done, muCon(true)), trueCont ]);
-    }
-    for(i <- reverse(index(conds))){
-        cont = i == 0 ? falseCont : muFail(getResume(conds[i-1], my_btscopes), comment="not any");
-        trueCont = translateBool(conds[i], my_btscopes, trueCont, cont);
-    }
-
-    return muValueBlock(abool(), [ muVarInit(done, muCon(true)), muExists(enter_gen, trueCont), done ]);
+    return muValueBlock(abool(), [ muVarInit(done, muCon(negate)), muExists(enter_gen, code), done ]);
 }
 
 // -- comprehension expression --------------------------------------

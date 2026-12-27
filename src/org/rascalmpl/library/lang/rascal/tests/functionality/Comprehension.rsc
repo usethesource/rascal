@@ -147,6 +147,15 @@ test bool any44()  = any(/int x := [1,[2,[3]]], x == 3);
 test bool any45()  = !any([*int x, *int _] := [1,2], x == [7]);
 test bool any46()  = (!any([*int x, *int _] := [1,2], x == [1])) == false;
 test bool any47()  = (!any(int i <- [1,2], [*int x, *int _] := [i,i], x != [], i == 2)) == false;
+
+// any with conditions that have at most one match
+
+test bool any48()  = any(int i := 3, i == 3);
+test bool any49()  = any(int i := 3, i == 4) == false;
+test bool any50()  = (!any(int i := 3, i == 3)) == false;
+test bool any51()  = !any(int i := 3, i == 4);
+test bool any52()  = any(int i := 3, int j := i + 1, j == 4);
+test bool any53()  = any(int i := 3, int j := i + 1, j == 3) == false;
   	
 // all
   		
@@ -268,6 +277,42 @@ test bool all28(){
     y = [1,3];
     return !all(e <- x, e in y);
 }
+
+// The conditions that follow a pattern should hold for all matches of that pattern.
+// A pattern without matches makes all false
+
+@ignoreInterpreter{Gives wrong answer: running out of matches is seen as failure}
+test bool all29()  = all([*int x, *int y] := [1,2], x + y == [1,2]);
+test bool all30()  = !all([*int x, *int _] := [1,2], x == []);
+test bool all31()  = !all([*int x, *int _] := [1,2], x != [1,2]);
+test bool all32()  = !all(int i <- [1,2], [*int x, *int _] := [i,i], x == []);
+@ignoreInterpreter{Gives wrong answer: running out of matches is seen as failure}
+test bool all33()  = all(int i <- [1,2], [*int x, *int y] := [i,i], x + y == [i,i]);
+@ignoreInterpreter{Gives wrong answer: running out of matches is seen as failure}
+test bool all34()  = (!all([*int x, *int y] := [1,2], x + y == [1,2])) == false;
+test bool all35()  = (!all([*int x, *int _] := [1,2], x == [])) == true;
+test bool all36()  = !all(int i <- [1,2], int j <- [1,2], j == 1);
+test bool all37()  = all(int i <- [1,2], int j <- [1,2], i + j < 5);
+test bool all38()  = (!all(int i <- [1,2], int j <- [1,2], i + j < 5)) == false;
+test bool all39()  = (!all(int i <- [1,2], int j <- [1,2], j == 1)) == true;
+@ignoreInterpreter{Gives wrong answer: running out of matches is seen as failure}
+test bool all40()  = all({int x, *int y} := {1,2,3}, x notin y);
+test bool all41()  = !all({int x, *int _} := {1,2,3}, x < 3);
+@ignoreInterpreter{Gives wrong answer: running out of matches is seen as failure}
+test bool all42()  = all(/int x := [1,[2,[3]]], x < 4);
+test bool all43()  = !all(/int x := [1,[2,[3]]], x < 3);
+@ignoreInterpreter{Gives wrong answer: running out of matches is seen as failure}
+test bool all44()  = all(<[*int x, *int y], int z> := <[1,2],3>, x + y == [1,2], z == 3);
+test bool all45()  = !all(int i <- [1,2], [*int _, 7, *int _] := [i,i]);
+@ignoreInterpreter{Gives wrong answer: running out of matches is seen as failure}
+test bool all46()  = all(int i <- [1,2], [*int _, i, *int _] := [i,3]);
+test bool all47()  = !all([*int _, 7, *int _] := [1,2]);
+test bool all48()  = !all([*int x, 7, *int _] := [1,2], x == []);
+@ignoreInterpreter{Gives wrong answer: running out of matches is seen as failure}
+test bool all49()  = all([*int x, *int y] := [1,2], int n := 1, n == 1, x + y == [1,2]);
+@ignoreInterpreter{Gives wrong answer: running out of matches is seen as failure}
+test bool all50()  = all([int i, *int _] <- [[1,2],[3,4]], i > 0);
+test bool all51()  = !all([int i, *int _] <- [[1,2],[3,4]], i < 3);
   
 // setComprehension
   		
