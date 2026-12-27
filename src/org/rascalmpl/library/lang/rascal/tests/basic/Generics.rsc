@@ -162,3 +162,33 @@ test bool voidListsShouldThrowException() {
    catch CallFailed([[]]) :
      return true;
 }
+
+
+// Matches with typed variables outside a generic function should not depend on type parameters of other functions
+
+data MatchExample = matchPair(MatchExample l, MatchExample r) | matchLeaf(int n);
+private MatchExample matchExample = matchPair(matchLeaf(3), matchLeaf(4));
+
+@synopsis{module variables that are initialized with a pattern match, declared after a generic function}
+int initByMatch1 = matchPair(matchLeaf(int x), _) := matchExample ? x : 0;
+int initByMatch2 = (0 | it + x | matchLeaf(int x) <- [matchLeaf(1), matchExample, matchLeaf(2)]);
+list[int] initByMatch3 = [x | /matchLeaf(int x) := matchExample];
+value initByMatch4 = matchLeaf(int x) := matchExample ? x : "no";
+
+test bool initModuleVariableByMatch() = initByMatch1 == 3 && initByMatch2 == 3 && initByMatch3 == [3,4] && initByMatch4 == "no";
+
+@synopsis{a match after a generic closure}
+int matchAfterGenericClosure(value v) {
+  h = &T(&T x) { return x; };
+  if(int n := v) return h(n);
+  return -1;
+}
+test bool matchAfterGenericClosure1() = matchAfterGenericClosure(3) == 3 && matchAfterGenericClosure("a") == -1;
+
+@synopsis{a match with a type parameter after a closure that is not generic}
+bool matchTypeParameterAfterClosure(&T _, value v) {
+  h = int(int x) { return x; };
+  if(&T _ := v) return h(1) == 1;
+  return false;
+}
+test bool matchTypeParameterAfterClosure1() = matchTypeParameterAfterClosure(1, 2) && !matchTypeParameterAfterClosure(1, "a");

@@ -52,6 +52,7 @@ public void resetTmpAndLabel(){
 	visits = [];
 	functionScopes = [];
 	functionDeclarations = [];
+	state_usingTypeParams = [];
 	failScopes = [[]];
     resetClosureCounter();
 }
@@ -192,16 +193,17 @@ void leaveWriter(){
 
 private list[loc] functionDeclarations = []; // *** state
 private bool state_inSignatureSection = false;
-private bool state_usingTypeParams = false;
+private list[bool] state_usingTypeParams = []; // for each of functionDeclarations: does it use type parameters?
 
 void enterFunctionDeclaration(loc src, bool useTypeParams){
     functionDeclarations = src + functionDeclarations;
     failScopes = [[], *failScopes];
     state_inSignatureSection = false;
-    state_usingTypeParams = useTypeParams;
+    state_usingTypeParams = useTypeParams + state_usingTypeParams;
 }
 
-bool usingTypeParams() = state_usingTypeParams;
+// Does the current function use type parameters? False outside functions, e.g., in the initialization of a module variable
+bool usingTypeParams() = !isEmpty(state_usingTypeParams) && top(state_usingTypeParams);
 
 bool inSignatureSection() = state_inSignatureSection;
 
@@ -215,6 +217,7 @@ void leaveSignatureSection() {
 void leaveFunctionDeclaration(){
     if(!isEmpty(functionDeclarations)){
         functionDeclarations = tail(functionDeclarations);
+        state_usingTypeParams = tail(state_usingTypeParams);
         failScopes = tail(failScopes);
     }
     state_inSignatureSection = false;
