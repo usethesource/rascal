@@ -80,13 +80,16 @@ default MuExp translateMatch(Pattern pat, Expression exp, BTSCOPES btscopes, MuE
 /*                  Get Backtracking Scopes for a Pattern            */
 /*********************************************************************/
 
-alias BTSCOPE = tuple[str enter, str resume, str \fail];  // The enter/resume/fail labels of one backtracking scope
-alias BTSCOPES = map[loc,BTSCOPE];                        // Map from program fragments to backtracking scopes
-alias BTINFO = tuple[BTSCOPE btscope, BTSCOPES btscopes]; // Complete backtracking information: current bt scope + bt scope mapping
+// A BTSCOPE describes how a program fragment (pattern or condition) backtracks:
+// - enter: the prefix for all labels that are generated for the fragment. A fragment that introduces a loop over
+//          alternative matches uses it as label of that loop.
+// - resume: `muFail(resume)` gives the next solution of the fragment. It is "" when there is at most one solution.
+// A fragment that has no (more) solutions always executes its falseCont, outside all loops of that fragment.
+
+alias BTSCOPE = tuple[str enter, str resume];
+alias BTSCOPES = map[loc,BTSCOPE];             // Map from program fragments to backtracking scopes
 
 // Getters on backtracking scopes
-
-str getFail(BTSCOPE btscope) = btscope.\fail;
 
 str getEnter(Tree t, BTSCOPES btscopes) = btscopes[getLoc(t)].enter;
 
@@ -110,62 +113,72 @@ str getParent(str path, str parent) {
 str getEnter(Tree t, str parent, BTSCOPES btscopes) = getParent(btscopes[getLoc(t)].enter, parent);
 
 str getResume(Tree t, BTSCOPES btscopes) {
-
     try {
         return btscopes[getLoc(t)].resume;
-    } catch _: {
+    } catch _: { // e.g., the characters and layout in a concrete pattern
         return "";
     }    
 }
 
-str getResume(Tree t, str parent, BTSCOPES btscopes) = getParent(btscopes[getLoc(t)].resume, parent);
-
-str getFail(Tree t, BTSCOPES btscopes) = btscopes[getLoc(t)].\fail;
-
-BTINFO registerBTScope(Tree t, BTSCOPE btscope, BTSCOPES btscopes){
-    btscopes[getLoc(t)] = btscope;
-    return <btscope, btscopes>;
-}
-
-BTINFO registerBTScopeIfAbsent(Tree t, BTSCOPE btscope, BTSCOPES btscopes){
-    l = getLoc(t);
-    if(btscopes[l]?){
-        return <btscope, btscopes>;
+// The label to resume at to get the next solution of a sequence of elements that are matched from left to right:
+// the last element that can have more solutions. Use noResume when there is no such element.
+str getResume(list[Tree] elems, BTSCOPES btscopes, str noResume = ""){
+    for(elem <- reverse(elems)){
+        resume = getResume(elem, btscopes);
+        if(!isEmpty(resume)) return resume;
     }
-    btscopes[l] = btscope;
-    return <btscope, btscopes>;
-}
-
-// Register p that introduces a loop over alternative matches, with a label that extends the enclosing one with suffix
-BTINFO registerLoop(Tree p, str suffix, BTSCOPE btscope, BTSCOPES btscopes){
-    enter = btscope.enter + suffix;
-    return registerBTScope(p, <enter, enter, btscope.resume>, btscopes);
+    return noResume;
 }
 
 // Continuation for a failure of the element at position i in a sequence of elements that are matched from left to right:
-// get the next match of the preceding element. This is falseCont when there is no preceding element, or
-// when resuming it amounts to the failure (failLabel, if given) of the sequence as a whole.
-MuExp failBefore(list[Tree] elems, int i, BTSCOPES btscopes, MuExp falseCont, str failLabel = "", str comment = ""){
-    if(i <= 0) return falseCont;
-    resume = getResume(elems[i-1], btscopes);
-    return !isEmpty(failLabel) && resume == failLabel ? falseCont : muFail(resume, comment=comment);
+// get the next solution of the preceding elements, or falseCont when they have at most one solution.
+MuExp failBefore(list[Tree] elems, int i, BTSCOPES btscopes, MuExp falseCont, str comment = ""){
+    resume = getResume(elems[..i], btscopes);
+    return isEmpty(resume) ? falseCont : muFail(resume, comment=comment);
 }
 
-// Can't be translated with direct true/false continuations, i.e., without failing via `continue <enter>`?
-// Concrete patterns are excluded: even when backtrackFree, their translation (e.g., of lexical
-// or separated lists) may fail via the enter label of the enclosing backtracking scope.
-bool translatableWithoutEnter(Expression e) = backtrackFree(e) && !containsConcretePattern(e);
-bool translatableWithoutEnter(Pattern p)    = backtrackFree(p) && !containsConcretePattern(p);
+// Can t (an expression or pattern) be translated with a large falseCont?
+// A concrete pattern can fail at many places, and falseCont is copied to each of them. With nested conditionals
+// the generated code grows exponentially, and can exceed the maximal size of a Java method.
+bool mayCopyFalseCont(Expression e) = backtrackFree(e) && !containsConcretePattern(e);
+bool mayCopyFalseCont(Pattern p)    = backtrackFree(p) && !containsConcretePattern(p);
 
 bool containsConcretePattern(Tree t) = /Pattern p := t && p is concrete;
 
-BTSCOPES getBTScopes(Tree t, str enter) = getBTInfo(t, <enter, enter, enter>, ()).btscopes;
-BTSCOPES getBTScopes(Tree t, str enter, BTSCOPES btscopes) = getBTInfo(t, <enter, enter, enter>, btscopes).btscopes;
+// Is there at most one place where conds can fail, so that falseCont is not copied at all?
+bool failsAtOnePlace(list[Expression] conds)
+    = size(conds) == 1 && mayCopyFalseCont(conds[0]) && !(/(Expression) `<Expression _> && <Expression _>` := conds[0])
+                       && !(/Pattern p := conds[0] && p is callOrTree);
 
-BTINFO getBTInfo(Tree t, str enter, BTSCOPES btscopes) = getBTInfo(t, <enter, enter, enter>, btscopes);
+// Compute backtracking scopes. The functions addBTScopes* extend btscopes with the scopes for t (and its subtrees)
 
-default BTINFO getBTInfo(Tree t, BTSCOPE btscope, BTSCOPES btscopes)
-    = registerBTScope(t, btscope, btscopes);
+BTSCOPES getBTScopes(Tree t, str enter) = addBTScopes(t, enter, ());
+
+default BTSCOPES addBTScopes(Tree t, str enter, BTSCOPES btscopes) = setBTScope(t, enter, "", btscopes);
+
+BTSCOPES setBTScope(Tree t, str enter, str resume, BTSCOPES btscopes){
+    btscopes[getLoc(t)] = <enter, resume>;
+    return btscopes;
+}
+
+// t introduces a loop over alternative matches. The label of the loop is unique, since the same variable
+// may occur in several patterns, e.g., `[*int x, *int y] := a, [*x, 7] := b`
+BTSCOPES setLoop(Tree t, str prefix, BTSCOPES btscopes){
+    enter = nextLabel("<prefix>_");
+    return setBTScope(t, enter, enter, btscopes);
+}
+
+// t behaves in the same way as its subtree sub
+BTSCOPES copyBTScope(Tree t, Tree sub, BTSCOPES btscopes) = setBTScope(t, getEnter(sub, btscopes), getResume(sub, btscopes), btscopes);
+
+// A sequence of elements that are matched from left to right: each element extends the labels of its predecessor
+BTSCOPES addBTScopesSeq(list[Tree] elems, str enter, BTSCOPES btscopes, BTSCOPES(Tree, str, BTSCOPES) add = addBTScopes){
+    for(elem <- elems){
+        btscopes = add(elem, enter, btscopes);
+        enter = getEnter(elem, btscopes);
+    }
+    return btscopes;
+}
 
 void pretty(BTSCOPES btscopes){
     sortedEntries = sort(domain(btscopes), 
@@ -173,20 +186,17 @@ void pretty(BTSCOPES btscopes){
         
     emax = size("ENTER");
     rmax = size("RESUME");
-    fmax = size("FAIL");
     for(l <- sortedEntries){
         btscope = btscopes[l];
         if(size(btscope.enter) > emax) emax = size(btscope.enter);
         if(size(btscope.resume) > rmax) rmax = size(btscope.resume);
-        if(size(btscope.\fail) > fmax) fmax = size(btscope.\fail);
     }
     emax += 1;
     rmax += 1;
-    fmax += 1;
-    println("<left("ENTER", emax)><left("RESUME", rmax)><left("FAIL", fmax)>");
+    println("<left("ENTER", emax)><left("RESUME", rmax)>");
     for(l <- sortedEntries){
         btscope = btscopes[l];
-        println("<left(btscope.enter, emax)><left(btscope.resume, rmax)><left(btscope.\fail, fmax)>: <readFile(l)>");
+        println("<left(btscope.enter, emax)><left(btscope.resume, rmax)>: <readFile(l)>");
     }
 }
 
@@ -220,8 +230,11 @@ MuExp translatePat(p:(Pattern) `-<Pattern pat>`, AType subjectType, MuExp subjec
 
 // ==== regexp pattern ========================================================
 
+BTSCOPES addBTScopes(p:(Pattern) `<RegExpLiteral _>`, str enter, BTSCOPES btscopes)
+    = setLoop(p, "<enter>_REGEXP", btscopes);
+
 MuExp translatePat(p:(Pattern) `<RegExpLiteral r>`, AType subjectType, MuExp subject, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont, bool subjectAssigned=false, MuExp restore = muBlock([])) 
-    = translateRegExpLiteral(r, subjectType, subject, btscopes, trueCont, falseCont);
+    = translateRegExpLiteral(r, subject, getEnter(p, btscopes), trueCont, falseCont);
 
 /*
 lexical RegExpLiteral
@@ -253,15 +266,14 @@ map[str,str] regexpEscapes = (
 ")" : ")"
 );
 
-MuExp translateRegExpLiteral(re: (RegExpLiteral) `/<RegExp* _>/<RegExpModifier _>`, AType _subjectType, MuExp subject, BTSCOPES _btscopes, MuExp trueCont, MuExp falseCont) {
+MuExp translateRegExpLiteral(re: (RegExpLiteral) `/<RegExp* _>/<RegExpModifier _>`, MuExp subject, str enter, MuExp trueCont, MuExp falseCont) {
    loc fuid = topFunctionScope();
    <buildRegExp,vars> = processRegExpLiteral(re);
    matcher = muTmpMatcher(nextTmp("matcher"), fuid);
    found = muTmpBool(nextTmp("found"), fuid);
-   btscope = nextLabel("REGEXP");
    code = [ muConInit(matcher, muRegExpCompile(buildRegExp, subject)),
             muVarInit(found, muCon(true)),
-            muWhileDo("", found,
+            muWhileDo(enter, found,
                       muBlock([ muAssign(found, muRegExpFind(matcher)),
                                 muIfElse(found,
                                     muBlock([ *[ muVarInit(vars[i], muRegExpGroup(matcher, i+1)) | i <- index(vars) ],
@@ -393,47 +405,31 @@ tuple[MuExp var, list[MuExp] exps] extractNamedRegExp((RegExp) `\<<Name name>:<N
 
 // ==== concrete syntax pattern ===============================================
 
-// ---- getBTInfo 
+// ---- backtracking scopes
 
-BTINFO getBTInfo(t:appl(prod(label("concrete",sort("Pattern")),[label("concrete",lex("Concrete"))], {}),[Tree concrete1]),  BTSCOPE btscope, BTSCOPES btscopes){
-    if(appl(prod(Symbol::label("parsed",Symbol::lex("Concrete")), [_],_),[Tree _concrete2]) := concrete1){
-        btinfo = getBTInfoConcrete(concrete1, btscope, btscopes);
-        return registerBTScope(concrete1, btinfo.btscope, btinfo.btscopes);
+BTSCOPES addBTScopes(t:appl(prod(label("concrete",sort("Pattern")),[label("concrete",lex("Concrete"))], {}),[Tree concrete1]), str enter, BTSCOPES btscopes){
+    if(appl(prod(Symbol::label("parsed",Symbol::lex("Concrete")), [_],_),[Tree concrete2]) := concrete1){
+        btscopes = addBTScopesConcrete(concrete2, enter, btscopes);
+        return setBTScope(t, enter, getResume(concrete2, btscopes), btscopes);
     }
-    throw "getBTInfo: cannot match <concrete1>";
+    return setBTScope(t, enter, "", btscopes); // Not parsed correctly, see translateConcretePattern
 }
 
-BTINFO getBTInfoConcrete(char(int i), BTSCOPE btscope, BTSCOPES btscopes){
-    return <btscope, btscopes>;
+// Only the subtrees of a concrete pattern that can have more than one solution get a scope
+
+BTSCOPES addBTScopesConcrete(t:appl(Production prod, list[Tree] args), str enter, BTSCOPES btscopes){
+    if(isConcreteHole(t)) return btscopes;
+    isList = Production::regular(Symbol s) := prod && isIterSymbol(s);
+    for(arg <- args){
+        btscopes = isList && isConcreteMultiVar(arg) ? setLoop(arg, "<enter>_HOLE", btscopes)
+                                                     : addBTScopesConcrete(arg, enter, btscopes);
+    }
+    resume = getResume(args, btscopes);
+    // t may have the same source location as one of its args, but then they also have the same resume label
+    return isEmpty(resume) || !isEmpty(getResume(t, btscopes)) ? btscopes : setBTScope(t, enter, resume, btscopes);
 }
 
-BTINFO getBTInfoConcrete(t:appl(Production prod, list[Tree] args),  BTSCOPE btscope, BTSCOPES btscopes){
-    if(appl(prod(Symbol::label("$MetaHole", Symbol _),[Symbol::sort("ConcreteHole")], {\tag("holeType"(Symbol holeType))}), [ConcreteHole _]) := t){
-        if(isIterSymbol(holeType)){
-            return registerLoop(t, "", btscope, btscopes);
-        }
-        return getBTInfo(t, btscope, btscopes);
-    }
-    if(Production::regular(Symbol s) := prod && isIterSymbol(s)){
-        BTSCOPE btscopeLast = <btscope.enter, btscope.resume, btscope.resume>;
-        for(arg <- args){
-            <btscopeLast, btscopes> = getBTInfoConcrete(arg, btscopeLast, btscopes);
-        }
-        return registerBTScope(t, <btscope.enter, btscopeLast.resume, btscope.resume>, btscopes);
-    }
-    enterAppl = nextLabel("<btscope.enter>_APPL");
-    BTSCOPE btscopeLast = <enterAppl, btscope.resume, btscope.resume>;
-    
-    for(int i <- index(args)){
-      arg = args[i];
-      <btscopeLast, btscopes> = getBTInfoConcrete(arg, btscopeLast, btscopes);
-      btscopeLast.enter += "_<i>";
-    }
-    // An appl may have the same source location as one of its descendants
-    return registerBTScopeIfAbsent(t, <enterAppl, btscopeLast.resume, btscope.resume>, btscopes);
-}
-
-default BTINFO getBTInfoConcrete(Tree p, BTSCOPE btscope, BTSCOPES btscopes) = <btscope, btscopes>;  
+default BTSCOPES addBTScopesConcrete(Tree _, str _enter, BTSCOPES btscopes) = btscopes;
 
 // ----
 
@@ -517,7 +513,7 @@ private MuExp translateParsedConcretePattern(t:appl(prod:Production::regular(Sym
    for (int i <- reverse(index(symbols))) {         
         subject_arg = muTmpIValue(nextTmp("subject_arg<i>"), fuid, getTypeTree(args[i]));
         body = muBlock([ muConInit(subject_arg, muSubscript(muTreeGetArgs(subject), alist(treeType), muCon(i))),
-                            translateParsedConcretePattern(args[i], symbol2atype(symbols[i]), getType(subject_arg), subject_arg, btscopes, body, falseCont, restore=restore)
+                            translateParsedConcretePattern(args[i], symbol2atype(symbols[i]), getType(subject_arg), subject_arg, btscopes, body, failBefore(args, i, btscopes, falseCont), restore=restore)
                        ]);
    }
    
@@ -569,7 +565,7 @@ default MuExp translateParsedConcretePattern(t:appl(Production prod, list[Tree] 
        if(!isLayoutPat(args[i])){
            subject_arg = muTmpIValue(nextTmp("subject_arg<i>"), fuid, getTypeTree(args[i]));   
            body = muBlock([ muConInit(subject_arg, muSubscript(muTreeGetArgs(subjectExp), alist(treeType), muCon(i))),
-                            translateParsedConcretePattern(args[i], symbol2atype(prod has symbols ? prod.symbols[i] : prod.def), getType(subject_arg), subject_arg, btscopes, body, falseCont, restore=restore)
+                            translateParsedConcretePattern(args[i], symbol2atype(prod has symbols ? prod.symbols[i] : prod.def), getType(subject_arg), subject_arg, btscopes, body, failBefore(args, i, btscopes, falseCont), restore=restore)
                           ]);
        }
    }   
@@ -742,28 +738,12 @@ MuExp translateConcreteListPat(p:appl(Production _prod, list[Tree] lpats), AType
     sublen = muTmpInt(subj + "_len", fuid);
     typecheckNeeded = !asubtype(patType, subjectType);
 
-    my_fail = getFail(p, btscopes);
-    // When no element can backtrack (no multi-variables), every failure of this list pattern is
-    // a failure of the pattern as a whole: use falseCont and do not fail via an enclosing label,
-    // since callers that consider this pattern backtrackFree do not introduce that label.
-    allBacktrackFree = all(lpat <- lpats, backtrackFreeConcrete(lpat));
-
-    // When the element at position i fails, resume at the nearest preceding element that can still backtrack
-    // (skipping separators and backtrack-free elements).
-    MuExp computeElemFail(int i){
-        if(allBacktrackFree) return falseCont;
-        noMatch = (i == 0 && npats > 0 && !backtrackFreeConcrete(lpats[-1])) ? falseCont : muFail(my_fail);
-        j = i - delta;
-        while(j >= 0 && backtrackFreeConcrete(lpats[j])) j -= delta;
-        return failBefore(lpats, j + 1, btscopes, noMatch, failLabel=my_fail);
-    }
-
     int i = size(lpats) - 1;
-    trueCont = muIfElse(muGreaterEqNativeInt(cursor, sublen), trueCont, computeElemFail(i + delta));
+    trueCont = muIfElse(muGreaterEqNativeInt(cursor, sublen), trueCont, failBefore(lpats, npats, btscopes, falseCont));
     while(i >= 0){
         trueCont = translatePatAsConcreteListElem(lpats[i], lookahead[i], subjectType, subject, sublen, cursor, i, btscopes, 
                                                             trueCont, 
-                                                            computeElemFail(i),
+                                                            failBefore(lpats, i, btscopes, falseCont),
                                                             restore=restore,
                                                             delta=delta);
         i -= delta;
@@ -871,9 +851,9 @@ MuExp translateMultiVarAsConcreteListElem(MuExp var, bool isDefinition, Lookahea
         }
    }
     if(needsCheck){
-        code = muIf(muValueIsSubtypeOf(subject, var.atype), code);
+        code = muIfElse(muValueIsSubtypeOf(subject, var.atype), code, falseCont);
     }
-    return muExists(enter, code); 
+    return code;
 }
 
 
@@ -888,6 +868,15 @@ default MuExp translateApplAsConcreteListElem(t:appl(Production prod, list[Tree]
    loc fuid = topFunctionScope();
    lengthCheck = muLessNativeInt(cursor, sublen);
    subject_elm = muTmpITree(nextTmp("subject_elm"), fuid);
+   if(!isEmpty(getResume(t, btscopes))){
+        // Elements that follow t have moved the cursor when the next solution of t is tried
+        startcursor = muTmpInt(nextTmp("<cursor.name>_start"), fuid);
+        body = translateParsedConcretePattern(t, symbol2atype(prod.def), getIterElementType(subjectType), subject_elm, btscopes, 
+                                              muBlock([ muAssign(cursor, muAddNativeInt(startcursor, muCon(delta))), trueCont ]), falseCont, restore=restore);
+        return muIfElse(lengthCheck,
+                        muBlock([ muConInit(startcursor, cursor), muConInit(subject_elm, muIterSubscript(subject, subjectType, startcursor)), body ]),
+                        falseCont);
+   }
    body = translateParsedConcretePattern(t, symbol2atype(prod.def), getIterElementType(subjectType), subject_elm, btscopes, trueCont, falseCont, restore=restore);                 
    return muIfElse(lengthCheck,
                    //muAndNativeBool(lengthCheck, muEqual(muCon(prod), muTreeGetProduction(muSubscript(subject, subjectType, muCon(posInPat))))),
@@ -1034,27 +1023,26 @@ MuExp translatePat(p:(Pattern) `type ( <Pattern symbol> , <Pattern definitions> 
 
 // ==== call or tree pattern ==================================================
 
-// ---- getBTInfo
+// ---- backtracking scopes
 
 str consLabel((Pattern) `<StringLiteral s>`) = "STR";
 str consLabel((Pattern) `<QualifiedName s>`) = asJavaName(asUnqualifiedName("<s>"));
 str consLabel((Pattern) `<Type tp> <Name nm>`) = asJavaName("<nm>");
 default str consLabel(Pattern p) = "GEN";
 
-BTINFO getBTInfo(p:(Pattern) `<Pattern expression> ( <{Pattern ","}* arguments> <KeywordArguments[Pattern] keywordArguments> )`, BTSCOPE btscope, BTSCOPES btscopes) {
-    enterCall = "<btscope.enter>_CONS_<consLabel(expression)>";
-   
-    <btscopeLast, btscopes> = getBTInfo(expression, <enterCall, btscope.resume, btscope.resume>, btscopes);
-    for(pat <- arguments){
-        <btscopeLast, btscopes> = getBTInfo(pat, btscopeLast, btscopes);
-    }
-    if(keywordArguments is \default){
-        for(kwpat <- keywordArguments.keywordArgumentList){
-            <btscopeLast, btscopes> = getBTInfo(kwpat.expression, btscopeLast, btscopes);
-        }
-    }
-    return registerBTScope(p, <enterCall, btscopeLast.resume, btscope.resume>, btscopes);
+BTSCOPES addBTScopes(p:(Pattern) `<Pattern expression> ( <{Pattern ","}* _> <KeywordArguments[Pattern] _> )`, str enter, BTSCOPES btscopes) {
+    enterCall = "<enter>_CONS_<consLabel(expression)>";
+    elems = callPatternElements(p);
+    btscopes = addBTScopesSeq(elems, enterCall, btscopes);
+    return setBTScope(p, enterCall, getResume(elems, btscopes), btscopes);
 }
+
+// The parts of a call pattern in the order in which they are matched: see translatePat below, the last keyword argument is matched first
+list[Pattern] callPatternElements((Pattern) `<Pattern expression> ( <{Pattern ","}* arguments> <KeywordArguments[Pattern] keywordArguments> )`)
+    = [ expression, 
+        *[ pat | pat <- arguments ], 
+        *(keywordArguments is \default ? reverse([ kwpat.expression | kwpat <- keywordArguments.keywordArgumentList ]) : []) 
+      ];
 
 MuExp translatePat(p:(Pattern) `<Pattern expression> ( <{Pattern ","}* arguments> <KeywordArguments[Pattern] keywordArguments> )`, AType subjectType, MuExp subjectExp, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont, bool subjectAssigned=false, MuExp restore=muBlock([])) {
    loc fuid = topFunctionScope();
@@ -1070,6 +1058,8 @@ MuExp translatePat(p:(Pattern) `<Pattern expression> ( <{Pattern ","}* arguments
         subjectType = treeType;
    }
  
+   elems = callPatternElements(p);
+   
    if((KeywordArguments[Pattern]) `<OptionalComma _> <{KeywordArgument[Pattern] ","}+ keywordArgumentList>` := keywordArguments){
         AType kwAdtType = patType;
         if(acons(AType adt, _, _) := subjectType){
@@ -1079,10 +1069,12 @@ MuExp translatePat(p:(Pattern) `<Pattern expression> ( <{Pattern ","}* arguments
         } else if(acons(AType adt, _, _) := patType){
             kwAdtType = adt;
         }
+        ielem = size(elems);
         for(kwarg <- keywordArgumentList){
+            ielem -= 1;
             kwname = prettyPrintName(kwarg.name);
             kwDefiningModule = getKeywordFieldDefiningModule(kwAdtType, expType, unescape(kwname));
-            contExp = translatePat(kwarg.expression, getType(kwarg.expression), muGetKwp(subject, subjectType, kwname, kwDefiningModule), btscopes, contExp, falseCont, restore=restore);                 
+            contExp = translatePat(kwarg.expression, getType(kwarg.expression), muGetKwp(subject, subjectType, kwname, kwDefiningModule), btscopes, contExp, failBefore(elems, ielem, btscopes, falseCont), restore=restore);                 
         }
    }
    
@@ -1091,7 +1083,7 @@ MuExp translatePat(p:(Pattern) `<Pattern expression> ( <{Pattern ","}* arguments
    MuExp code = muBlock([]);
    nonterminal_get_arg = isNonTerminalAType(patType);
    for(int i <- reverse(index(lpats))){
-       MuExp arg_fail = failBefore(lpats, i, btscopes, falseCont, failLabel=getFail(p, btscopes));
+       MuExp arg_fail = failBefore(elems, i + 1, btscopes, falseCont); // elems starts with expression
       
        MuExp arg = nonterminal_get_arg
                  ? muPrim("nonterminal-get-arg", avalue(), [subjectType, aint()], [subject, muCon(i)], lpats[i].src)
@@ -1156,8 +1148,6 @@ MuExp translatePat(p:(Pattern) `<Pattern expression> ( <{Pattern ","}* arguments
                                falseCont)
                     ]);         
    }
-   code = muExists(getEnter(p, btscopes), code);
-//    iprintln(code);
    return code;
 }
 
@@ -1178,18 +1168,32 @@ MuExp translatePat(p:(Pattern) `<Pattern expression> ( <{Pattern ","}* arguments
 
 // ==== set pattern ===========================================================
 
-// ---- getBTInfo
+// ---- backtracking scopes
     
-BTINFO getBTInfo(p:(Pattern) `{<{Pattern ","}* pats>}`,  BTSCOPE btscope, BTSCOPES btscopes){
-    <fixedLiterals, toBeMatchedPats, fixedVars, fixedMultiVars, leftMostVar> = analyzeSetPattern(p);
-   
-    enterSet = "<btscope.enter>_SET";
-    BTSCOPE btscopeLast = <enterSet, btscope.resume, btscope.resume>;
-    for(pat <- toBeMatchedPats){
-        <btscopeLast, btscopes> = getBTInfoSet(pat, btscopeLast, btscopes);
-    }
-    return registerBTScope(p, <enterSet, btscopeLast.resume, btscope.resume>, btscopes);
+BTSCOPES addBTScopes(p:(Pattern) `{<{Pattern ","}* _>}`, str enter, BTSCOPES btscopes){
+    elems = analyzeSetPattern(p).toBeMatched;
+    enterSet = "<enter>_SET";
+    btscopes = addBTScopesSeq(elems, enterSet, btscopes, add=addBTScopesSetElem);
+    return setBTScope(p, enterSet, getResume(elems, btscopes), btscopes);
 }
+
+// Every element of a set pattern loops over the elements (or subsets) of the subject. A pattern that is not a variable
+// may have several solutions for one element of the subject; otherwise resume at the next element of the subject.
+
+BTSCOPES addBTScopesSetElem(Pattern p, str enter, BTSCOPES btscopes){
+    if(isMultiVar(p) || p is qualifiedName || p is typedVariable) return setLoop(p, enter + varSuffix(p), btscopes);
+    btscopes = addBTScopes(p, enter + nextTmp("_ELEM"), btscopes);
+    return isEmpty(getResume(p, btscopes)) ? setBTScope(p, getEnter(p, btscopes), setElemLabel(p, btscopes), btscopes) : btscopes;
+}
+
+// Label of the loop over the elements of the subject
+str setElemLabel(Pattern p, BTSCOPES btscopes) = "<getEnter(p, btscopes)>_SET_ELM";
+
+str varSuffix((Pattern) `<QualifiedName name>`)  = nameSuffix("VAR", name);
+str varSuffix((Pattern) `<Type _> <Name name>`)  = nameSuffix("VAR", name);
+str varSuffix((Pattern) `<QualifiedName name>*`) = nameSuffix("MVAR", name);
+str varSuffix((Pattern) `*<Name name>`)          = nameSuffix("MVAR", name);
+str varSuffix((Pattern) `*<Type _> <Name name>`) = nameSuffix("MVAR", name);
 
 // ---- translate set pattern
 
@@ -1198,15 +1202,9 @@ MuExp translatePat(p:(Pattern) `{<{Pattern ","}* pats>}`, AType subjectType, MuE
 }
 // Translate patterns as element of a set pattern
 
-BTINFO getBTInfoSet(p:(Pattern) `<QualifiedName name>`, BTSCOPE btscope, BTSCOPES btscopes)
-    = registerLoop(p, nameSuffix("VAR", name), btscope, btscopes);
-
 MuExp translatePatAsSetElem(p:(Pattern) `<QualifiedName name>`, bool last, AType elmType, MuExp subject, MuExp prevSubject, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont/*, MuExp restore=muBlock([])*/) {
     return translateVarAsSetElem(mkVar(p), isDefinition(p), p.src, last, elmType, subject, prevSubject, btscopes, trueCont, falseCont/*, restore=restore*/);
 }
-
-BTINFO getBTInfoSet(p:(Pattern) `<Type tp> <Name name>`, BTSCOPE btscope, BTSCOPES btscopes)
-    = registerLoop(p, nameSuffix("VAR", name), btscope, btscopes);
 
 MuExp translatePatAsSetElem(p:(Pattern) `<Type tp> <Name name>`, bool last, AType elmType, MuExp subject, MuExp prevSubject, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont/*, MuExp restore=muBlock([])*/) {
     return translateVarAsSetElem(mkVar(p), isDefinition(p), p.src, last, elmType, subject, prevSubject, btscopes, trueCont, falseCont/*, restore=restore*/);
@@ -1252,9 +1250,6 @@ MuExp translateVarAsSetElem(MuExp var, bool isDefinition, loc patloc, bool last,
 	   }
    }
    
-   //if(needsCheck){
-   //     code = muIfElse(muValueIsSubtypeOf(prevSubject, aset(var.atype)), code, muFail(getFail(patloc, btscopes)));
-  // }
    
    return muIfElse(//last ? muEqualNativeInt(muSize(prevSubject, aset(elmType)), muCon(1)) 
                             muGreaterEqNativeInt(muSize(prevSubject, aset(elmType)), muCon(1)), 
@@ -1262,12 +1257,6 @@ MuExp translateVarAsSetElem(MuExp var, bool isDefinition, loc patloc, bool last,
                    , falseCont
                    );
 } 
-
-BTINFO getBTInfoSet(p:(Pattern) `<QualifiedName name>*`, BTSCOPE btscope, BTSCOPES btscopes)
-    = registerLoop(p, nameSuffix("MVAR", name), btscope, btscopes);
-
-BTINFO getBTInfoSet(p:(Pattern) `*<Name name>`, BTSCOPE btscope, BTSCOPES btscopes)
-    = registerLoop(p, nameSuffix("MVAR", name), btscope, btscopes);
 
 MuExp translatePatAsSetElem(p:(Pattern) `<QualifiedName name>*`, bool last, AType elmType, MuExp subject, MuExp prevSubject, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont) {
     if("<name>" == "_"){
@@ -1283,9 +1272,6 @@ MuExp translatePatAsSetElem(p:(Pattern) `*<Name name>`, bool last, AType elmType
     return translateMultiVarAsSetElem(mkVar(p), isDefinition(name.src), p.src, last, elmType, subject, prevSubject, btscopes, trueCont, falseCont); 
 }
  
-BTINFO getBTInfoSet(p:(Pattern) `*<Type tp> <Name name>`, BTSCOPE btscope, BTSCOPES btscopes)
-    = registerLoop(p, nameSuffix("MVAR", name), btscope, btscopes);
-
 MuExp translatePatAsSetElem(p:(Pattern) `*<Type tp> <Name name>`, bool last, AType elmType, MuExp subject, MuExp prevSubject, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont) {
    if("<name>" == "_"){
     return translateMultiVarAsSetElem(mkVar(p), false, p.src, last, elmType, subject, prevSubject, btscopes, trueCont, falseCont);
@@ -1352,7 +1338,7 @@ MuExp translateMultiVarAsSetElem(MuExp var, bool isDefinition, loc patsrc, bool 
     //if(needsCheck){
     //    code = muIfElse(muValueIsSubtypeOf(prevSubject, aset(elmType)), 
     //                    code
-    //                    , falseCont//, muFail(getFail(my_btscope))
+    //                    , falseCont
     //                );
     //} 
         
@@ -1363,10 +1349,6 @@ MuExp translatePatAsSetElem(p:(Pattern) `+<Pattern argument>`, bool last, AType 
   throw "splicePlus pattern <p>";
 }   
 
-BTINFO getBTInfoSet(p:(Pattern) `<Name name> : <Pattern pattern>`,  BTSCOPE btscope, BTSCOPES btscopes){
-    <btscope, btscopes> = getBTInfo(pattern, btscope, btscopes);
-    return registerBTScope(p, btscope, btscopes);
-}
 MuExp translatePatAsSetElem(p:(Pattern) `<Name name> : <Pattern pattern>`, bool last, AType elmType, MuExp subject, MuExp prevSubject, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont) { 
     loc fuid = topFunctionScope();
     elem = muTmpIValue(nextTmp("elem"), fuid, elmType);
@@ -1377,7 +1359,6 @@ MuExp translatePatAsSetElem(p:(Pattern) `<Name name> : <Pattern pattern>`, bool 
         var.name = var.name + nextTmp();
     }
     
-    my_btscope = btscopes[getLoc(p)];
     asgVar = trueCont;
     if(varPresent){
         asgVar = muBlock([ muAssign(var, elem), trueCont]);
@@ -1386,7 +1367,7 @@ MuExp translatePatAsSetElem(p:(Pattern) `<Name name> : <Pattern pattern>`, bool 
         }
     }
     // TODO length check?
-    forAll_scope = my_btscope.enter+ "_NAMED_SET_ELM";
+    forAll_scope = setElemLabel(p, btscopes);
     code = muForAll(forAll_scope, elem, aset(elmType), prevSubject,
                     translatePat(p, elmType, elem, btscopes, 
                         muBlock([ muConInit(subject, muPrim("delete", aset(elmType), [aset(elmType), elmType], [prevSubject, elem], p.src)),
@@ -1394,15 +1375,9 @@ MuExp translatePatAsSetElem(p:(Pattern) `<Name name> : <Pattern pattern>`, bool 
                                 ]),            
                         muFail(forAll_scope)
                         ),
-                    muBlock([]));
-    //return code;
-    return redirect(code, my_btscope.enter, forAll_scope);
+                    falseCont);
+    return code;
 } 
-
-BTINFO getBTInfoSet(p:(Pattern) `<Type tp> <Name name> : <Pattern pattern>`,  BTSCOPE btscope, BTSCOPES btscopes){
-    <btscope, btscopes> = getBTInfo(pattern, btscope, btscopes);
-    return registerBTScope(p, btscope, btscopes);
-}
 
 MuExp translatePatAsSetElem(p:(Pattern) `<Type tp> <Name name> : <Pattern pattern>`, bool last, AType elmType, MuExp subject, MuExp prevSubject, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont) {
     loc fuid = topFunctionScope();
@@ -1414,13 +1389,6 @@ MuExp translatePatAsSetElem(p:(Pattern) `<Type tp> <Name name> : <Pattern patter
         var.name = var.name + nextTmp();
     }
     
-    my_btscope = btscopes[getLoc(p)];
-    
-    asgVar = muBlock([ muAssign(var, elem), trueCont]);
-    if(needsCheck){
-        asgVar =  muIf(muValueIsSubtypeOf(var, var.atype), asgVar);
-    }
-    
     asgVar = trueCont;
     if(varPresent){
         asgVar = muBlock([ muAssign(var, elem), trueCont]);
@@ -1429,7 +1397,7 @@ MuExp translatePatAsSetElem(p:(Pattern) `<Type tp> <Name name> : <Pattern patter
         }
     }
     // TODO length check?
-    forAll_scope = my_btscope.enter + "_NAMED_SET_ELM";
+    forAll_scope = setElemLabel(p, btscopes);
     code = muForAll(forAll_scope, elem, aset(elmType), prevSubject,
                     translatePat(p, elmType, elem, btscopes, 
                         muBlock([ muConInit(subject, muPrim("delete", aset(elmType), [aset(elmType), elmType], [prevSubject, elem], p.src)),
@@ -1437,30 +1405,9 @@ MuExp translatePatAsSetElem(p:(Pattern) `<Type tp> <Name name> : <Pattern patter
                                 ]),            
                         muFail(forAll_scope)
                         ),
-                    muBlock([]));
-    //return code;
-    return redirect(code, my_btscope.enter, forAll_scope);
+                    falseCont);
+    return code;
 }  
-
-BTINFO getBTInfoSet(p:(Pattern) `<Pattern expression> ( <{Pattern ","}* arguments> <KeywordArguments[Pattern] keywordArguments> )`, BTSCOPE btscope, BTSCOPES btscopes){ 
-    //return getBTInfo(p, btscope, btscopes);
-    enter1 = btscope.enter;
-    return getBTInfo(p, <enter1, enter1 + "_CONS_<consLabel(expression)>", enter1>, btscopes);
-}
-
-BTINFO getBTInfoSet(p:(Pattern) `[<{Pattern ","}* pats>]`, BTSCOPE btscope, BTSCOPES btscopes)
-    = getBTInfo(p, btscope, btscopes);
-    
-BTINFO getBTInfoSet(p:(Pattern) `{<{Pattern ","}* pats>}`, BTSCOPE btscope, BTSCOPES btscopes)
-    = getBTInfo(p, btscope, btscopes);
-    
-BTINFO getBTInfoSet(p:(Pattern) `\<<{Pattern ","}* pats>\>`, BTSCOPE btscope, BTSCOPES btscopes)
-    = getBTInfo(p, btscope, btscopes);
-
-default BTINFO getBTInfoSet(Pattern p, BTSCOPE btscope, BTSCOPES btscopes) {
-    enter1 = btscope.enter + nextTmp("_DFLT"); // nextTmp("_DFLT_SET_ELM");
-    return registerBTScope(p, <enter1, enter1, enter1>, btscopes);
-} 
 
 default MuExp translatePatAsSetElem(Pattern p, bool last, AType elmType, MuExp subject, MuExp prevSubject, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont) {
 
@@ -1474,19 +1421,16 @@ default MuExp translatePatAsSetElem(Pattern p, bool last, AType elmType, MuExp s
   } catch: {
         loc fuid = topFunctionScope();
         elem = muTmpIValue(nextTmp("elem"), fuid, elmType);
-        my_btscope = btscopes[getLoc(p)];
         // TODO length check?
-        forAll_scope = my_btscope.enter + nextTmp("_DFLT_SET_ELM");
+        forAll_scope = setElemLabel(p, btscopes);
         code = muForAll(forAll_scope, elem, aset(elmType), prevSubject,
                         translatePat(p, elmType, elem, btscopes, 
                             muBlock([ muConInit(subject, muPrim("delete", aset(elmType), [aset(elmType), elmType], [prevSubject, elem], p.src)),
                                       trueCont ]),            
                             muFail(forAll_scope, comment="default set elem")
                             ),
-                        falseCont //muBlock([])
-                      );
-        //return code;
-        return redirect(code, my_btscope.enter, forAll_scope);
+                        falseCont);
+        return code;
   }
 }
 
@@ -1666,7 +1610,6 @@ MuExp translateSetPat(p:(Pattern) `{<{Pattern ","}* _>}`, AType subjectType, MuE
    elmType = avalue();
    if(aset(tp) := subjectType && tp != avoid()) elmType = tp;
    typecheckNeeded = !asubtype(getType(p), subjectType);
-   my_btscope = btscopes[getLoc(p)];
    
    fixedLiterals = [];                  // constant elements in the set pattern
    list[Pattern] toBeMatchedPats = [];  // the list of patterns that will ultimately be matched
@@ -1694,8 +1637,8 @@ MuExp translateSetPat(p:(Pattern) `{<{Pattern ","}* _>}`, AType subjectType, MuE
    
    MuExp setPatTrueCont =
         isEmpty(subjects) ? ( ( isEmpty(fixedLiterals) && isEmpty(fixedVars) && isEmpty(fixedMultiVars) )
-                            ? muIfExp(muEqualNativeInt(muSize(subject, aset(avalue())), muCon(0)), trueCont,  muFail(getFail(my_btscope), comment="set pat1"))
-                            : muIfExp(muEqualNativeInt(muSize(subject_minus_fixed, aset(avalue())), muCon(0)), trueCont, muFail(getFail(my_btscope), comment="set pat2"))
+                            ? muIfExp(muEqualNativeInt(muSize(subject, aset(avalue())), muCon(0)), trueCont,  falseCont)
+                            : muIfExp(muEqualNativeInt(muSize(subject_minus_fixed, aset(avalue())), muCon(0)), trueCont, falseCont)
                             )
                           : muIfExp(muEqualNativeInt(muSize(subjects[-1], aset(avalue())), muCon(0)), trueCont,  failBefore(toBeMatchedPats, size(toBeMatchedPats), btscopes, falseCont, comment="set pat3"))
                           ;
@@ -1717,7 +1660,7 @@ MuExp translateSetPat(p:(Pattern) `{<{Pattern ","}* _>}`, AType subjectType, MuE
                           muIfElse(muPrim("subset", aset(elmType), [aset(elmType), aset(elmType)], [fixed, subject], p.src),
                                    muBlock([ *(leftMostVar <= 0 ? [muAssign(subject, subject_minus_fixed)] : [muConInit(subjects[leftMostVar-1], subject)]),
                                              setPatTrueCont]),
-                                   muFail(getFail(my_btscope), comment="set pat5"))
+                                   falseCont)
                         ]);
    }
    //iprintln(block);
@@ -1730,21 +1673,18 @@ MuExp translateSetPat(p:(Pattern) `{<{Pattern ","}* _>}`, AType subjectType, MuE
                                        : [ block ])
                    ,  *[] //*( noSequentialExit(block) ? [] : [falseCont] )
                        ]);
-    //code = muExists(getEnter(p, btscopes)+"_outer", code);
     return code;
 }
 
 // ==== tuple pattern =========================================================
 
-// ---- getBTInfo
+// ---- backtracking scopes
 
-BTINFO getBTInfo(p:(Pattern) `\<<{Pattern ","}* pats>\>`, BTSCOPE btscope, BTSCOPES btscopes) {
-    enterTuple = "<btscope.enter>_TUPLE";
-    BTSCOPE btscopeLast =  <enterTuple, enterTuple, btscope.resume>;
-    for(pat <- pats){
-        <btscopeLast, btscopes> = getBTInfo(pat, btscopeLast, btscopes);
-    }
-    return registerBTScope(p, <enterTuple, btscopeLast.resume, btscope.resume>, btscopes);
+BTSCOPES addBTScopes(p:(Pattern) `\<<{Pattern ","}* pats>\>`, str enter, BTSCOPES btscopes) {
+    lpats = [pat | pat <- pats];
+    enterTuple = "<enter>_TUPLE";
+    btscopes = addBTScopesSeq(lpats, enterTuple, btscopes);
+    return setBTScope(p, enterTuple, getResume(lpats, btscopes), btscopes);
 }
 
 // ---- translate tuple pattern
@@ -1764,9 +1704,8 @@ MuExp translatePat(p:(Pattern) `\<<{Pattern ","}* pats>\>`, AType subjectType, M
     
     body = trueCont;
     for(int i <- reverse(index(lpats))){
-        body = translatePat(lpats[i], elmTypes[i], muSubscript(subject, subjectType, muCon(i)), btscopes, body, failBefore(lpats, i, btscopes, falseCont, failLabel=getFail(p, btscopes)));
+        body = translatePat(lpats[i], elmTypes[i], muSubscript(subject, subjectType, muCon(i)), btscopes, body, failBefore(lpats, i, btscopes, falseCont));
     }
-    body = muExists(getEnter(p, btscopes), body);
     code = [ muConInit(subject, subjectExp), muIfElse(muHasTypeAndArity(patType, size(lpats), subject), body, falseCont)];
     return muBlock(code);
 }
@@ -1805,44 +1744,22 @@ MuExp translatePat(p:(Pattern) `\<<{Pattern ","}* pats>\>`, AType subjectType, M
 //        |                                                    |
 //        +----------------------------------------------------+    
 
-// ---- getBTInfo 
+// ---- backtracking scopes
 
-BTINFO getBTInfo(p:(Pattern) `[<{Pattern ","}* pats>]`,  BTSCOPE btscope, BTSCOPES btscopes){
-    enterList = "<btscope.enter>_LIST";
-    BTSCOPE btscopeLast = <enterList, btscope.resume, btscope.resume>;
-    for(pat <- pats){
-        <btscopeLast, btscopes> = getBTInfoList(pat, btscopeLast, btscopes);
-    }
-    return registerBTScope(p, <enterList, btscopeLast.resume, btscope.resume>, btscopes);
+BTSCOPES addBTScopes(p:(Pattern) `[<{Pattern ","}* pats>]`, str enter, BTSCOPES btscopes){
+    lpats = [pat | pat <- pats];
+    enterList = "<enter>_LIST";
+    btscopes = addBTScopesSeq(lpats, enterList, btscopes, add=addBTScopesListElem);
+    return setBTScope(p, enterList, getResume(lpats, btscopes), btscopes);
 }
+
+BTSCOPES addBTScopesListElem(Pattern p, str enter, BTSCOPES btscopes)
+    = isMultiVar(p) ? setLoop(p, enter + varSuffix(p), btscopes) : addBTScopes(p, enter, btscopes);
 
 str nameSuffix(str s, Tree name){
     sname = "<name>";
-    return isWildCard(sname) ? "_<s><nextTmp(sname)>" : "_<s><unescapeAndStandardize(sname)>";
+    return isWildCard(sname) ? "_<s>" : "_<s><unescapeAndStandardize(sname)>";
 }
-
-BTINFO getBTInfoList(p:(Pattern) `<QualifiedName name>`, BTSCOPE btscope, BTSCOPES btscopes){
-    btscope.enter += nameSuffix("VAR", name);
-    return registerBTScope(p, btscope, btscopes);
-}    
-BTINFO getBTInfoList(p:(Pattern) `<Type tp> <Name name>`, BTSCOPE btscope, BTSCOPES btscopes) {
-    btscope.enter += nameSuffix("VAR", name);
-    return registerBTScope(p, btscope, btscopes);
-}
-    
-BTINFO getBTInfoList(p:(Pattern) `<Literal lit>`, BTSCOPE btscope, BTSCOPES btscopes)
-    = registerBTScope(p, btscope, btscopes);
-
-BTINFO getBTInfoList(p:(Pattern) `<QualifiedName name>*`, BTSCOPE btscope, BTSCOPES btscopes)
-    = registerLoop(p, nameSuffix("MVAR", name), btscope, btscopes);
-
-BTINFO getBTInfoList(p:(Pattern) `*<Name name>`, BTSCOPE btscope, BTSCOPES btscopes)
-    = registerLoop(p, nameSuffix("MVAR", name), btscope, btscopes);
-
-BTINFO getBTInfoList(p:(Pattern) `*<Type tp> <Name name>`, BTSCOPE btscope, BTSCOPES btscopes)
-    = registerLoop(p, nameSuffix("MVAR", name), btscope, btscopes);
-
-default BTINFO getBTInfoList(Pattern p, BTSCOPE btscope, BTSCOPES btscopes) = getBTInfo(p, btscope, btscopes);  
 
 // ---- translate list pattern
 
@@ -1877,7 +1794,7 @@ MuExp translateListPat(p:(Pattern) `[<{Pattern ","}* pats>]`, AType subjectType,
     for(i <- reverse(index(lpats))){
         trueCont = translatePatAsListElem(lpats[i], lookahead[i], subjectType, subject, sublen, cursor, i, btscopes, 
                                                     trueCont, 
-                                                    failBefore(lpats, i, btscopes, falseCont, failLabel=getFail(p, btscopes)),
+                                                    failBefore(lpats, i, btscopes, falseCont),
                                                     restore=restore);
     }
     
@@ -1998,11 +1915,12 @@ MuExp translatePatAsListElem(p:(Pattern) `<Type tp> <Name name>`, Lookahead look
 
 MuExp translatePatAsListElem(p:(Pattern) `<Literal lit>`, Lookahead lookahead, AType subjectType, MuExp subject, MuExp sublen, MuExp cursor, int posInPat, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont, MuExp restore=muBlock([])) {
     if(lit is regExp){
-        return translateRegExpLiteral(lit.regExpLiteral, subjectType, muSubscript(subject, subjectType, cursor), btscopes, 
-               muBlock([ muIncNativeInt(cursor, muCon(1)), 
-                         trueCont
-                        ]),
-               falseCont);
+        startcursor = muTmpInt(nextTmp("<cursor.name>_start"), topFunctionScope());
+        return muBlock([ muConInit(startcursor, cursor),
+                         translateRegExpLiteral(lit.regExpLiteral, muSubscript(subject, subjectType, startcursor), getEnter(p, btscopes), 
+                                                muBlock([ muAssign(cursor, muAddNativeInt(startcursor, muCon(1))), trueCont ]),
+                                                falseCont)
+                       ]);
     }
  
     return muIfElse(muAndNativeBool(muLessNativeInt(cursor, sublen), muEqual(translate(lit), muSubscript(subject, subjectType, cursor))), 
@@ -2079,27 +1997,26 @@ MuExp translateMultiVarAsListElem(MuExp var, bool isDefinition, Lookahead lookah
         } else {
            code = muBlock([ muConInit(startcursor, cursor),
                             muConInit(len, muSubNativeInt(muSubNativeInt(sublen, startcursor), muCon(lookahead.nElem))),   
-                            muConInit(prevlen, muSize(var, subjectType)),
-                            muIfElse(muGreaterEqNativeInt(len, prevlen), 
-                                 muIfElse(muIsInitialized(var),
-                                          muIf(muEqual(var, muSubList(subject, startcursor, prevlen)),
-                                               muBlock([ muAssign(cursor, muAddNativeInt(startcursor, prevlen)),
-                                                         trueCont
-                                                       ])),
-                                          muBlock([ muAssign(var, muSubList(subject, startcursor, prevlen)),
-                                                    muAssign(cursor, muAddNativeInt(startcursor, prevlen)),
-                                                    trueCont
-                                                  ]))
-                                 , falseCont // <<<<
-                                 )
-                             , falseCont    // <<<<     
+                            muConInit(prevlen, muSize(var, alist(avalue()))),
+                            muExists(enter,
+                                muIf(muGreaterEqNativeInt(len, prevlen), 
+                                     muIfElse(muIsInitialized(var),
+                                              muIf(muEqual(var, muSubList(subject, startcursor, prevlen)),
+                                                   muBlock([ muAssign(cursor, muAddNativeInt(startcursor, prevlen)),
+                                                             trueCont
+                                                           ])),
+                                              muBlock([ muAssign(var, muSubList(subject, startcursor, prevlen)),
+                                                        muAssign(cursor, muAddNativeInt(startcursor, prevlen)),
+                                                        trueCont
+                                                      ])))),
+                            falseCont   // There are no other values to try when a following element fails
                           ]);
         }
    }
     if(needsCheck){
-        code = muIf(muValueIsComparable(subject, var.atype), code);
+        code = muIfElse(muValueIsComparable(subject, var.atype), code, falseCont);
     }
-    return muExists(enter, code); 
+    return code;
 }
 
 default MuExp translatePatAsListElem(Pattern p, Lookahead lookahead, AType subjectType, MuExp subject, MuExp sublen, MuExp cursor, int posInPat, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont, MuExp restore=muBlock([])) {
@@ -2111,34 +2028,26 @@ default MuExp translatePatAsListElem(Pattern p, Lookahead lookahead, AType subje
                         , falseCont // <<<<
                         );                            
     } catch: {
-        if(p is descendant){
-            // Make sure to undo cursor updates
-            // -2 is ok since p matches at least 1 element (it cannot be a multivar)
-            first = true;
-            minus_two_delta = -2 * 1;
-            trueCont = top-down-break visit(trueCont) { 
-                case muForAll( _, _, _, muDescendantMatchIterator(_, _), _, _): {if(first) { first = false; fail;}} // skip nested descandants
-                // case muForAny( _, _, _, muDescendantMatchIterator(_, _), _, _): {if(first) { first = false; fail;}} // skip nested descandants
-                case muBlock([muIncNativeInt(_, muCon(minus_two_delta)), muFail(_)]): {;}    // prevent cascading insertion of decrement ??TOD -2 => -2*delta
-                case mf: muFail(_) => muBlock([muIncNativeInt(cursor, muCon(minus_two_delta)), mf]) 
-            };
+        if(!isEmpty(getResume(p, btscopes))){
+            // Elements that follow p have moved the cursor when the next solution of p is tried
+            startcursor = muTmpInt(nextTmp("<cursor.name>_start"), topFunctionScope());
+            return muBlock([ muConInit(startcursor, cursor),
+                             translatePat(p, getListElementType(subjectType), muSubscript(subject, subjectType, startcursor), btscopes, 
+                                          muValueBlock(avalue(), [ muAssign(cursor, muAddNativeInt(startcursor, muCon(1))), trueCont ]), 
+                                          falseCont, restore=restore)
+                           ]);
         }
-        
-        
-  
         return translatePat(p, getListElementType(subjectType), muSubscript(subject, subjectType, cursor), btscopes, 
                                muValueBlock(avalue(), [ muIncNativeInt(cursor, muCon(1)), trueCont]), 
-                               falseCont, restore=muBlock([restore,muAssign(cursor, muCon(posInPat))])
+                               falseCont, restore=restore
                            );
    }
 }
 
 // -- variable becomes pattern ---------------------------------------
 
-BTINFO getBTInfo(p:(Pattern) `<Name name> : <Pattern pattern>`,  BTSCOPE btscope, BTSCOPES btscopes) {
-    <btscope1, btscopes1> = getBTInfo(pattern, btscope, btscopes);
-    return registerBTScope(p, btscope1, btscopes1);
-}
+BTSCOPES addBTScopes(p:(Pattern) `<Name _> : <Pattern pattern>`, str enter, BTSCOPES btscopes)
+    = copyBTScope(p, pattern, addBTScopes(pattern, enter, btscopes));
 
 MuExp translatePat(p:(Pattern) `<Name name> : <Pattern pattern>`, AType subjectType, MuExp subjectExp, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont, bool subjectAssigned=false, MuExp restore=muBlock([])) {
     if(subjectAssigned){
@@ -2152,10 +2061,8 @@ MuExp translatePat(p:(Pattern) `<Name name> : <Pattern pattern>`, AType subjectT
 
 // -- as type pattern ------------------------------------------------
 
-BTINFO getBTInfo(p:(Pattern) `[ <Type tp> ] <Pattern argument>`,  BTSCOPE btscope, BTSCOPES btscopes) {
-    <btscope1, btscopes1> = getBTInfo(argument, btscope, btscopes);
-    return registerBTScope(p, btscope1, btscopes1);
-}
+BTSCOPES addBTScopes(p:(Pattern) `[ <Type _> ] <Pattern argument>`, str enter, BTSCOPES btscopes)
+    = copyBTScope(p, argument, addBTScopes(argument, enter, btscopes));
 
 MuExp translatePat(p:(Pattern) `[ <Type tp> ] <Pattern argument>`, AType subjectType, MuExp subjectExp, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont, bool subjectAssigned=false, MuExp restore=muBlock([])) =
     muIfElse(muValueIsSubtypeOf(subjectExp, translateType(tp)), 
@@ -2164,18 +2071,15 @@ MuExp translatePat(p:(Pattern) `[ <Type tp> ] <Pattern argument>`, AType subject
 
 // -- descendant pattern ---------------------------------------------
 
-BTINFO getBTInfo(p:(Pattern) `/ <Pattern pattern>`,  BTSCOPE btscope, BTSCOPES btscopes) {
-    enter_desc = "<btscope.enter>_DESC<getLoc(p).offset>";
+BTSCOPES addBTScopes(p:(Pattern) `/ <Pattern pattern>`, str enter, BTSCOPES btscopes) {
+    enterDesc = "<enter>_DESC<getLoc(p).offset>";
     if((Pattern) `! <Pattern antiPattern>` := pattern){
-        // `/!P` is translated as `!(/P)` (see translatePat): P is matched against each descendant
-        // (a failure of P tries the next descendant) and `/!P` has at most one solution:
-        // resuming it fails to the enclosing scope
-        <_, btscopes1> = getBTInfo(antiPattern, <enter_desc, enter_desc, enter_desc>, btscopes);
-        <_, btscopes1> = registerBTScope(pattern, <enter_desc, enter_desc, enter_desc>, btscopes1);
-        return registerBTScope(p, <enter_desc, btscope.resume, btscope.resume>, btscopes1);
+        // `/!P` is translated as `!(/P)` (see translatePat) and has at most one solution
+        return setBTScope(p, enterDesc, "", addBTScopes(antiPattern, enterDesc, btscopes));
     }
-    <pat_btscope, btscopes1> = getBTInfo(pattern, <enter_desc, enter_desc, enter_desc>, btscopes);
-    return registerBTScope(p, <enter_desc, pat_btscope.resume, btscope.resume>, btscopes1);
+    btscopes = addBTScopes(pattern, enterDesc, btscopes);
+    // When pattern has no more solutions, try the next descendant
+    return setBTScope(p, enterDesc, getResume([pattern], btscopes, noResume=enterDesc), btscopes);
 }
 
 MuExp translatePat(p:(Pattern) `/ <Pattern pattern>`, AType subjectType, MuExp subjectExp, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont,  bool subjectAssigned=false, MuExp restore=muBlock([])){
@@ -2192,7 +2096,7 @@ MuExp translatePat(p:(Pattern) `/ <Pattern pattern>`, AType subjectType, MuExp s
 
 // Succeed (trueCont) for every descendant of subjectExp that matches pattern; falseCont when there are no (more) descendants
 MuExp translateDescendant(Pattern p, Pattern pattern, AType subjectType, MuExp subjectExp, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont, MuExp restore){
-	desc_btscope = btscopes[getLoc(p)];
+	enterDesc = getEnter(p, btscopes);
 	concreteMatch = concreteTraversalAllowed(pattern, subjectType);
 
 	reachable_syms = { avalue() };
@@ -2209,7 +2113,7 @@ MuExp translateDescendant(Pattern p, Pattern pattern, AType subjectType, MuExp s
   
     patType = getType(pattern);
  
-    myFail = muFail(desc_btscope.enter);  // try the next descendant
+    myFail = muFail(enterDesc);  // try the next descendant
 
     body = translatePat(pattern, avalue(), elem, btscopes, trueCont, myFail, restore=restore);
 
@@ -2217,7 +2121,7 @@ MuExp translateDescendant(Pattern p, Pattern pattern, AType subjectType, MuExp s
         body = muIfElse(muValueIsComparable(elem, patType), body, myFail);
     }
 
-    return muForAll(desc_btscope.enter, elem, aset(elmType), muDescendantMatchIterator(subjectExp, descriptor), body, falseCont);
+    return muForAll(enterDesc, elem, aset(elmType), muDescendantMatchIterator(subjectExp, descriptor), body, falseCont);
 }
 
 // Is  a pattern a concretePattern?
@@ -2243,25 +2147,20 @@ bool concreteTraversalAllowed(Pattern pattern, AType subjectType) =
 // so it behaves as a backtrack-free pattern in its enclosing scope. P gets its own scope (see antiLabel),
 // so that all its (internal) backtracking ends inside that scope.
 
-str antiLabel(Pattern p, BTSCOPE btscope) = "<btscope.enter>_ANTI<getLoc(p).offset>";
+str antiLabel(Pattern p, str enter) = "<enter>_ANTI<getLoc(p).offset>";
 
-BTINFO getBTInfo(p:(Pattern) `! <Pattern pattern>`,  BTSCOPE btscope, BTSCOPES btscopes) {
-    enterAnti = antiLabel(p, btscope);
-    <_, btscopes1> = getBTInfo(pattern, <enterAnti, enterAnti, enterAnti>, btscopes);
-    return registerBTScope(p, btscope, btscopes1);
-}
+BTSCOPES addBTScopes(p:(Pattern) `! <Pattern pattern>`, str enter, BTSCOPES btscopes)
+    = setBTScope(p, enter, "", addBTScopes(pattern, antiLabel(p, enter), btscopes));
 
 MuExp translatePat(p:(Pattern) `! <Pattern pattern>`, AType subjectType, MuExp subjectExp, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont, bool subjectAssigned=false, MuExp restore=muBlock([])){
-    enterAnti = antiLabel(p, btscopes[getLoc(p)]);
+    enterAnti = antiLabel(p, getEnter(p, btscopes));
     matchesPattern = muExists(enterAnti, translatePat(pattern, subjectType, subjectExp, btscopes, muSucceed(enterAnti), muFail(enterAnti), subjectAssigned=subjectAssigned, restore=restore));
     return muIfExp(matchesPattern, falseCont, trueCont);
 }
 // -- typed variable becomes pattern ---------------------------------
 
-BTINFO getBTInfo(p:(Pattern) `<Type tp> <Name name> : <Pattern pattern>`, BTSCOPE btscope, BTSCOPES btscopes) {
-        <btscope1, btscopes1> = getBTInfo(pattern, btscope, btscopes);
-        return registerBTScope(p, btscope1, btscopes1);
-}
+BTSCOPES addBTScopes(p:(Pattern) `<Type _> <Name _> : <Pattern pattern>`, str enter, BTSCOPES btscopes)
+    = copyBTScope(p, pattern, addBTScopes(pattern, enter, btscopes));
 
 MuExp translatePat(p:(Pattern) `<Type tp> <Name name> : <Pattern pattern>`, AType subjectType, MuExp subjectExp, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont, bool subjectAssigned=false, MuExp restore=muBlock([])) {
     trType = translateType(tp);
@@ -2289,9 +2188,6 @@ MuExp translatePat(p:(Pattern) `<Concrete con>`, AType subjectType, MuExp subjec
 } 
 
 // -- default rule for pattern ---------------------------------------
-
-default BTINFO getBTInfo(Pattern p, BTSCOPE btscope, BTSCOPES btscopes)
-    = registerBTScope(p, btscope, btscopes);
 
 default MuExp translatePat(Pattern p, AType subjectType,  MuExp subjectExp, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont, bool subjectAssigned=false, MuExp restore=muBlock([])) { 
     //iprintln(p);

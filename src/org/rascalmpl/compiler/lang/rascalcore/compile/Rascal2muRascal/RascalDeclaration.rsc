@@ -269,13 +269,13 @@ public void translateFunctionDeclaration(FunctionDeclaration fd){
       lrel[str name, AType atype, MuExp defaultExp]  kwps = translateKeywordParameters(fd.signature.parameters);
       
       formalsList = [ft | ft <- fd.signature.parameters.formals.formals];
-      my_btscopes = getBTScopesParams(formalsList, fname);
+      my_btscopes = addBTScopesSeq(formalsList, fname, ());
       mubody = muBlock([]);
       if(ttags["javaClass"]?){
          params = [ muVar(ftype.formals[i].alabel, funId, i, ftype.formals[i], formalId()) | i <- [ 0 .. nformals] ];
          mubody = muReturn1(resultType, muCallJava("<fd.signature.name>", ttags["javaClass"], ftype, params, funId));
       } else if(fd is \default){ // function declaration with statements
-                enterFailScope(fname, getResumeParams(formalsList, fname, my_btscopes));
+                enterFailScope(fname, getResume(formalsList, my_btscopes, noResume=fname));
                 body_code = [ translate(stat) | stat <- fd.body.statements ];
                 leaveFailScope();
                 if(isVoidAType(ftype.ret)) body_code += muReturn0();
@@ -488,14 +488,14 @@ public tuple[list[MuExp] formalVars, MuExp funBody] translateFunction(str fname,
      //iprintln(when_body);
      if(!isEmpty(when_conditions)){
         addReturn = true;
-        my_btscopes = getBTScopesAnd(when_conditions, fname, my_btscopes); 
+        my_btscopes = addBTScopesSeq(normalizeAnd(when_conditions), fname, my_btscopes); 
         //iprintln(my_btscopes);
-        when_body = translateAndConds(my_btscopes, when_conditions, when_body, muFailReturn(ftype));
+        when_body = translateAndConds(my_btscopes, when_conditions, when_body, failBefore(formalsList, size(formalsList), my_btscopes, muFailReturn(ftype)));
      }
      //iprintln(when_body);
      enterSignatureSection();
      params_when_body = ( when_body
-                        | translatePat(formalsList[i], getType(formalsList[i]), formalVars[i], my_btscopes, it, muFailReturn(ftype), subjectAssigned=hasParameterName(formalsList, i) )
+                        | translatePat(formalsList[i], getType(formalsList[i]), formalVars[i], my_btscopes, it, failBefore(formalsList, i, my_btscopes, muFailReturn(ftype)), subjectAssigned=hasParameterName(formalsList, i) )
                         | i <- reverse(index(formalsList)));
      if(!isEmpty(parameters)){
         // Bind the type parameters in the formals before matching the formal patterns.

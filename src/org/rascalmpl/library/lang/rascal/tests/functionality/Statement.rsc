@@ -306,6 +306,45 @@ int failNestedFunction(list[int] l) { int n = 0; int f([*int _, *int _]) { n += 
 
 test bool failNestedFunction1() = failNestedFunction([1,2]) == 3;
 
+// a constant pattern has one solution: fail continues after it
+
+int failConstantTuple(value v) { int n = 0; if(<1,2> := v) { n += 1; fail; } else n += 10; return n; }
+test bool failConstantTuple1() = failConstantTuple(<1,2>) == 11;
+test bool failConstantTuple2() = failConstantTuple(<1,3>) == 10;
+
+int failConstantTupleCase(value v) { int n = 0; switch(v) { case <1,2>: { n += 1; fail; } case <int _, int _>: n += 10; } return n; }
+test bool failConstantTupleCase1() = failConstantTupleCase(<1,2>) == 11;
+
+int failConstantTupleFormal(<1,2>) { fail; }
+default int failConstantTupleFormal(value _) = 7;
+test bool failConstantTupleFormal1() = failConstantTupleFormal(<1,2>) == 7;
+
+// each alternative of || is a solution
+
+int failOr(bool a, bool b) { int n = 0; if(a || b) { n += 1; fail; } else n += 100; return n; }
+test bool failOr1() = failOr(true, true) == 102;
+test bool failOr2() = failOr(false, true) == 101;
+test bool failOr3() = failOr(false, false) == 100;
+
+int failOrList(bool a, bool b, list[int] l) { int n = 0; if(a || b, [*int _, *int _] := l) { n += 1; fail; } else n += 100; return n; }
+test bool failOrList1() = failOrList(true, true, [1]) == 104;
+test bool failOrList2() = failOrList(false, true, [1]) == 102;
+
+int failListOr(list[int] l, bool b) { int n = 0; if([*int _, *int _] := l || b) { n += 1; fail; } else n += 100; return n; }
+test bool failListOr1() = failListOr([1,2], true) == 104;
+
+int failSetElement(set[list[int]] s) { int n = 0; if({[int _, int _], *list[int] _} := s) { n += 1; fail; } return n; }
+test bool failSetElement1() = failSetElement({[1,2],[3,4],[5]}) == 2;
+
+int failSetDescendant(set[value] s) { int n = 0; if({/int a, *value _} := s) { n += a; fail; } return n; }
+test bool failSetDescendant1() = failSetDescendant({[1,2],3}) == 6;
+
+int failRegExp(str s) { int n = 0; if(/<w:[a-z]>/ := s) { n += 1; fail; } return n; }
+test bool failRegExp1() = failRegExp("abc") == 3;
+
+int failRegExpList(list[str] l) { int n = 0; if([*str _, /<w:[a-z]>/, *str z] := l) { n += 1; fail; } return n; }
+test bool failRegExpList1() = failRegExpList(["ab","c"]) == 3;
+
 test bool labelledForContinue(){
   res = "";
   next_fun:

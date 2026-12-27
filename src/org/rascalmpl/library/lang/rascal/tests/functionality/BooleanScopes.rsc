@@ -1,5 +1,7 @@
 module lang::rascal::tests::functionality::BooleanScopes
 
+import List;
+
 // Combinations of boolean operators, where the operands contain patterns that may have to backtrack.
 // A negated match, a negation, any and all have at most one solution: a failure after them
 // resumes what precedes them.
@@ -97,3 +99,169 @@ test bool whenVariableInComprehensionResult() = whenAdd([1,2], 10) == [11,12];
 test bool whenListVariableInBodyPattern() = whenPrefix([1,2,3], [1,2]) && !whenPrefix([1,2,3], [1,3]);
 test bool whenVariableRepeatedInConditions() = whenRepeated(4) == 4;
 test bool whenVariableInLaterCondition() = whenGuard(3) == 4 && whenGuard(2) == 0;
+
+// ---- when conditions and formals that have to resume a preceding formal
+
+int whenResumesFormal([*int x, *int y]) = size(x) when size(x) > size(y);
+default int whenResumesFormal(list[int] _) = -1;
+
+test bool whenResumesFormal1() = whenResumesFormal([1,2]) == 2 && whenResumesFormal([]) == -1;
+
+int whenResumesSetFormal({int a, *int _}) = a when a > 2;
+default int whenResumesSetFormal(set[int] _) = -1;
+
+test bool whenResumesSetFormal1() = whenResumesSetFormal({1,2,3}) == 3 && whenResumesSetFormal({1,2}) == -1;
+
+int formalResumesFormal([*int _, int x, *int _], x) = x;
+default int formalResumesFormal(list[int] _, int _) = -1;
+
+test bool formalResumesFormal1() = formalResumesFormal([1,2,3], 2) == 2 && formalResumesFormal([1], 5) == -1;
+
+// ---- || with patterns that fail
+
+bool orTuples(value v) = (<int _, 3> := v) || (<int _, 4> := v);
+test bool orTuples1() = orTuples(<1,3>) && orTuples(<1,4>) && !orTuples(<1,5>) && !orTuples(3);
+test bool orTuples2() = [1 | (<int _, 3> := v) || (<int _, 4> := v)] == [1] when value v := <1,4>;
+
+bool orSets(set[int] v) = ({int _, 3} := v) || ({int _, 4} := v);
+test bool orSets1() = orSets({1,3}) && orSets({1,4}) && !orSets({1,5});
+
+// ---- negated conjunction and disjunction
+
+bool notAnd(list[int] l) = !([*int x, *int y] := l && size(x) == size(y));
+test bool notAnd1() = !notAnd([1,2]) && notAnd([1]);
+
+bool notOr(list[int] l) = !([*int _, 2] := l || [*int _, 3] := l);
+test bool notOr1() = !notOr([1,2]) && !notOr([3]) && notOr([1]);
+
+// ---- conditional expression as condition
+
+int conditionalAsCondition(bool b) { if(b ? false : true) return 1; else return 0; }
+test bool conditionalAsCondition1() = conditionalAsCondition(true) == 0 && conditionalAsCondition(false) == 1;
+
+int matchInConditional(list[int] l) { if((l == [] ? true : [*int _, 2] := l)) return 1; else return 10; }
+test bool matchInConditional1() = matchInConditional([]) == 1 && matchInConditional([1,2]) == 1 && matchInConditional([1,3]) == 10;
+
+// ---- regular expressions
+
+test bool regExpResumes1() = /<w:[a-z]>/ := "abc" && w == "b";
+test bool regExpResumes2() = !(/<w:[a-z]>/ := "ac" && w == "b");
+test bool regExpResumes3() = any(/<w:[ab]>/ <- ["ab"], w == "b");
+
+// ---- nested list after a list variable
+
+int nestedList(list[list[int]] l) = size(x) when [*list[int] _, [*int x, int _], [int y]] := l, y == 9;
+default int nestedList(list[list[int]] _) = -1;
+test bool nestedList1() = nestedList([[0],[1],[2,3],[9]]) == 1;
+
+// ---- the same list variable in several patterns
+
+bool sameListVar(list[int] a, list[int] b) = ([*int x, *int _] := a) && ([*x, 7] := b);
+test bool sameListVar1() = sameListVar([1,2], [1,7]) && sameListVar([1,2], [7]) && !sameListVar([1,2], [2,7]);
+
+int failSameListVar(list[int] a, list[int] b) { int n = 0; if([*int x, *int _] := a, [*x, *int _] := b) { n += 1; fail; } return n; }
+test bool failSameListVar1() = failSameListVar([1,2], [1,2]) == 3;
+test bool failSameListVar2() = failSameListVar([1,2], [1,3]) == 2;
+
+test bool sameListVarNested() = [<[*int x, 1], 2>, [*x, 3]] := [<[5,1], 2>, [5,3]] && x == [5];
+
+
+// ---- generators with a pattern that may have several solutions
+
+@ignoreInterpreter{`all` fails for a generator with a regular expression}
+test bool allRegExpGenerator1() = all(/^[a-z]+$/ <- ["ab", "c"]);
+@ignoreInterpreter{`all` fails for a generator with a regular expression}
+test bool allRegExpGenerator2() = all(/<w:[a-z]>/ <- ["ab", "c"], w != "d") && !all(/<w:[a-z]>/ <- ["ab", "c"], w != "b");
+
+int regExpGeneratorInConditional(list[str] l) = (/[a-z]/ <- l) ? 1 : 2;
+test bool regExpGeneratorInConditional1() = regExpGeneratorInConditional(["1", "ab"]) == 1 && regExpGeneratorInConditional(["1"]) == 2;
+
+int listGeneratorInConditional(list[list[int]] l) = ([*int x, *int _] <- l) ? size(x) : -1;
+@ignoreInterpreter{Variables of a generator are not visible in a conditional expression}
+test bool listGeneratorInConditional1() = listGeneratorInConditional([[1,2], [2,3,0]]) == 0 && listGeneratorInConditional([]) == -1;
+
+// ---- an element that does not match the pattern of a generator makes `all` false
+
+test bool allNoMatch1() = !all(1 <- [1,2]);
+@ignoreInterpreter{`all` skips elements that do not match before the first one that does}
+test bool allNoMatch1a() = !all(1 <- [2,1]);
+test bool allNoMatch2() = all(1 <- [1,1]);
+test bool allNoMatch3() = !all(<1, int x> <- [<1,2>,<2,2>], x == 2);
+test bool allNoMatch4() = !all(/^[a-z]+$/ <- ["ab", "1"]);
+test bool allNoMatch5() = !all(int _ <- [1, "a"]);
+test bool allNoMatch6() = !all([*int x, 0] <- [[1,0],[2]], size(x) == 1);
+test bool allNoMatch7() = !all([*int x, *int _, 0] <- [[1,0],[2]], size(x) < 5);
+@ignoreInterpreter{`all` fails when a pattern has no more solutions}
+test bool allNoMatch8() = all([*int x, *int _, 0] <- [[1,0],[2,3,0]], size(x) < 3) && !all([*int x, *int _, 0] <- [[1,0],[2,3,0]], size(x) < 2);
+test bool allNoMatch9() = !all(int x <- [1,2], 1 <- [x]);
+test bool allNoMatch10() = !all(2 <- [1..4]) && !all(1 <- [1,3..6]);
+test bool allNoMatch11() = !!all(1 <- [1,2]) == false && (!all(1 <- [1,2])) == true;
+@ignoreInterpreter{`all` fails for a descendant pattern}
+test bool allNoMatch12() = !all(/b() <- trees()) && all(/b() <- [b(), f(b(), b())]) && !all(/g(int n) <- [f(g(1), g(2))], n < 2);
+test bool allNoMatch13() = !all({1, *int _} <- [{1,2},{2}]);
+test bool allNoMatch14() = !all((AB) `a` <- ([L] "aba").xs);
+@ignoreInterpreter{`all` fails for a generator with a concrete pattern}
+test bool allNoMatch15() = all((AB) `a` <- ([L] "aaa").xs);
+
+// ---- nested conditional expressions with concrete patterns
+
+int concreteInConditional(L x) = (L) `ab` := x ? 1 : (L) `ba` := x ? 2 : (L) `a<AB y>a` := x ? ("<y>" == "a" ? 3 : 4) : 5;
+test bool concreteInConditional1() = [concreteInConditional(x) | x <- [[L] "ab", [L] "ba", [L] "aaa", [L] "aba", [L] "bb"]] == [1, 2, 3, 4, 5];
+
+// ---- else-if chains with conditions that can fail at several places: the else part should not be copied to each of them
+
+data E = p(E l, E r) | q(E e, int n) | r(int n);
+
+int elseIfConstructors(E e) {
+  if(p(q(r(1), _), q(_, 2)) := e) return 1;
+  else if(p(q(_, 3), q(r(2), _)) := e) return 2;
+  else if(p(r(1), q(r(2), 3)) := e) return 3;
+  else if(q(q(r(4), 1), 5) := e) return 4;
+  else if(p(r(int x), r(int y)) := e) { if(x == y) return 5; else return 6; }
+  else return 7;
+}
+test bool elseIfConstructors1() = [elseIfConstructors(x) | x <- [p(q(r(1),0), q(r(0),2)), p(q(r(1),3), q(r(2),0)), p(r(1), q(r(2),3)), q(q(r(4),1),5), p(r(1),r(1)), p(r(1),r(2)), r(1)]] == [1,2,3,4,5,6,7];
+
+int elseIfAnd(int a, int b) {
+  int n = 0;
+  if(a == 1, b == 1 && a == b) n = 1; else if(a == 1 && b == 2 && a < b) n = 2; else if(a == 2, b == 1) n = 3; else n = 4;
+  return n * 10;
+}
+test bool elseIfAnd1() = [elseIfAnd(a, b) | <a, b> <- [<1,1>,<1,2>,<2,1>,<2,2>]] == [10,20,30,40];
+
+int elseIfConcrete(L x) { if((L) `ab` := x) return 1; else if((L) `ba` := x) return 2; else if((L) `a<AB _>a` := x) return 3; else return 4; }
+test bool elseIfConcrete1() = [elseIfConcrete(x) | x <- [[L] "ab", [L] "ba", [L] "aba", [L] "bb"]] == [1,2,3,4];
+
+int elseInLoop(list[int] l) { int n = 0; for(x <- l) { if(x > 1, x < 5) { if(x == 3) continue; n += x; } else { if(x == 9) break; n += 100; } } return n; }
+test bool elseInLoop1() = elseInLoop([1,2,3,4,9,1]) == 106;
+
+int failInElseIf(int a, int b) { int n = 0; X: if(a == 1, b == 1) { n += 1; if(n > 0) fail X; n += 10; } else { n += 100; } return n; }
+test bool failInElseIf1() = failInElseIf(1, 1) == 101 && failInElseIf(1, 2) == 100;
+
+str elseIfTemplate(int a, int b, E e) = "<if(a == 1, b == 1){>A<} else {><if(p(r(1), r(_)) := e){>B<} else {><if(a == 2 && b == 2){>C<} else {>D<}><}><}>";
+test bool elseIfTemplate1() = [elseIfTemplate(1,1,r(1)), elseIfTemplate(1,2,p(r(1),r(2))), elseIfTemplate(2,2,r(1)), elseIfTemplate(2,1,r(1))] == ["A","B","C","D"];
+
+// ---- nested conditional expressions with conditions that can fail at several places
+
+int nestedConditional(E e) = p(q(r(1), _), q(_, 2)) := e ? 1 : p(q(_, 3), q(r(2), _)) := e ? 2 : p(r(1), q(r(2), 3)) := e ? 3 : q(r(int n), _) := e ? n : 7;
+test bool nestedConditional1() = [nestedConditional(x) | x <- [p(q(r(1),0), q(r(0),2)), p(q(r(1),3), q(r(2),0)), p(r(1), q(r(2),3)), q(r(44),1), r(1)]] == [1,2,3,44,7];
+
+int conditionalInDefault(int a, int b = a > 0 && a < 5 ? a : 9, int d = r(int x) := r(b) ? x + 1 : 0) = b + d;
+test bool conditionalInDefault1() = conditionalInDefault(1) == 3 && conditionalInDefault(7) == 19 && conditionalInDefault(7, b = 1) == 3;
+
+test bool conditionalInComprehension1() = [x > 1 && x < 4 ? x : 0 | x <- [1..6]] == [0,2,3,0,0];
+
+value conditionalIsLazy(int a) = a != 0 && 10 / a > 2 ? 10 / a : "none";
+test bool conditionalIsLazy1() = conditionalIsLazy(0) == "none" && conditionalIsLazy(2) == 5 && conditionalIsLazy(9) == "none";
+
+// ---- loop conditions that need statements in the generated code
+
+test bool whileCondition1() { int i = 0; int n = 0; while(i > 2 && i < 100 ? false : true) { i += 1; if(i == 2) continue; n += 1; } return i == 3 && n == 2; }
+test bool whileCondition2() { int i = 0; l = while(any(x <- [1,2,3], x > i)) { i += 1; append i; } return l == [1,2,3]; }
+int whileCondition(int k) { int i = 0; while(any(x <- [1,2,3], x > i)) { i += 1; if(i == k) return 100; } return i; }
+test bool whileCondition3() = whileCondition(2) == 100 && whileCondition(7) == 3;
+
+test bool doCondition1() { int i = 0; do { i += 1; if(i >= 3) continue; } while(i > 0 && i < 3 ? true : false); return i == 3; }
+test bool doCondition2() { int i = 0; do { i += 1; if(i == 2) continue; if(i > 8) break; } while([*int _, 1] := [i, i / 4 + 1]); return i == 4; }
+@ignoreInterpreter{A do statement with `any` as condition stops too early}
+test bool doCondition3() { int i = 0; l = do { i += 1; append i; } while(any(x <- [1,2,3], x > i)); return l == [1,2,3]; }
