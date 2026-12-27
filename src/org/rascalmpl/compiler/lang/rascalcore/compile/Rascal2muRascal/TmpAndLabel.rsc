@@ -33,6 +33,7 @@ import ListRelation;
 import String;
 import lang::rascalcore::check::AType;
 import lang::rascalcore::check::ATypeUtils;
+import lang::rascalcore::check::NameUtils;
 import lang::rascal::\syntax::Rascal;
 import lang::rascalcore::compile::muRascal::AST;
 
@@ -55,6 +56,7 @@ public void resetTmpAndLabel(){
 	resetOrCounter();
 	functionScopes = [];
 	functionDeclarations = [];
+	failScopes = [[]];
     resetClosureCounter();
 }
 
@@ -133,50 +135,34 @@ void leaveLoop(){
   loops = tail(loops);
 }
 
-// labelled statements (if, while,
+// Fail scopes: the constructs that are a target for a `fail` statement (if, while, for, case, function).
+// - name:   the label (or function name) used in `fail name;`
+// - target: the muRascal label to fail to, in order to get the next match of that construct
+// A fail statement cannot leave a function, therefore each function (or closure) has its own list of fail scopes.
 
-private lrel[str label, str resume] labelledStats = [];               // *** state
+alias FailScopes = lrel[str name, str target];
 
-void initLabelledStats(){
-    labelledStats = [];
+private list[FailScopes] failScopes = [[]];               // *** state
+
+void enterFailScope(str name, str target){
+    failScopes[0] = <name, target> + failScopes[0];
 }
 
-void enterLabelled(Label label, str alt, str resume){
-    if(label is \default){
-        labelName = "<label.name>";
-        labelledStats = <labelName, resume> + labelledStats;
-    } else {
-        labelledStats = <alt, resume> + labelledStats;
-    }
+void enterFailScope(Label label, str alt, str target){
+    enterFailScope(label is \default ? prettyPrintName(label.name) : alt, target);
 }
 
-void enterLabelled(Label label, str alt){
-    if(label is \default){
-        labelName = "<label.name>";
-        labelledStats = <labelName, labelName> + labelledStats;
-    } else {
-        labelledStats = <alt, alt> + labelledStats;
-    }
+void leaveFailScope(){
+    failScopes[0] = tail(failScopes[0]);
 }
 
-void enterLabelled(str alt){
-    labelledStats = <alt, alt> + labelledStats;
-}
+// Target of `fail;`, or "" when there is none
+str getFailTarget() = isEmpty(failScopes[0]) ? "" : failScopes[0][0].target;
 
-void leaveLabelled(){
-    if(!isEmpty(labelledStats)){
-        labelledStats = tail(labelledStats);
-    }
-}
-
-tuple[bool,str] inLabelled(str label){
-    res = labelledStats[label];
-    return isEmpty(res) ? <false, ""> : <true, res[0]>;
-}
-
-tuple[bool, str] getLabelled(){
-    if(isEmpty(labelledStats)) return <false, "">;
-    return <true, labelledStats[0].resume>;
+// Target of `fail name;`, or "" when there is none
+str getFailTarget(str name){
+    targets = failScopes[0][name];
+    return isEmpty(targets) ? "" : targets[0];
 }
 
 str getLabel(Label label) =
@@ -219,7 +205,7 @@ private bool state_usingTypeParams = false;
 
 void enterFunctionDeclaration(loc src, bool useTypeParams){
     functionDeclarations = src + functionDeclarations;
-    initLabelledStats();
+    failScopes = [[], *failScopes];
     state_inSignatureSection = false;
     state_usingTypeParams = useTypeParams;
 }
@@ -238,6 +224,7 @@ void leaveSignatureSection() {
 void leaveFunctionDeclaration(){
     if(!isEmpty(functionDeclarations)){
         functionDeclarations = tail(functionDeclarations);
+        failScopes = tail(failScopes);
     }
     state_inSignatureSection = false;
 }

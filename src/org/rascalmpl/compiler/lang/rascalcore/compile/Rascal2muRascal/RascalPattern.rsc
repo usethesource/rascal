@@ -163,23 +163,6 @@ BTINFO getBTInfo(Tree t, str enter, BTSCOPES btscopes) = getBTInfo(t, <enter, en
 default BTINFO getBTInfo(Tree t, BTSCOPE btscope, BTSCOPES btscopes)
     = registerBTScope(t, btscope, btscopes);
 
-str getResume(BTSCOPES btscopes){
-    r2l_scopes = reverse(sort(domain(btscopes)));
-    resume = btscopes[r2l_scopes[-1]].resume;
-    for(l <- r2l_scopes){
-        btscope = btscopes[l];
-        resume = btscope.resume;
-        if(btscope.enter !=  btscope.resume){
-            return btscope.resume;
-        }
-    }
-    return resume;
-}
-
-bool haveEntered(str enter, BTSCOPES btscopes){
-    return enter in range(btscopes)<0>;
-}
-
 void pretty(BTSCOPES btscopes){
     sortedEntries = sort(domain(btscopes), 
             bool(loc a, loc b) { return a.offset < b.offset ||  a.offset == b.offset && a.length > b.length;});
@@ -2325,7 +2308,7 @@ BTINFO getBTInfo(p:(Pattern) `/ <Pattern pattern>`,  BTSCOPE btscope, BTSCOPES b
         return registerBTScope(p, <enter_desc, btscope.resume, btscope.resume>, btscopes1);
     }
     <pat_btscope, btscopes1> = getBTInfo(pattern, <enter_desc, enter_desc, enter_desc>, btscopes);
-    return registerBTScope(p, <enter_desc, enter_desc, btscope.resume>, btscopes1);
+    return registerBTScope(p, <enter_desc, pat_btscope.resume, btscope.resume>, btscopes1);
 }
 
 MuExp translatePat(p:(Pattern) `/ <Pattern pattern>`, AType subjectType, MuExp subjectExp, BTSCOPES btscopes, MuExp trueCont, MuExp falseCont,  bool subjectAssigned=false, MuExp restore=muBlock([])){

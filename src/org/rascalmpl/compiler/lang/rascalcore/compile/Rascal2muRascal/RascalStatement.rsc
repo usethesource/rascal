@@ -40,6 +40,7 @@ import util::Reflective;
 import lang::rascalcore::check::AType;
 //import lang::rascalcore::check::ATypeUtils;
 import lang::rascalcore::check::Fingerprint;
+import lang::rascalcore::check::NameUtils;
 import lang::rascalcore::check::BacktrackFree;
 
 import lang::rascalcore::compile::Rascal2muRascal::TmpAndLabel;
@@ -63,7 +64,7 @@ import lang::rascalcore::compile::util::Names;
 /*                  Translate statements                            */
 /********************************************************************/
 
-MuExp translateStats(Statement* statements, BTSCOPES btscopes) = muBlock([ translate(stat, btscopes) | stat <- statements ]);
+MuExp translateStats(Statement* statements) = muBlock([ translate(stat) | stat <- statements ]);
 
 // Normalize expression to statement
 
@@ -76,7 +77,7 @@ default MuExp toStat(MuExp exp) = exp;
 
 // -- assert statement -----------------------------------------------
 	
-MuExp translate(s: (Statement) `assert <Expression expression> ;`, BTSCOPES btscopes) {
+MuExp translate(s: (Statement) `assert <Expression expression> ;`) {
     if(assertsEnabled()){
        return muIfExp(translate(expression), 
                        muCon(true),
@@ -85,7 +86,7 @@ MuExp translate(s: (Statement) `assert <Expression expression> ;`, BTSCOPES btsc
     return muCon(true);
 }    
 
-MuExp translate(s: (Statement) `assert <Expression expression> : <Expression message>;`, BTSCOPES btscopes) {
+MuExp translate(s: (Statement) `assert <Expression expression> : <Expression message>;`) {
     if(assertsEnabled()){
        return muIfExp(translate(expression), 
                        muCon(true),
@@ -96,18 +97,18 @@ MuExp translate(s: (Statement) `assert <Expression expression> : <Expression mes
 
 // -- single expression statement ------------------------------------
 
-MuExp translate((Statement) `<Expression expression> ;`, BTSCOPES btscopes) {
+MuExp translate((Statement) `<Expression expression> ;`) {
     return translate(expression);
 }
 
 // -- visit statement ------------------------------------------------
 
-MuExp translate((Statement) `<Label label> <Visit visitItself>`, BTSCOPES btscopes) = 
-    translateVisit(label, visitItself, btscopes);
+MuExp translate((Statement) `<Label label> <Visit visitItself>`) = 
+    translateVisit(label, visitItself);
 
 // -- while statement -------------------------------------------------
 
-MuExp translate(s: (Statement) `<Label label> while ( <{Expression ","}+ conditions> ) <Statement body>`, BTSCOPES btscopes) {
+MuExp translate(s: (Statement) `<Label label> while ( <{Expression ","}+ conditions> ) <Statement body>`) {
     whileName = getLabel(label, "WHILE");
     whileBT = "<whileName>_BT";
     loc fuid = topFunctionScope();
@@ -115,10 +116,10 @@ MuExp translate(s: (Statement) `<Label label> while ( <{Expression ","}+ conditi
     
     loopBody = muBlock([]);
     conds = normalizeAnd([c | Expression c <- conditions]);
-    btscopes = getBTScopesAnd(conds, whileBT, btscopes);
+    btscopes = getBTScopesAnd(conds, whileBT, ());
     if(all(Expression c <- conditions, backtrackFree(c)) && isFailFree(body)){
-        enterLabelled(label, whileName);
-        loopBody = translateLoopBody(body, btscopes);
+        enterFailScope(label, whileName, whileName);
+        loopBody = translateLoopBody(body);
         falseCont = muBreak(whileName);
         for(int i <- reverse(index(conds))){
             cond = conds[i];
@@ -129,13 +130,13 @@ MuExp translate(s: (Statement) `<Label label> while ( <{Expression ","}+ conditi
     } else {
         my_resume = getResume(conds[-1], btscopes);
         my_entry = getEnter(conds[0], btscopes);
-        enterLabelled(label, whileName, my_resume);
-        wbody = muBlock([ redirect(translateLoopBody(body, btscopes), whileName, my_resume), muContinue(/*my_entry*/ /*my_resume*/ whileName) ]);
+        enterFailScope(label, whileName, my_resume);
+        wbody = muBlock([ redirect(translateLoopBody(body), whileName, my_resume), muContinue(/*my_entry*/ /*my_resume*/ whileName) ]);
         loopBody = muExists(whileBT, 
                        muWhileDo(whileName, muCon(true), 
                                  translateAndConds(btscopes, 
                                                    conds, 
-                                                   wbody, //muBlock([ redirect(translateLoopBody(body, btscopes), whileName, my_resume), muContinue(/*my_entry*/ /*my_resume*/ whileName) ]), 
+                                                   wbody, //muBlock([ redirect(translateLoopBody(body), whileName, my_resume), muContinue(/*my_entry*/ /*my_resume*/ whileName) ]), 
                                                    muBreak(whileName), //hasSequentialExit(wbody) ? muBlock([]) : muBreak(whileBT),
                                                    normalize=toStat)
                                 )
@@ -156,12 +157,12 @@ MuExp translate(s: (Statement) `<Label label> while ( <{Expression ","}+ conditi
     }
    
     leaveLoop();
-    leaveLabelled();
+    leaveFailScope();
     return code;
 }
 
-MuExp translateLoopBody(Statement body, BTSCOPES btscopes){
-    return translate(body, btscopes);
+MuExp translateLoopBody(Statement body){
+    return translate(body);
 }
 
 // Due to the similarity of some statements and their template version, we present both versions together
@@ -179,7 +180,7 @@ MuExp translateTemplate(MuExp template, str indent, (StringTemplate) `while ( <E
                      //muBlock([ 
                                translateAndConds(btscopes,
                                                  conds,
-                                                 muBlock([ translateStats(preStats, btscopes), translateMiddle(template, indent, body), translateStats(postStats, btscopes), muContinue(whileName) ]), 
+                                                 muBlock([ translateStats(preStats), translateMiddle(template, indent, body), translateStats(postStats), muContinue(whileName) ]), 
                                                  muBreak(whileName),
                                                  normalize=toStat)
                             //   ,
@@ -193,7 +194,7 @@ MuExp translateTemplate(MuExp template, str indent, (StringTemplate) `while ( <E
 
 // -- do while statement ---------------------------------------------
 
-MuExp translate(s: (Statement) `<Label label> do <Statement body> while ( <Expression condition> ) ;`, BTSCOPES btscopes) {
+MuExp translate(s: (Statement) `<Label label> do <Statement body> while ( <Expression condition> ) ;`) {
     doName = getLabel(label, "DO");
     loc fuid = topFunctionScope();
     enterLoop(doName,fuid);
@@ -201,7 +202,7 @@ MuExp translate(s: (Statement) `<Label label> do <Statement body> while ( <Expre
     conds = [condition];
            
     loopBody = muDoWhile(doName, 
-                         translateLoopBody(body, btscopes), 
+                         translateLoopBody(body), 
                          translate(condition));     
     code = muBlock([]);
     if(containsAppend(body)){
@@ -228,9 +229,9 @@ MuExp translateTemplate(MuExp template, str indent, (StringTemplate) `do { < Sta
     btscopes = getBTScopesAnd(conds, doName, ());
     code = muWhileDo(doName, 
                      muCon(true),
-                     muBlock([ translateStats(preStats, btscopes),
+                     muBlock([ translateStats(preStats),
                                translateMiddle(template, indent, body),
-                               translateStats(postStats, btscopes),
+                               translateStats(postStats),
                                translateAndConds(btscopes, conds, muContinue(doName), muBreak(doName), normalize=toStat )
                              ]));
           
@@ -240,14 +241,18 @@ MuExp translateTemplate(MuExp template, str indent, (StringTemplate) `do { < Sta
 
 // -- for statement --------------------------------------------------
 
-MuExp translate(s: (Statement) `<Label label> for ( <{Expression ","}+ generators> ) <Statement body>`, BTSCOPES btscopes) {
+MuExp translate(s: (Statement) `<Label label> for ( <{Expression ","}+ generators> ) <Statement body>`) {
     forName = getLabel(label, "FOR");
     loc fuid = topFunctionScope();
     enterLoop(forName,fuid);
     
     conds = normalizeAnd([c | Expression c <- generators]);
-    btscopes = getBTScopesAnd(conds, forName, btscopes);
-    loopBody = muExists(forName, translateAndConds(btscopes, conds, redirect(translateLoopBody(body, btscopes), forName, getResume(conds[-1], btscopes)), muFail(forName)));
+    btscopes = getBTScopesAnd(conds, forName, ());
+    resume = getResume(conds[-1], btscopes);
+    enterFailScope(label, forName, resume);
+    loopBody = redirect(translateLoopBody(body), forName, resume);
+    leaveFailScope();
+    loopBody = muExists(forName, translateAndConds(btscopes, conds, loopBody, muFail(forName)));
     code = muBlock([]);
     if(containsAppend(body)){ 
         writer = muTmpListWriter("listwriter_<forName>", fuid);                         
@@ -279,9 +284,9 @@ MuExp translateTemplate(MuExp template, str indent, (StringTemplate) `for ( <{Ex
     code = muExists(forName, 
                    translateAndConds(btscopes, 
                                   conds,
-                                  muBlock([ translateStats(preStats, btscopes),  
+                                  muBlock([ translateStats(preStats),  
                                             translateMiddle(template, indent, body),
-                                            translateStats(postStats, btscopes)
+                                            translateStats(postStats)
                                           ]),
                                   muFail(forName)
                                  ));
@@ -291,23 +296,23 @@ MuExp translateTemplate(MuExp template, str indent, (StringTemplate) `for ( <{Ex
 
 // -- if then statement ----------------------------------------------
 
-MuExp translate(s:(Statement) `<Label label> if ( <{Expression ","}+ conditions> ) <Statement thenStatement>`, BTSCOPES btscopes) {
+MuExp translate(s:(Statement) `<Label label> if ( <{Expression ","}+ conditions> ) <Statement thenStatement>`) {
     ifName = getLabel(label, "IF");
     conds = normalizeAnd([c | Expression c <- conditions]);
-    btscopes = getBTScopesAnd(conds, ifName, btscopes);
+    btscopes = getBTScopesAnd(conds, ifName, ());
    
     code = muBlock([]);
     if(all(Expression c <- conditions, backtrackFree(c)) && isFailFree(thenStatement)){
-        enterLabelled(label, ifName);
+        enterFailScope(label, ifName, ifName);
         code = translateAndConds(btscopes, 
                                  conds, 
-                                 translate(thenStatement, btscopes),
+                                 translate(thenStatement),
                                  muBlock([]),
                                  normalize=toStat);
     } else {
         resume = getResume(normalizeAnd(conds)[-1], btscopes);
-        enterLabelled(label, ifName, resume);
-        thenCode = translate(thenStatement, btscopes);
+        enterFailScope(label, ifName, resume);
+        thenCode = translate(thenStatement);
         if(hasSequentialExit(thenCode) && !exitViaReturn(thenCode)){
             // Normal completion of the then part leaves the if statement.
             thenCode = muBlock([thenCode, muSucceed(ifName)]);
@@ -319,7 +324,7 @@ MuExp translate(s:(Statement) `<Label label> if ( <{Expression ","}+ conditions>
                                          muBlock([]),
                                          normalize=toStat));
     }
-    leaveLabelled();
+    leaveFailScope();
     return code;
 }
 
@@ -329,9 +334,9 @@ MuExp translateTemplate(MuExp template, str indent, (StringTemplate) `if (<{Expr
     conds = normalizeAnd([c | Expression c <- conditions]);
     btscopes = getBTScopesAnd(conds, ifName, ());
     
-    thenCode = muBlock([ translateStats(preStats, btscopes),
+    thenCode = muBlock([ translateStats(preStats),
                          translateMiddle(template, indent, body),
-                         translateStats(postStats, btscopes)
+                         translateStats(postStats)
                        ]);
     if(all(Expression c <- conds, backtrackFree(c))){
         return translateAndConds(btscopes, conds, thenCode, muBlock([]));
@@ -347,26 +352,26 @@ MuExp translateTemplate(MuExp template, str indent, (StringTemplate) `if (<{Expr
 
 bool isFailFree(Statement s) = /(Statement) `fail <Target _>;` !:= s;
 
-MuExp translate(s:(Statement) `<Label label> if ( <{Expression ","}+ conditions> ) <Statement thenStatement> else <Statement elseStatement>`, BTSCOPES btscopes) {
-    elseCode = translate(elseStatement, btscopes);
+MuExp translate(s:(Statement) `<Label label> if ( <{Expression ","}+ conditions> ) <Statement thenStatement> else <Statement elseStatement>`) {
+    elseCode = translate(elseStatement);
 
     ifName = getLabel(label, "IF");
     conds = normalizeAnd([c | Expression c <- conditions]);
-    btscopes = getBTScopesAnd(conds, ifName, btscopes);
+    btscopes = getBTScopesAnd(conds, ifName, ());
   
     code = muBlock([]);
     
     if(all(Expression c <- conditions, backtrackFree(c)) && isFailFree(thenStatement)){
-        enterLabelled(label, ifName);
+        enterFailScope(label, ifName, ifName);
         code = translateAndConds(btscopes, 
                                  conds, 
-                                 muBlock([translate(thenStatement, btscopes)]), 
+                                 muBlock([translate(thenStatement)]), 
                                  elseCode, 
                                  normalize=toStat);
     } else {
         resume = getResume(normalizeAnd(conds)[-1], btscopes);
-        enterLabelled(label, ifName, resume);
-        thenCode = translate(thenStatement, btscopes);
+        enterFailScope(label, ifName, resume);
+        thenCode = translate(thenStatement);
         // Exhausting the conditions leaves the muExists for ifName and continues with the else part;
         // normal completion of the then part has to skip the else part: leave the enclosing ifElseName.
         ifElseName = nextLabel("<ifName>_ELSE");
@@ -388,7 +393,7 @@ MuExp translate(s:(Statement) `<Label label> if ( <{Expression ","}+ conditions>
         //                                  elseCode, 
         //                                  normalize=toStat));
     }
-    leaveLabelled();
+    leaveFailScope();
     return code;
 }
 
@@ -398,13 +403,13 @@ MuExp translateTemplate(MuExp template, str indent, (StringTemplate) `if ( <{Exp
     conds = normalizeAnd([c | Expression c <- conditions]);
     btscopes = getBTScopesAnd(conds, ifName, ());
     
-    thenCode = muBlock([ translateStats(preStatsThen, btscopes), 
+    thenCode = muBlock([ translateStats(preStatsThen), 
                          translateMiddle(template, indent, thenString),
-                         translateStats(postStatsThen, btscopes)
+                         translateStats(postStatsThen)
                        ]);
-    elseCode = muBlock([ translateStats(preStatsElse, btscopes), 
+    elseCode = muBlock([ translateStats(preStatsElse), 
                          translateMiddle(template, indent, elseString),
-                         translateStats(postStatsElse, btscopes)
+                         translateStats(postStatsElse)
                        ]);
     if(all(Expression c <- conds, backtrackFree(c))){
         return muValueBlock(astr(), [ translateAndConds(btscopes, conds, thenCode, elseCode) ]);
@@ -423,7 +428,7 @@ MuExp translateTemplate(MuExp template, str indent, (StringTemplate) `if ( <{Exp
 
 // -- switch statement -----------------------------------------------
 
-MuExp translate(s: (Statement) `<Label label> switch ( <Expression expression> ) { <Case+ cases> }`, BTSCOPES btscopes) = translateSwitch(s, btscopes);
+MuExp translate(s: (Statement) `<Label label> switch ( <Expression expression> ) { <Case+ cases> }`) = translateSwitch(s);
 
 /*
  * Optimized switch translation that uses a SWITCH instruction.
@@ -433,14 +438,14 @@ MuExp translate(s: (Statement) `<Label label> switch ( <Expression expression> )
  * All spoiler cases are prepended to the default case.
  * 
  */
-MuExp translateSwitch((Statement) `<Label label> switch ( <Expression expression> ) { <Case+ cases> }`, BTSCOPES btscopes) {
+MuExp translateSwitch((Statement) `<Label label> switch ( <Expression expression> ) { <Case+ cases> }`) {
     loc fuid = topFunctionScope();
     switchName = getLabel(label, "SWITCH");
     switchVal = muTmpIValue(nextTmp("switchVal"), fuid, getType(expression));
     the_cases = [ c | Case c <- cases ];
 
     useConcreteFingerprint = hasConcretePatternsOnly(the_cases);
-    <case_code, default_code> = translateSwitchCases(switchName, switchVal, fuid, useConcreteFingerprint, the_cases, muSucceedSwitchCase(switchName), btscopes);
+    <case_code, default_code> = translateSwitchCases(switchName, switchVal, fuid, useConcreteFingerprint, the_cases, muSucceedSwitchCase(switchName));
     
     return muBlock([ muConInit(switchVal, translate(expression)),
                      muSwitch(switchName, switchVal, case_code, default_code, useConcreteFingerprint)
@@ -479,6 +484,8 @@ bool isSpoiler(Pattern pattern, int fp){
  	   ;
 }
 
+// btscopes should contain the backtracking scopes for pwa.pattern, with caseLabel as enter label
+
 map[int, list[MuExp]] addPatternWithActionCode(str switchName, MuExp switchVal, loc fuid, PatternWithAction pwa, map[int, list[MuExp]] table, int key, str caseLabel, MuExp succeedCase, BTSCOPES btscopes){
     stringVisitUpdate = inStringVisit() && pwa.pattern is literal && pwa.pattern.literal is string ? [ muStringSetMatchedInVisit(size("<pwa.pattern.literal>") - 2)] : [];
  
@@ -486,8 +493,8 @@ map[int, list[MuExp]] addPatternWithActionCode(str switchName, MuExp switchVal, 
     check_subtype = muValueIsSubtypeOf(switchVal, patType);
 	if(pwa is arbitrary){    
         if(backtrackFree(pwa.pattern)){
-            enterLabelled(caseLabel);
-            statCode = translate(pwa.statement, btscopes);
+            enterFailScope(caseLabel, caseLabel);
+            statCode = translate(pwa.statement);
             if(!noSequentialExit(statCode)){
                 statCode = muBlock([statCode, succeedCase]);
             }
@@ -496,16 +503,17 @@ map[int, list[MuExp]] addPatternWithActionCode(str switchName, MuExp switchVal, 
                                           muBlock([*stringVisitUpdate, statCode]),
                                           muBlock([]))))
                           ]; 
-            leaveLabelled();                   
+            leaveFailScope();                   
         } else {   
-            btscopes1 = getBTScopes(pwa.pattern, caseLabel, btscopes); 
-            statCode = translate(pwa.statement, btscopes1);
+            enterFailScope(caseLabel, getResume(pwa.pattern, btscopes));
+            statCode = translate(pwa.statement);
+            leaveFailScope();
             if(!noSequentialExit(statCode)){
                 statCode = muBlock([statCode, succeedCase]);
             }  
                                       
             table[key] += [ muIf(check_subtype, 
-                                 muExists(caseLabel, translatePat(pwa.pattern, patType, switchVal, btscopes1,
+                                 muExists(caseLabel, translatePat(pwa.pattern, patType, switchVal, btscopes,
                                           statCode,
                                           muBlock([]))))
                           ];   
@@ -513,17 +521,16 @@ map[int, list[MuExp]] addPatternWithActionCode(str switchName, MuExp switchVal, 
 
 	 } else  {
 	    replacement = muTmpIValue(nextTmp("replacement"), fuid, getType(pwa.replacement.replacementExpression));
-	    btscopes1 = getBTScopes(pwa.pattern, caseLabel, btscopes);  
-	    enterLabelled(caseLabel);
+	    enterFailScope(caseLabel, caseLabel);
 	    replacementCode = translate(pwa.replacement.replacementExpression);
         list[Expression] conditions = (pwa.replacement is conditional) ? [ e | Expression e <- pwa.replacement.conditions ] : [];
         for(cond <- conditions){
-            btscopes1 = getBTScopes(cond, caseLabel, btscopes1);
+            btscopes = getBTScopes(cond, caseLabel, btscopes);
         }
         replcond = muValueIsSubtypeOfValue(replacement, switchVal); 
         table[key] += [ muIf(check_subtype,
-                             muExists(caseLabel, translatePat(pwa.pattern, patType, switchVal, btscopes1,
-                                      translateAndConds(btscopes1,
+                             muExists(caseLabel, translatePat(pwa.pattern, patType, switchVal, btscopes,
+                                      translateAndConds(btscopes,
                                                         conditions, 
                                                         muBlock([ *stringVisitUpdate,
                                                                   muVarInit(replacement, replacementCode), 
@@ -533,24 +540,24 @@ map[int, list[MuExp]] addPatternWithActionCode(str switchName, MuExp switchVal, 
                                                         normalize=toStat), 
                                                         muBlock([]))))
                            ]; 
-         leaveLabelled();                                 
+         leaveFailScope();                                 
 	 }
 	     
 	 return table;
 }
 
-tuple[list[MuCase], MuExp] translateSwitchCases(str switchName, MuExp switchVal, loc fuid, bool useConcreteFingerprint, list[Case] cases, MuExp succeedCase, BTSCOPES btscopes) {
+tuple[list[MuCase], MuExp] translateSwitchCases(str switchName, MuExp switchVal, loc fuid, bool useConcreteFingerprint, list[Case] cases, MuExp succeedCase) {
   map[int,list[MuExp]] table = ();      // label + generated code per case
   MuExp default_code = muBlock([]); //muSucceedSwitchCase(switchName); // default code for default case
   for(c <- cases){
     if(c is \default){
-        default_code = translate(c.statement, btscopes);
+        default_code = translate(c.statement);
     }
   }
   default_table = (getFingerprintDefault() : []);
   for(int i <- index(cases), c := cases[i], !(c is \default), c is patternWithAction, isSpoiler(c.patternWithAction.pattern, fingerprint(c.patternWithAction.pattern, getType(c.patternWithAction.pattern), useConcreteFingerprint))){
       caseLabel = "CASE_< getFingerprintDefault()>_<i>";
-      btscopes = getBTScopes(c.patternWithAction.pattern, caseLabel, btscopes);
+      btscopes = getBTScopes(c.patternWithAction.pattern, caseLabel);
       default_table = addPatternWithActionCode(switchName, switchVal, fuid, c.patternWithAction, default_table, getFingerprintDefault(), caseLabel, succeedCase, btscopes);
   }
   default_code = muBlock(default_table[getFingerprintDefault()] + default_code);
@@ -565,7 +572,7 @@ tuple[list[MuCase], MuExp] translateSwitchCases(str switchName, MuExp switchVal,
 	    caseLabel = "CASE_<abs(key)>_<i>";
 	    if(!isSpoiler(c.patternWithAction.pattern, key)){
 	       // Spoilers already got their backtracking scopes above; computing them twice would mix labels
-	       btscopes = getBTScopes(c.patternWithAction.pattern, caseLabel, btscopes);
+	       btscopes = getBTScopes(c.patternWithAction.pattern, caseLabel);
 	       table = addPatternWithActionCode(switchName, switchVal, fuid, pwa, table, key, caseLabel, succeedCase, btscopes);
 	    }
 	  }
@@ -583,52 +590,34 @@ tuple[list[MuCase], MuExp] translateSwitchCases(str switchName, MuExp switchVal,
 
 // -- fail statement -------------------------------------------------
 
-MuExp translate(s: (Statement) `fail <Target target> ;`, BTSCOPES btscopes) {
-    if(target is empty){
-        <found, resume> = getLabelled();
-        if(found){
-            return muFail(resume);
-        }
-        try {
-            return muFail(getResume(btscopes)); // "###";
-        } catch _: {
-            return muFailReturn(getType(currentFunctionDeclaration()));
-        }
-    }
-    <found, resume> = inLabelled("<target.name>");
-    if(found){
-        return muFail(resume); //muFail(getResume(btscopes));
-    } else 
-    if(haveEntered("<target.name>", btscopes)){
-        return muFail("<target.name>");  //muFail(getResume(btscopes));
-    } else {
-        return muFailReturn(getType(currentFunctionDeclaration()));
-    }
+MuExp translate(s: (Statement) `fail <Target target> ;`) {
+    failTarget = target is empty ? getFailTarget() : getFailTarget(prettyPrintName(target.name));
+    return isEmpty(failTarget) ? muFailReturn(getType(currentFunctionDeclaration())) : muFail(failTarget);
 }
-                          
+
 // -- break statement ------------------------------------------------
 
-MuExp translate((Statement) `break <Target target> ;`, BTSCOPES btscopes) = 
+MuExp translate((Statement) `break <Target target> ;`) = 
     target is empty ? muBreak(currentLoop()) : muBreak("<target.name>");
     //TODO: rewritten due to compiler issue (conditional exp moved before call): muBreak(target is empty ? currentLoop() : "<target.name>");
  
 // -- continue statement ---------------------------------------------
 
-MuExp translate((Statement) `continue <Target target> ;`, BTSCOPES btscopes) = 
+MuExp translate((Statement) `continue <Target target> ;`) = 
     target is empty ? muContinue(currentLoop()) : muContinue("<target.name>");
     //TODO: rewritten due to compiler issue (conditional exp moved before call): muContinue(target is empty ? currentLoop() : "<target.name>");
 
 // -- filter statement -----------------------------------------------
 
-MuExp translate((Statement) `filter ;`, BTSCOPES btscopes) =
+MuExp translate((Statement) `filter ;`) =
     muFilterReturn();
 
 // -- solve statement ------------------------------------------------
 
-MuExp translate(s: (Statement) `solve ( <{QualifiedName ","}+ variables> <Bound bound> ) <Statement body>`, BTSCOPES btscopes) = 
-    translateSolve(s, btscopes);
+MuExp translate(s: (Statement) `solve ( <{QualifiedName ","}+ variables> <Bound bound> ) <Statement body>`) = 
+    translateSolve(s);
 
-MuExp translateSolve((Statement) `solve ( <{QualifiedName ","}+ variables> <Bound bound> ) <Statement body>`, BTSCOPES btscopes) {
+MuExp translateSolve((Statement) `solve ( <{QualifiedName ","}+ variables> <Bound bound> ) <Statement body>`) {
    loc fuid = topFunctionScope();
    iterations = muTmpInt(nextTmp("iterations"), fuid);          // count number of iterations
    change = muTmpBool(nextTmp("change"), fuid);		            // keep track of any changed value
@@ -644,7 +633,7 @@ MuExp translateSolve((Statement) `solve ( <{QualifiedName ","}+ variables> <Boun
                         muAndNativeBool(change, muGreaterEqNativeInt(iterations, muCon(0))), 
                         muBlock([ muAssign(change, muCon(false)),
                                   *[ muVarInit(muTmpIValue(varTmps[i], fuid, getType(vars[i])), varCode[i]) | int i <- index(varCode) ],
-                                  translateLoopBody(body, btscopes),
+                                  translateLoopBody(body),
                                  *[ muIf(muPrim("notequal", abool(), [getType(vars[i]), getType(vars[i])], [muTmpIValue(varTmps[i],fuid, getType(vars[i])), varCode[i]], bound.src), muAssign(change, muCon(true))) 
              			          | int i <- index(varCode)    //TODO: prefer index(variables) here
              			          ],
@@ -655,13 +644,13 @@ MuExp translateSolve((Statement) `solve ( <{QualifiedName ","}+ variables> <Boun
 
 // -- try statement --------------------------------------------------
 
-MuExp translate((Statement) `try <Statement body> <Catch+ handlers>`, BTSCOPES btscopes)
-    = translateTry(body, [handler | handler <- handlers], [Statement]";", btscopes);
+MuExp translate((Statement) `try <Statement body> <Catch+ handlers>`)
+    = translateTry(body, [handler | handler <- handlers], [Statement]";");
 
-MuExp translate((Statement) `try <Statement body> <Catch+ handlers> finally <Statement finallyBody>`, BTSCOPES btscopes)
-    = translateTry(body, [handler | handler <- handlers], finallyBody, btscopes);
+MuExp translate((Statement) `try <Statement body> <Catch+ handlers> finally <Statement finallyBody>`)
+    = translateTry(body, [handler | handler <- handlers], finallyBody);
 
-MuExp translateTry(Statement body, list[Catch] handlers, Statement finallyBody, BTSCOPES btscopes){
+MuExp translateTry(Statement body, list[Catch] handlers, Statement finallyBody){
     if(body is emptyStatement){
         return muBlock([]);
     }
@@ -685,16 +674,16 @@ MuExp translateTry(Statement body, list[Catch] handlers, Statement finallyBody, 
     do_not_rethrow = !isEmpty(defaultCases) || any(c <- otherCases, c.pattern is qualifiedName && !isDefinition(c.pattern.src) || (Pattern)`value <Name name>` := c.pattern);
     rethrow = do_not_rethrow ? muBlock([]) : muThrow(thrown_as_exception, |unknown:///|);
 
-    bigCatch = muCatch(thrown_as_exception, thrown, translateCatches(rethrow, thrown, handlers, btscopes));
-    return muTry(translate(body, btscopes), bigCatch, translate(finallyBody, btscopes));
+    bigCatch = muCatch(thrown_as_exception, thrown, translateCatches(rethrow, thrown, handlers));
+    return muTry(translate(body), bigCatch, translate(finallyBody));
 }
 
-MuExp translateCatches(MuExp rethrow, MuExp thrown, list[Catch] catches, BTSCOPES btscopes) {
+MuExp translateCatches(MuExp rethrow, MuExp thrown, list[Catch] catches) {
   // Translate a list of catch blocks into one catch block
  
   catch_code = rethrow;
   for(Catch c <- reverse(catches)){
-      trBody = c.body is emptyStatement ? muBlock([]) : translate(c.body, btscopes);
+      trBody = c.body is emptyStatement ? muBlock([]) : translate(c.body);
       MuExp exp = muBlock([]);
       if(c is binding) {
           ifname = nextLabel();
@@ -727,7 +716,7 @@ MuExp translateCatches(MuExp rethrow, MuExp thrown, list[Catch] catches, BTSCOPE
               }
           } else {
               ifname = nextLabel();
-              btscopes = getBTScopes(c.pattern, ifname, btscopes);
+              btscopes = getBTScopes(c.pattern, ifname);
               if(translatableWithoutEnter(c.pattern)){
                   exp = translatePat(c.pattern, patType, thrown, btscopes, trBody, catch_code);
               } else {
@@ -757,17 +746,17 @@ MuExp translateCatches(MuExp rethrow, MuExp thrown, list[Catch] catches, BTSCOPE
 
 // -- labeled statement ----------------------------------------------
 
-MuExp translate((Statement) `<Label label> { <Statement+ statements> }`, BTSCOPES btscopes) =
-    muBlock([translate(stat, btscopes) | Statement stat <- statements]);
+MuExp translate((Statement) `<Label label> { <Statement+ statements> }`) =
+    muBlock([translate(stat) | Statement stat <- statements]);
 
 // -- assignment statement -------------------------------------------    
 
-MuExp translate(s: (Statement) `<Assignable assignable> <Assignment operator> <Statement statement>`, BTSCOPES btscopes) { 
-    return translateAssignment(s, btscopes);
+MuExp translate(s: (Statement) `<Assignable assignable> <Assignment operator> <Statement statement>`) { 
+    return translateAssignment(s);
 } 
 
-MuExp translateAssignment((Statement) `<Assignable assignable> <Assignment operator> <Statement statement>`, BTSCOPES btscopes) =
-    assignTo(assignable, "<operator>", getType(statement), translate(statement, btscopes));
+MuExp translateAssignment((Statement) `<Assignable assignable> <Assignment operator> <Statement statement>`) =
+    assignTo(assignable, "<operator>", getType(statement), translate(statement));
 
 // apply assignment operator 
     
@@ -927,38 +916,38 @@ Assignable getReceiver(Assignable a: (Assignable) `<Assignable receiver>@<Name a
 
 // -- empty statement ------------------------------------------------
 
-MuExp translate((Statement) `;`, BTSCOPES btscopes) = 
+MuExp translate((Statement) `;`) = 
     muBlock([]);
 
 //MuExp translate(s: (Statement) `global <Type \type> <{QualifiedName ","}+ names> ;`) { throw("globalDirective"); }
 
 // -- return statement -----------------------------------------------
 
-MuExp translate(s:(Statement) `return <Statement statement>`, BTSCOPES btscopes) {
+MuExp translate(s:(Statement) `return <Statement statement>`) {
     if((Statement) `<Expression exp>;` := statement)
-        return translateReturn(getType(s), exp, btscopes);
+        return translateReturnStat(getType(s), exp);
     else
-        return translateReturn(getType(s), statement, btscopes);
+        return translateReturn(getType(s), statement);
 }
 
-MuExp  translateReturn(AType resultType, (Statement) `;`, BTSCOPES btscopes)
+MuExp  translateReturn(AType resultType, (Statement) `;`)
     = muReturn0();
 
-//MuExp translateReturn(s:(Statement) `return <Statement statement>`, BTSCOPES btscopes)
-//    = translateReturn(getType(s), statement, btscopes);
+//MuExp translateReturn(s:(Statement) `return <Statement statement>`)
+//    = translateReturn(getType(s), statement);
    
-MuExp translateReturn(AType resultType, Expression expression, BTSCOPES btscopes) {
+MuExp translateReturnStat(AType resultType, Expression expression) {
 	// If the 'return' is used in the scope of a try-catch-finally block,
 	// the respective 'finally' block must be executed before the function returns
 	if((Expression) `{ <Statement+ statements> }` := expression){
-	   return translateReturn(resultType, statements, btscopes);
+	   return translateReturn(resultType, statements);
 	}
 	//resultType = getType(expression);
 	//if(hasFinally()) { // TODO adapt
 	//    loc fuid = topFunctionScope();
 	//	str varname = asTmp(nextLabel());
 	//	result = muTmpIValue(nextLabel("result"), fuid, resultType);
-	//	return muValueBlock(resultType, [ muConInit(result, translate(statement, btscopes)), muReturn1(resultType, result) ]);
+	//	return muValueBlock(resultType, [ muConInit(result, translate(statement)), muReturn1(resultType, result) ]);
 	//} 
    	if(isBoolAType(resultType)){
    	    res =  translate(expression);
@@ -985,9 +974,9 @@ MuExp translateReturn(AType resultType, Expression expression, BTSCOPES btscopes
     }
 }
 
-MuExp translateReturn(Statement+ statements, BTSCOPES btscopes){
+MuExp translateReturn(Statement+ statements){
     stats = [ stat | stat <- statements];
-    return muBlock([translate(stat, btscopes) | Statement stat <- stats[0..-1]] + translateReturn(stats[-1], btscopes));
+    return muBlock([translate(stat) | Statement stat <- stats[0..-1]] + translateReturn(stats[-1]));
 }
 
 MuExp translateReturn(AType resultType, Expression expression){
@@ -1001,8 +990,8 @@ MuExp translateReturn(AType resultType, Expression expression){
     return muReturn1(resultType, code);
 }
     
-default MuExp translateReturn(AType resultType, Statement statement, BTSCOPES btscopes){
-    code = translate(statement, btscopes);
+default MuExp translateReturn(AType resultType, Statement statement){
+    code = translate(statement);
     if(isBoolAType(resultType)){
         switch(code){       //TODO maybe a visit (too general?) was switch
             case muSucceed(_): return muReturn1(resultType, muCon(true));
@@ -1014,29 +1003,29 @@ default MuExp translateReturn(AType resultType, Statement statement, BTSCOPES bt
 
 // -- throw statement ------------------------------------------------
 
-MuExp translate(s: (Statement) `throw <Statement statement>`, BTSCOPES btscopes)
-    = muThrow(translate(statement, btscopes),s.src);
+MuExp translate(s: (Statement) `throw <Statement statement>`)
+    = muThrow(translate(statement),s.src);
 
-MuExp translate(s: (Statement) `insert <DataTarget dataTarget> <Statement statement>`, BTSCOPES btscopes) // TODO: handle dataTarget
-	= muInsert(getType(statement.src), translate(statement, btscopes));
+MuExp translate(s: (Statement) `insert <DataTarget dataTarget> <Statement statement>`) // TODO: handle dataTarget
+	= muInsert(getType(statement.src), translate(statement));
 
 // -- append statement -----------------------------------------------
 
-MuExp translate(s: (Statement) `append <DataTarget dataTarget> <Statement statement>`, BTSCOPES btscopes) {
+MuExp translate(s: (Statement) `append <DataTarget dataTarget> <Statement statement>`) {
    fuid = getCurrentLoopScope(dataTarget);
    target = "listwriter_<currentLoop(dataTarget)>" ;
-   return muPrim("add_list_writer", getType(s), [avalue(), getType(statement)], [muTmpIValue(target, fuid, getType(statement)), translate(statement, btscopes)], s.src);
+   return muPrim("add_list_writer", getType(s), [avalue(), getType(statement)], [muTmpIValue(target, fuid, getType(statement)), translate(statement)], s.src);
 }
 
 // -- local function declaration statement ---------------------------------
 
-MuExp translate(s: (Statement) `<FunctionDeclaration functionDeclaration>`, BTSCOPES btscopes) { 
+MuExp translate(s: (Statement) `<FunctionDeclaration functionDeclaration>`) { 
     translateFunctionDeclaration(functionDeclaration); return muBlock([]); 
 }
 
 // -- local variable declaration statement ---------------------------
 
-MuExp translate(s: (Statement) `<LocalVariableDeclaration declaration> ;`, BTSCOPES btscopes) { 
+MuExp translate(s: (Statement) `<LocalVariableDeclaration declaration> ;`) { 
     tp = declaration.declarator.\type;
     {Variable ","}+ variables = declaration.declarator.variables;
     code = for(var <- variables){
@@ -1047,7 +1036,7 @@ MuExp translate(s: (Statement) `<LocalVariableDeclaration declaration> ;`, BTSCO
 
 // -- unknown statement ----------------------------------------------
 
-default MuExp translate(Statement s, BTSCOPES btscopes){
+default MuExp translate(Statement s){
    throw "MISSING CASE FOR STATEMENT: <s>";
 }
 

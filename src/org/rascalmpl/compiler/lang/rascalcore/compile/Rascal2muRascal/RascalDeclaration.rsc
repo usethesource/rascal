@@ -268,13 +268,16 @@ public void translateFunctionDeclaration(FunctionDeclaration fd){
       //// Keyword parameters
       lrel[str name, AType atype, MuExp defaultExp]  kwps = translateKeywordParameters(fd.signature.parameters);
       
-      my_btscopes = getBTScopesParams([ft | ft <- fd.signature.parameters.formals.formals], fname);
+      formalsList = [ft | ft <- fd.signature.parameters.formals.formals];
+      my_btscopes = getBTScopesParams(formalsList, fname);
       mubody = muBlock([]);
       if(ttags["javaClass"]?){
          params = [ muVar(ftype.formals[i].alabel, funId, i, ftype.formals[i], formalId()) | i <- [ 0 .. nformals] ];
          mubody = muReturn1(resultType, muCallJava("<fd.signature.name>", ttags["javaClass"], ftype, params, funId));
       } else if(fd is \default){ // function declaration with statements
-                body_code = [ translate(stat, my_btscopes) | stat <- fd.body.statements ];
+                enterFailScope(fname, getResumeParams(formalsList, fname, my_btscopes));
+                body_code = [ translate(stat) | stat <- fd.body.statements ];
+                leaveFailScope();
                 if(isVoidAType(ftype.ret)) body_code += muReturn0();
                 mubody = muBlock(body_code);
        } else if(fd is \expression || fd is \conditional){
@@ -286,7 +289,7 @@ public void translateFunctionDeclaration(FunctionDeclaration fd){
       isPub = !fd.visibility is \private;
       isMemo = ttags["memo"]?; 
       conditions = (fd is \conditional) ? [exp | exp <- fd.conditions] : [];
-      <formalVars, tbody> = translateFunction(fname, fd.signature.parameters.formals.formals, ftype, mubody, isMemo, conditions);
+      <formalVars, tbody> = translateFunction(fname, fd.signature.parameters.formals.formals, my_btscopes, ftype, mubody, isMemo, conditions);
       
       
       
@@ -456,12 +459,13 @@ private MuExp functionBody(MuExp body, AType ftype, list[MuExp] formalVars, bool
     }
 }
 
-public tuple[list[MuExp] formalVars, MuExp funBody] translateFunction(str fname, {Pattern ","}* formals, AType ftype, MuExp body, bool isMemo, list[Expression] when_conditions, bool addReturn=false){
+// my_btscopes should contain the backtracking scopes for formals, with fname as enter label
+
+public tuple[list[MuExp] formalVars, MuExp funBody] translateFunction(str fname, {Pattern ","}* formals, BTSCOPES my_btscopes, AType ftype, MuExp body, bool isMemo, list[Expression] when_conditions, bool addReturn=false){
      // Create a loop label to deal with potential backtracking induced by the formal parameter patterns  
      
      list[Pattern] formalsList = [f | f <- formals];
      loc fuid = topFunctionScope();
-     my_btscopes = getBTScopesParams(formalsList, fname);
      parameters = { unset(par, "alabel") | /par:aparameter(name, bound) := ftype };
      
      ndummies = size(dummyFormalsInReturnType(ftype));

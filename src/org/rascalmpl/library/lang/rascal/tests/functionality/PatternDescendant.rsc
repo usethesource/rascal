@@ -1,5 +1,7 @@
 module lang::rascal::tests::functionality::PatternDescendant
 
+import List;
+
 data F = f(F left, F right) | g(int N);
 
 // descendant1
@@ -185,3 +187,9 @@ test bool descendant66() {
 	return [ v | /v:<value _, int _> <- <<<1,2>,<3,4>>,0> ] == [<1,2>, <3,4>];
 }
 
+// All matches of a pattern inside a descendant pattern are tried
+
+test bool descendantAllMatches1() = [size(x) | /[*int x, *int _] := [1,2], size(x) > 0] == [1,2];
+test bool descendantAllMatches2() = (0 | it + 1 | /[*int x, *int _] := [1,2], size(x) > 0) == 2;
+test bool descendantAllMatches3() { int n = 0; if(/[*int _, *int _] := [1,2]) { n += 1; fail; } return n == 3; }
+test bool descendantAllMatches4() { int n = 0; for(/[*int x, *int _] := [1,2]) { if(size(x) == 0) continue; n += 1; } return n == 2; }

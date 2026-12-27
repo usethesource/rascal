@@ -637,7 +637,7 @@ private default MuExp translateConcreteExpressionSeparatedList(Symbol eltType, l
 // -- block expression ----------------------------------------------
 
 MuExp translate(e:(Expression) `{ <Statement+ statements> }`) =
-    muBlock([translate(stat, ()) | Statement stat <- statements]);
+    muBlock([translate(stat) | Statement stat <- statements]);
 
 // -- parenthesized expression --------------------------------------
 
@@ -681,8 +681,12 @@ MuExp translate (e:(Expression) `<Parameters parameters> { <Statement* statement
     enterSignatureSection();
     cname = generateClosureName();
     // TODO: we plan to introduce keyword patterns as formal parameters
-    <formalVars, funBody> = translateFunction(cname, parameters.formals.formals, ftype, muBlock([translate(stat, ()) | stat <- cbody]), false, []);
-   
+    formalsList = [ft | ft <- parameters.formals.formals];
+    btscopes = getBTScopesParams(formalsList, cname);
+    enterFailScope(cname, getResumeParams(formalsList, cname, btscopes));
+    body = muBlock([translate(stat) | stat <- cbody]);
+    leaveFailScope();
+    <formalVars, funBody> = translateFunction(cname, parameters.formals.formals, btscopes, ftype, body, false, []);
 
     leaveSignatureSection();
     // Formals of the closure that are used by nested functions
@@ -744,9 +748,9 @@ MuExp translate (e:(Expression) `[ <Expression first> , <Expression second> .. <
 
 // -- visit expression ----------------------------------------------
 
-MuExp translate (e:(Expression) `<Label label> <Visit visitItself>`) = translateVisit(label, visitItself, ());
+MuExp translate (e:(Expression) `<Label label> <Visit visitItself>`) = translateVisit(label, visitItself);
 
-public MuExp translateVisit(Label label, lang::rascal::\syntax::Rascal::Visit \visit, BTSCOPES btscopes) {
+public MuExp translateVisit(Label label, lang::rascal::\syntax::Rascal::Visit \visit) {
     loc fuid = topFunctionScope();
     subjectType = getType(\visit.subject);
     enterVisit(subjectType);
@@ -799,7 +803,7 @@ public MuExp translateVisit(Label label, lang::rascal::\syntax::Rascal::Visit \v
 	}
 
 	vdescriptor = visitDescriptor(direction, fixedpoint, progress, rebuild, ddescriptor);
-	<case_code, default_code> = translateSwitchCases(visitName, visitSubject, fuid, useConcreteFingerprint, cases, muSucceedVisitCase(visitName), btscopes);
+	<case_code, default_code> = translateSwitchCases(visitName, visitSubject, fuid, useConcreteFingerprint, cases, muSucceedVisitCase(visitName));
 
     visitCode = muVisit(visitName, muConInit(visitSubject, translate(\visit.subject)), case_code, default_code, vdescriptor);
     leaveVisit();
@@ -1886,6 +1890,11 @@ BTSCOPES getBTScopesParams(list[Pattern] args, str enter){
     }
     return btscopes;
 }
+
+// The label to resume at in order to get the next match of all args
+
+str getResumeParams(list[Pattern] args, str enter, BTSCOPES btscopes)
+    = isEmpty(args) ? enter : getResume(args[-1], btscopes);
 
 // ---- translate and
 

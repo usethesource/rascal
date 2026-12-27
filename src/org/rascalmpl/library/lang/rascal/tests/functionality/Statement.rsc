@@ -10,6 +10,7 @@
 @contributor{Bert Lisser - Bert.Lisser@cwi.nl - CWI}
 module lang::rascal::tests::functionality::Statement
   
+import List;
 import Exception;
 
 // testAssert
@@ -232,17 +233,78 @@ test bool testFor5() {int n = 0; loop:for(int _ <- [1,2,3,4], n <= 3){ if (n == 
 
 list[int] failInForInIf(bool b) { list[int] r = []; if(b) { for(int i <- [1,2,3]) { r += i; fail; } r += 9; } return r; }
 
-@ignoreCompiler{fail leaves the enclosing if statement}
 test bool failInForInIf1() = failInForInIf(true) == [1,2,3,9];
 
 int failInForInSwitch(int n) { int r = 0; switch(n) { case int _: { for(int i <- [1,2,3]) { r += i; fail; } r += 10; } } return r; }
 
-@ignoreCompiler{fail leaves the enclosing switch case}
 test bool failInForInSwitch1() = failInForInSwitch(1) == 16;
 
 int failInIfInFor(int _) { int r = 0; for(int i <- [1,2,3]) { if(i > 1) { r += i; fail; } r += 100; } return r; }
 
 test bool failInIfInFor1() = failInIfInFor(1) == 305;
+
+list[int] failInCaseInIf(bool b, list[int] l) { list[int] r = []; if(b) { switch(l) { case [*int x, *int _]: { r += size(x); fail; } } r += 9; } return r; }
+
+test bool failInCaseInIf1() = failInCaseInIf(true, [1,2]) == [0,1,2,9];
+
+list[int] failInDescendantCase(value v) { list[int] r = []; switch(v) { case /[*int x, *int _]: { r += size(x); fail; } } return r; }
+
+test bool failInDescendantCase1() = failInDescendantCase([1,2]) == [0,1,2];
+
+list[int] failInVisitInIf(bool b) { list[int] r = []; if(b) { visit([1,2]) { case [*int x, *int _]: { r += size(x); fail; } } r += 9; } return r; }
+
+test bool failInVisitInIf1() = failInVisitInIf(true) == [0,1,2,9];
+
+list[int] failInTryInIf(bool b) { list[int] r = []; if(b) { try { for(int i <- [1,2]) { r += i; fail; } throw "x"; } catch "x": { for(int i <- [3,4]) { r += i; fail; } r += 9; } } return r; }
+
+test bool failInTryInIf1() = failInTryInIf(true) == [1,2,3,4,9];
+
+list[int] failOuterFor() { list[int] r = []; L: for(int i <- [1,2]) { for(int j <- [1,2]) { r += 10*i+j; fail L; } r += 9; } return r; }
+
+test bool failOuterFor1() = failOuterFor() == [11,21];
+
+list[int] failOuterIf(list[int] l) { list[int] r = []; L: if([*int x, *int _] := l) { for(int _ <- [1,2]) { r += size(x); fail L; } r += 9; } return r; }
+
+test bool failOuterIf1() = failOuterIf([1,2]) == [0,1,2];
+
+// A closure or nested function does not influence the target of a following fail
+
+list[int] failAfterClosure(list[int] l) { list[int] r = []; L: if([*int x, *int _] := l) { int(int) f = int(int n) { for(int _ <- [1,2]) { fail; } return n; }; r += f(size(x)); fail L; } return r; }
+
+test bool failAfterClosure1() = failAfterClosure([1,2]) == [0,1,2];
+
+list[int] failAfterNestedFunction(list[int] l) { list[int] r = []; if([*int x, *int _] := l) { int f(int n) { return n; } r += f(size(x)); fail; } return r; }
+
+test bool failAfterNestedFunction1() = failAfterNestedFunction([1,2]) == [0,1,2];
+
+// fail in a function tries the next match of its formal parameters
+
+int failFunction([*int x, *int _]) { if(size(x) < 2) fail failFunction; return 100 + size(x); }
+default int failFunction(list[int] _) = -1;
+
+test bool failFunction1() = failFunction([1,2]) == 102;
+test bool failFunction2() = failFunction([1]) == -1;
+
+int failFunction2Formals([*int x, *int _], int n) { if(size(x) < n) fail failFunction2Formals; return 100 + size(x); }
+default int failFunction2Formals(list[int] _, int _) = -1;
+
+test bool failFunction2Formals1() = failFunction2Formals([1,2,3], 2) == 102;
+test bool failFunction2Formals2() = failFunction2Formals([1,2,3], 4) == -1;
+
+int failFunctionSet({<int a, int _>, *tuple[int,int] _}) { if(a < 3) fail failFunctionSet; return a; }
+default int failFunctionSet(set[tuple[int,int]] _) = -1;
+
+test bool failFunctionSet1() = failFunctionSet({<1,2>,<3,4>}) == 3;
+test bool failFunctionSet2() = failFunctionSet({<1,2>,<2,4>}) == -1;
+
+int failFunctionDescendant(/[*int x, *int _]) { if(size(x) < 2) fail failFunctionDescendant; return size(x); }
+default int failFunctionDescendant(value _) = -1;
+
+test bool failFunctionDescendant1() = failFunctionDescendant([1,2]) == 2;
+
+int failNestedFunction(list[int] l) { int n = 0; int f([*int _, *int _]) { n += 1; fail; } default int f(list[int] _) = n; return f(l); }
+
+test bool failNestedFunction1() = failNestedFunction([1,2]) == 3;
 
 test bool labelledForContinue(){
   res = "";
