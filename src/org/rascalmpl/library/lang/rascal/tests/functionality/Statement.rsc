@@ -144,11 +144,12 @@ test bool testWhileWithBacktracking6(){
     return res ==  [[12],[12],[12]];
 }
 
-@ignoreInterpreter{Infinite loop}
 test bool labelledWhileContinue(){
   res = "";
+  n = 0;
   next_fun:
-    while(_n <- [3,3]){                       
+    while(_n <- [3,3], n < 2){                       
+       n += 1;
        try {
            throw "NO";
        } catch "NO": {
@@ -431,3 +432,29 @@ test bool removeIdPairs3() = removeIdPairs({pair(1,2),pair(2,3),pair(2,2)}) == {
 test bool removeIdPairs4() = removeIdPairs({pair(1,2),pair(2,2),pair(2,3),pair(3,3)}) == {pair(1,2),pair(2,3)};
 test bool removeIdPairs5() = removeIdPairs({pair(2,2),pair(1,2),pair(2,2),pair(2,3),pair(3,3)}) == {pair(1,2),pair(2,3)};
 test bool removeIdPairs6() = removeIdPairs({pair(2,2),pair(3,3),pair(1,2),pair(2,2),pair(2,3),pair(3,3)}) == {pair(1,2),pair(2,3)};
+
+
+// ---- continue in a while statement evaluates the conditions again, also when the body contains fail
+
+list[int] continueAndFailInIf() { int i = 0; list[int] r = []; while(i < 9) { i += 1; if(i == 2) continue; if(i == 7) break; if(i == 5) fail; r += i; } return r; }
+test bool continueInWhile1() = continueAndFailInIf() == [1,3,4,5,6];
+
+list[int] continueInNestedWhile() { int i = 0; list[int] r = []; X: while(i < 3) { i += 1; Y: while(i < 9) { i += 1; if(i == 2) continue Y; if(i == 5) continue X; if(i == 6) fail Y; r += i; } r += 100; } return r; }
+test bool continueInWhile2() = continueInNestedWhile() == [3,4];
+
+list[int] continueAndAppend() { int i = 0; return while(i < 5) { i += 1; if(i == 2) continue; if(i == 4) fail; append i; }; }
+test bool continueInWhile3() = continueAndAppend() == [1,3,4,5];
+
+@ignoreInterpreter{continue without a label in a loop with a label gives a NullPointerException}
+test bool continueInWhile4() { int i = 0; list[int] r = []; X: while(i < 5) { i += 1; if(i == 2) continue; if(i == 4) fail X; r += i; } return r == [1,3]; }
+
+// Conditions with several solutions: `continue` starts again with the first solution, `fail` gives the next one
+
+list[int] continueWithMatch() { int i = 0; list[int] r = []; while([*int x, *int _] := [1,2], i < 4) { i += 1; if(i == 2) continue; r += size(x) + i * 10; } return r; }
+test bool continueInWhile5() = continueWithMatch() == [10,30,40];
+
+list[int] continueAndFailWithMatch() { int i = 0; list[int] r = []; X: while([*int x, *int _] := [1,2], i < 6) { i += 1; if(i == 2) continue X; r += i * 10 + size(x); if(i == 3 || i == 4) fail X; r += 100; } return r; }
+test bool continueInWhile6() = continueAndFailWithMatch() == [10,100,30,41,52,100,60,100];
+
+test bool continueInFor() = [ *r | r := continueAndFailInFor()] == [10,100,11,12,100];
+list[int] continueAndFailInFor() { list[int] r = []; for(int i <- [1], [*int x, *int _] := [1,2]) { int n = (0 | it + 1 | _ <- x); r += i * 10 + n; if(n == 1) continue; if(n == 0) fail; r += 100; } return r; }

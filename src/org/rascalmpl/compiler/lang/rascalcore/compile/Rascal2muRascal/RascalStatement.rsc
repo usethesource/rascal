@@ -130,7 +130,9 @@ MuExp translate(s: (Statement) `<Label label> while ( <{Expression ","}+ conditi
     } else {
         my_resume = getResume(conds, btscopes, noResume=whileBT);
         enterFailScope(label, whileName, my_resume);
-        wbody = muBlock([ redirect(translateLoopBody(body), whileName, my_resume), muContinue(whileName) ]);
+        // `fail` in body gives the next solution of the conditions (see enterFailScope),
+        // `continue` and normal completion of body evaluate the conditions again.
+        wbody = muBlock([ translateLoopBody(body), muContinue(whileName) ]);
         loopBody = muExists(whileBT, 
                        muWhileDo(whileName, muCon(true), 
                                  translateAndConds(btscopes, 
