@@ -265,3 +265,42 @@ test bool doCondition1() { int i = 0; do { i += 1; if(i >= 3) continue; } while(
 test bool doCondition2() { int i = 0; do { i += 1; if(i == 2) continue; if(i > 8) break; } while([*int _, 1] := [i, i / 4 + 1]); return i == 4; }
 @ignoreInterpreter{A do statement with `any` as condition stops too early}
 test bool doCondition3() { int i = 0; l = do { i += 1; append i; } while(any(x <- [1,2,3], x > i)); return l == [1,2,3]; }
+
+// ---- continue and fail after an || as last condition
+
+list[int] continueAfterOr(list[int] l) { list[int] r = []; for(x <- l, x > 2 || [*_, 1] := [x], x != 2) { if(x == 3) continue; r += x; } return r; }
+test bool continueAfterOr1() = continueAfterOr([1,2,3,4]) == [1,4];
+
+list[int] continueAfterOrNested() { list[int] r = []; X: for(x <- [1..5]) { for(y <- [1,2,3], y > 1 || x == 2) { if(y == 2) continue X; if(x == 3) break X; if(y == 3) continue; r += x * 10 + y; } r += x; } return r; }
+test bool continueAfterOrNested1() = continueAfterOrNested() == [21];
+
+int failAfterOr(int a) { int n = 0; if(a == 1 || a > 0 || a < 5) { n += 1; fail; } else { n += 100; } return n; }
+test bool failAfterOr1() = failAfterOr(1) == 103 && failAfterOr(7) == 101 && failAfterOr(-1) == 101;
+
+// ---- a for statement, comprehension or reducer enumerates all alternatives of an ||
+
+private bool same(bool b) = b;
+
+int forOr() { int n = 0; for(true || false || true, true || true) n += 1; return n; }
+test bool forOr1() = forOr() == 4;
+list[int] forOrAppend() { return for(x <- [1..6], x > 3 || x < 5, x != 2) append x; }
+test bool forOr2() = forOrAppend() == [1,3,4,4,5];
+
+list[int] forOr(list[int] l) { list[int] r = []; for(x <- l, (x > 3 || x < 5) && (x == 4 || x > 0)) { if(x == 1) continue; if(x == 5) break; r += x; } return r; }
+test bool forOr3() = forOr([1,2,3,4,5]) == [2,3,4,4,4,4];
+
+int forOrReturn() { int n = 0; for(z <- [1,2], z > 0 || z > 1) { n += z; return n; } return -1; }
+test bool forOr4() = forOrReturn() == 1;
+
+test bool templateOr1() = "<for(x <- [1,2], x > 1 || x > 0){>a<x><}>" == "a1a2a2";
+
+test bool listComprehensionOr1() = [x | x <- [1..6], x > 3 || x < 5] == [1,2,3,4,4,5];
+test bool listComprehensionOr2() = [x | x <- [1..6], (x > 3 || (x < 5 && (x == 2 || x < 9)))] == [1,2,2,3,4,4,5];
+test bool listComprehensionOr3() = [x | x <- [1,2], int _ <- [x, 10] || int _ <- [x, 20]] == [1,1,1,1,2,2,2,2];
+test bool listComprehensionOr4() = [x + y | x <- [1,2], x > 0 || x > 1, y <- [10, 20], y > 10] == [21,22,22];
+test bool listComprehensionOr5() = [x | x <- [1..5], x < 3 || all(i <- [1..3], i > 0)] == [1,1,2,2,3,4];
+test bool listComprehensionOr6() = [x | x <- [1..5], x < 3 || (same(x > 0) && !(x == 1))] == [1,2,2,3,4];
+test bool listComprehensionOr7() = [x | x <- [1..6], !(x > 3 || x < 2)] == [2,3];
+test bool setComprehensionOr1() = {x | x <- [1..6], x > 3 || x == 1} == {1,4,5};
+test bool mapComprehensionOr1() = (x : x * x | x <- [1..6], x > 3 || x == 1) == (1:1, 4:16, 5:25);
+test bool reducerOr1() = (0 | it + x | x <- [1..6], x > 3 || x < 5) == 19;

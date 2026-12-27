@@ -856,7 +856,7 @@ private MuExp translateReducer(Expression e){
 
     reducerTmp = muTmpIValue(nextTmp("reducer"), fuid, getType(e));
     pushIt(reducerTmp);
-    code =  muValueBlock(getType(e), [ muVarInit(reducerTmp, translate(e.init)), translateAndConds(btscopes, conds, muAssign(reducerTmp, translate(e.result)), muBlock([])),  reducerTmp ]);
+    code =  muValueBlock(getType(e), [ muVarInit(reducerTmp, translate(e.init)), translateForEach(btscopes, conds, muAssign(reducerTmp, translate(e.result)), muBlock([])),  reducerTmp ]);
     popIt();
     return code;
 }
@@ -1032,7 +1032,7 @@ private MuExp translateComprehension(c: (Comprehension) `[ <{Expression ","}+ re
     return
         muValueBlock(resultType,
                      [ muConInit(writer, muPrim("open_list_writer", avalue(), [], [], c.src)),
-                       translateAndConds(btscopes, conds, muBlock(translateComprehensionContribution("list", resultType, writer, [r | r <- results])), muBlock([])),
+                       translateForEach(btscopes, conds, muBlock(translateComprehensionContribution("list", resultType, writer, [r | r <- results])), muBlock([])),
                        muPrim("close_list_writer", getType(c), [avalue()], [writer], c.src)
                      ]);
 }
@@ -1046,7 +1046,7 @@ private MuExp translateComprehension(c: (Comprehension) `{ <{Expression ","}+ re
     return
         muValueBlock(resultType,
                      [ muConInit(writer, muPrim("open_set_writer", avalue(), [], [], c.src)),
-                      translateAndConds(btscopes, conds, muBlock(translateComprehensionContribution("set", resultType, writer, [r | r <- results])), muBlock([])),
+                      translateForEach(btscopes, conds, muBlock(translateComprehensionContribution("set", resultType, writer, [r | r <- results])), muBlock([])),
                       muPrim("close_set_writer", getType(c), [avalue()], [writer], c.src)
                     ]);
 }
@@ -1060,7 +1060,7 @@ private MuExp translateComprehension(c: (Comprehension) `(<Expression from> : <E
     return
         muValueBlock(resultType,
                      [ muConInit(writer, muPrim("open_map_writer", avalue(), [], [], c.src)),
-                       translateAndConds(btscopes, conds, muPrim("add_map_writer", avoid(), [getType(from), getType(to)], [writer] + [ translate(from), translate(to)], c.src), muBlock([])),
+                       translateForEach(btscopes, conds, muPrim("add_map_writer", avoid(), [getType(from), getType(to)], [writer] + [ translate(from), translate(to)], c.src), muBlock([])),
                        muPrim("close_map_writer", resultType, [avalue()], [writer], c.src)
                      ]);
 }
@@ -1887,7 +1887,7 @@ MuExp translateAndConds(BTSCOPES btscopes, list[Expression] conds, MuExp trueCon
 
     falseCont = normalize(falseCont);
 
-    if(all(cond <- conds, backtrackFree(cond))){
+    if(all(cond <- conds, backtrackFree(cond)) && !containsFail(trueCont, getResume(conds, btscopes))){
         for(cond <- reverse(conds)){
             trueCont = translateBool(cond, btscopes, trueCont, falseCont);
         }
@@ -1899,6 +1899,32 @@ MuExp translateAndConds(BTSCOPES btscopes, list[Expression] conds, MuExp trueCon
     }
     return trueCont;
 }
+
+// ---- translateForEach
+
+// translateForEach: execute body for every solution of the conjunction of conds (for statement, comprehension, reducer), then falseCont.
+// When body completes normally, the enclosing loops give the next solution. The alternatives of || do not form a loop,
+// therefore the next solution of an || has to be requested explicitly.
+
+MuExp translateForEach(BTSCOPES btscopes, list[Expression] conds, MuExp body, MuExp falseCont){
+    if(resumesInOr(conds, btscopes) && hasSequentialExit(body)){
+        body = muBlock([body, muFail(getResume(conds, btscopes), comment="next solution of ||")]);
+    }
+    return translateAndConds(btscopes, conds, body, falseCont);
+}
+
+// Does an || give the next solution of conds?
+bool resumesInOr(list[Expression] conds, BTSCOPES btscopes){
+    for(cond <- reverse(normalizeAnd(conds))){
+        if(!isEmpty(getResume(cond, btscopes))) return resumesInOr(cond, btscopes);
+    }
+    return false;
+}
+
+bool resumesInOr((Expression) `(<Expression e>)`, BTSCOPES btscopes) = resumesInOr(e, btscopes);
+bool resumesInOr(e: (Expression) `<Expression _> && <Expression _>`, BTSCOPES btscopes) = resumesInOr([e], btscopes);
+bool resumesInOr((Expression) `<Expression _> || <Expression _>`, BTSCOPES _btscopes) = true;
+default bool resumesInOr(Expression _, BTSCOPES _btscopes) = false;
 
 // ==== or expression =========================================================
 
@@ -1929,8 +1955,8 @@ MuExp translateAndConds(BTSCOPES btscopes, list[Expression] conds, MuExp trueCon
 
 // ---- backtracking scopes
 
-// The alternatives of || do not have a common resume label. Therefore || gets its own label, that does not occur in the 
-// generated code: translateOrConds replaces it by the resume label of each alternative.
+// The alternatives of || do not have a common resume label. Therefore || gets its own label: failing to that label leaves 
+// the code that follows the ||, and then gives the next solution of the current alternative (see translateOrConds).
 
 BTSCOPES addBTScopes(Expression e:(Expression) `<Expression _> || <Expression _>`, str enter, BTSCOPES btscopes){
     for(cond <- normalizeOr(e)){
@@ -1962,7 +1988,8 @@ MuExp translateBool(e: (Expression) `<Expression lhs> || <Expression rhs>`, BTSC
 }
 
 // Does exp contain a muFail(label), i.e., can it ask for the next alternative of the scope with that label?
-bool containsFail(MuExp exp, str label) = /muFail(label) := exp;
+// (In the body of a for statement `continue` is also translated to such a request.)
+bool containsFail(MuExp exp, str label) = /muFail(label) := exp || /muContinue(label) := exp;
 
 // Does e (possibly) bind variables that are visible after e? Only a match can export bindings.
 bool bindsVariables(Expression e) = /(Expression) `<Pattern _> := <Expression _>` := e;
@@ -1980,9 +2007,9 @@ list[Expression] normalizeOr(list[Expression] exps)
 // translateOrConds: translate the alternatives `conds` of an || expression.
 // - trueCont is executed for every success of an alternative;
 // - falseCont is executed when all alternatives have been exhausted;
-// - failLabel is the resume label of the || expression: a muFail(failLabel) in trueCont (e.g., a `fail` statement
-//   or a failing condition that follows the ||) asks for the next solution of the ||. It is redirected to the
-//   resume label of the current alternative; when that alternative is exhausted, the next alternative is tried.
+// - failLabel is the resume label of the || expression: a muFail(failLabel) or muContinue(failLabel) in trueCont (e.g., a `fail` statement
+//   or a failing condition that follows the ||) asks for the next solution of the ||. It leaves a muExists for failLabel,
+//   and what follows gives the next solution of the current alternative or, when that is exhausted, tries the next alternative.
 
 MuExp translateOrConds(BTSCOPES btscopes, list[Expression] conds, MuExp trueCont, MuExp falseCont, str failLabel, MuExp(MuExp) normalize = identity){
     if(isEmpty(conds)) return normalize(trueCont);
@@ -1996,45 +2023,29 @@ MuExp translateOrConds(BTSCOPES btscopes, list[Expression] conds, MuExp trueCont
     for(cond <- reverse(conds)){
         resume = getResume(cond, btscopes);
         if(!isEmpty(resume)){
-            // A muFail(failLabel) in trueCont asks for the next solution of cond; when cond is exhausted continue with result
-            result = normalize(translateBool(cond, btscopes, redirectFail(trueCont, failLabel, resume), result));
-        } else if(!trueContCanFail || muFail(_) := result){
-            // cond has at most one solution: a muFail(failLabel) in trueCont (if any) continues with result
-            trueCont1 = muFail(str resultLabel) := result ? redirectFail(trueCont, failLabel, resultLabel) : trueCont;
-            result = bindsVariables(cond) ? normalize(translateBool(cond, btscopes, trueCont1, result))
-                                          : muIfExp(translate(cond), trueCont1, result);
+            // When trueCont fails get the next solution of cond; when cond is exhausted continue with result
+            trueCont1 = trueContCanFail ? muBlock([ muExists(failLabel, trueCont), muFail(resume, comment="next solution of alternative") ]) : trueCont;
+            result = normalize(translateBool(cond, btscopes, trueCont1, result));
+        } else if(!trueContCanFail){
+            result = bindsVariables(cond) ? normalize(translateBool(cond, btscopes, trueCont, result))
+                                          : muIfExp(translate(cond), trueCont, result);
         } else {
-            // As above, but result is reached by leaving the muExists for altLabel (either since cond fails or trueCont fails).
-            altLabel = nextLabel("OR_ALT");
-            trueCont1 = redirectFail(trueCont, failLabel, altLabel);
+            // cond has at most one solution: result is reached by leaving the muExists for failLabel,
+            // either since cond fails or since trueCont fails.
+            trueCont1 = trueCont;
             doneLabel = "";
-            if(muBlock([]) !:= result && hasSequentialExit(trueCont1)){
+            if(muBlock([]) !:= result && hasSequentialExit(trueCont)){
                 // Normal completion of trueCont should not continue with result
                 doneLabel = nextLabel("OR_DONE");
-                trueCont1 = muBlock([trueCont1, muSucceed(doneLabel)]);
+                trueCont1 = muBlock([trueCont, muSucceed(doneLabel)]);
             }
-            condCode = bindsVariables(cond) ? normalize(translateBool(cond, btscopes, trueCont1, muFail(altLabel)))
+            condCode = bindsVariables(cond) ? normalize(translateBool(cond, btscopes, trueCont1, muFail(failLabel)))
                                             : muIf(translate(cond), trueCont1);
-            code = muBlock([muExists(altLabel, condCode), result]);
+            code = muBlock([muExists(failLabel, condCode), result]);
             result = isEmpty(doneLabel) ? code : muExists(doneLabel, code);
         }
     }
     return result;
-}
-
-MuExp redirect(MuExp exp, from, to){
-    return visit(exp){
-           case mf: muFail(from) => muFail(to, comment="redirected <from> to <to>; <mf.comment>")
-           case ms: muSucceed(from) => muSucceed(to, comment="redirected <from> to <to>; <ms.comment>")
-           case mc: muContinue(from) =>  muContinue(to)
-    };
-}
-
-// Only redirect failures: a muSucceed(from) leaves the scope from and should not be redirected
-MuExp redirectFail(MuExp exp, str from, str to){
-    return visit(exp){
-           case mf: muFail(from) => muFail(to, comment="redirected <from> to <to>; <mf.comment>")
-    };
 }
 
 // ==== implies expression ====================================================

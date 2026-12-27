@@ -537,7 +537,7 @@ public java str toString(num N);
 @synopsis{generate prime numbers up to a maximum}
 @memo
 public list[int] primes(int upTo)  // TODO: replaced "p <- ..." by "int p <- ..." to help new typechecker
-  = [p | int p <- [2..upTo], p < 4 || all(i <- [2..toInt(sqrt(p))+1], p != i ? p % i != 0 : true)];
+  = [p | int p <- [2..upTo], p < 4 || (p >= 4 && all(i <- [2..toInt(sqrt(p))+1], p % i != 0))];
 // Some test code: https://gist.github.com/grammarware/839f63b1a4999992ade7
 
 // TODO: replaced "ps :=" by "list[int] ps :=" to help new typechecker

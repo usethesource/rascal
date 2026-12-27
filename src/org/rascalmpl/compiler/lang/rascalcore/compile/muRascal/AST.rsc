@@ -806,6 +806,7 @@ bool noFailOrSucceed(str enter, MuExp exp){
     visit(exp){
         case muFail(enter): return false;
         case muSucceed(enter): return false;
+        case muContinue(enter): return false;
     }
     return true;
 }
@@ -1260,9 +1261,6 @@ MuExp muAssign(MuExp var, muFail(btscope))
 MuExp muIf(muCon(true), MuExp thenPart) = thenPart;
 
 MuExp muIf(muCon(false), MuExp thenPart) = muBlock([]);
-//
-//MuExp muIf(me:muExists(enter, cond), MuExp thenPart)   
-//      = muExists(enter, insertThenPart(cond, thenPart, {enter}));
 
 MuExp muIf(muIfElse(cond, thenPart1, elsePart1), thenPart2)
     = muIfElse(cond, muBlock([thenPart1, thenPart2]), elsePart1);
@@ -1271,7 +1269,14 @@ MuExp muIf(muIf(cond, thenPart1), thenPart2)
     = muIf(cond, muBlock([thenPart1, thenPart2]));
 
 MuExp muIf(muIfExp(cond, thenPart1, elsePart1), thenPart2)
-    = muIfElse(cond, muBlock([thenPart1, thenPart2]), elsePart1);
+    = muIfElse(cond, muIf(thenPart1, thenPart2), muIf(elsePart1, thenPart2));
+
+MuExp muIf(muValueBlock(AType t, [*MuExp exps, MuExp exp]), MuExp thenPart)
+    = muBlock([*exps, muIf(exp, thenPart)]);
+
+MuExp muIf(me:muExists(str label, MuExp body), MuExp thenPart)
+    = muBlock(auxVars + pre + muIf(flatArgs[0], thenPart))
+      when <true, auxVars, pre, flatArgs> := flattenArgs([me]);
 
 // ---- muIfExp ---------------------------------------------------------------
 

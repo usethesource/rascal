@@ -271,15 +271,15 @@ MuExp translateTemplate(MuExp template, str indent, (StringTemplate) `do { < Sta
 MuExp translate(s: (Statement) `<Label label> for ( <{Expression ","}+ generators> ) <Statement body>`) {
     forName = getLabel(label, "FOR");
     loc fuid = topFunctionScope();
-    enterLoop(forName,fuid);
     
     conds = normalizeAnd([c | Expression c <- generators]);
     btscopes = addBTScopesSeq(conds, forName, ());
     resume = getResume(conds, btscopes, noResume=forName);
+    enterLoop(forName, fuid, next=resume); // both `continue` and `fail` in body give the next solution of the generators
     enterFailScope(label, forName, resume);
-    loopBody = redirect(translateLoopBody(body), forName, resume);
+    loopBody = translateLoopBody(body);
     leaveFailScope();
-    loopBody = muExists(forName, translateAndConds(btscopes, conds, loopBody, muFail(forName)));
+    loopBody = muExists(forName, translateForEach(btscopes, conds, loopBody, muFail(forName)));
     code = muBlock([]);
     if(containsAppend(body)){ 
         writer = muTmpListWriter("listwriter_<forName>", fuid);                         
@@ -309,7 +309,7 @@ MuExp translateTemplate(MuExp template, str indent, (StringTemplate) `for ( <{Ex
     btscopes = addBTScopesSeq(conds, forName, ());
     
     code = muExists(forName, 
-                   translateAndConds(btscopes, 
+                   translateForEach(btscopes, 
                                   conds,
                                   muBlock([ translateStats(preStats),  
                                             translateMiddle(template, indent, body),
@@ -624,8 +624,8 @@ MuExp translate((Statement) `break <Target target> ;`) =
 // -- continue statement ---------------------------------------------
 
 MuExp translate((Statement) `continue <Target target> ;`) = 
-    target is empty ? muContinue(currentLoop()) : muContinue("<target.name>");
-    //TODO: rewritten due to compiler issue (conditional exp moved before call): muContinue(target is empty ? currentLoop() : "<target.name>");
+    target is empty ? muContinue(getContinueTarget()) : muContinue(getContinueTarget("<target.name>"));
+    //TODO: rewritten due to compiler issue (conditional exp moved before call): muContinue(target is empty ? ... : ...);
 
 // -- filter statement -----------------------------------------------
 

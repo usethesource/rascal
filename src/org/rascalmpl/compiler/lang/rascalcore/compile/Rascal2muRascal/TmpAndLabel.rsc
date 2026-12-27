@@ -96,10 +96,22 @@ str nextLabel(str prefix){
 // - append
 // - break/continue/fail
 
-private lrel[str label,loc fuid] loops = []; // *** state
+// - label: the label of the loop
+// - next:  the label to continue at to get the next iteration of the loop
 
-void enterLoop(str name, loc fuid){
-  loops = <name,fuid> + loops;
+private lrel[str label, str next, loc fuid] loops = []; // *** state
+
+void enterLoop(str name, loc fuid, str next = name){
+  loops = <name,next,fuid> + loops;
+}
+
+// Target of `continue;`
+str getContinueTarget() = top(loops).next;
+
+// Target of `continue name;`
+str getContinueTarget(str name){
+    for(<name, str next, _> <- loops) return next;
+    return name;
 }
 
 str currentLoop(){
