@@ -1485,18 +1485,6 @@ MuExp muExists(str btscope, MuExp exp=muCon(false))
 MuExp muExists(str btscope, muIfExp(MuExp cond, MuExp thenPart, MuExp elsePart))
     =  muExists(btscope, muIfElse(cond, thenPart, elsePart));
     
-MuExp muExists(str label, ma: muAll(label, MuExp exp)) {
-    return ma;
-}
-    
-MuExp muExists(str label, muForAll(label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont))
-    = muForAll(label, var, iterType, iterable, body, falseCont);
-    
-// MuExp muExists(str label, muForAny(label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont))
-//     = muForAny(label, var, iterType, iterable, body, falseCont);
-    
-//MuExp muExists(str label, muIfElse(MuExp cond, muSucceed(label), muFail(label))) = cond;
-//MuExp muExists(str label, muIfElse(MuExp cond, muFail(label), muSucceed(label))) = muNot1(cond);   
     
 // ---- muForAll --------------------------------------------------------------
 
