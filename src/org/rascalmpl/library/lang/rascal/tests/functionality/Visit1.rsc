@@ -858,3 +858,34 @@ test bool nestedEmptyStringVisit2() {
 
   return result == ["", "1", "2", ["", "1", "2"]];
 }
+
+// Visit the elements of containers in constructors, tuples and other containers
+
+data Cont = contInts(list[int] l, int i)
+          | contStrs(set[str] s, Cont c)
+          | contNums(list[num] ns, node nd, map[num,set[num]] m)
+          | contTups(list[tuple[num,num]] ts)
+          | contKw(int i, list[int] kl = []);
+data ContPar[&P] = contPar(list[&P] ps, &P p);
+data ContCommon(list[int] common = []) = contCommon(int i);
+
+test bool visitContainer1() { n = 0; visit(contInts([1,2],1)) { case int _: n += 1; } return n == 3; }
+test bool visitContainer2() { n = 0; visit(contInts([1,2],1)) { case contInts([*int _,*int _],_): n += 100; case int _: n += 1; } return n == 103; }
+test bool visitContainer3() { n = 0; visit(contInts([1,2],1)) { case contInts(_,_): n += 100; case 1: n += 1; } return n == 102; }
+test bool visitContainer4() { n = 0; visit(contStrs({"a","b"}, contInts([1],2))) { case str _: n += 1; case int _: n += 10; } return n == 22; }
+test bool visitContainer5() { n = 0; visit(contNums([2,3.5],"f"(4,[5]),(6:{7,8}))) { case int _: n += 1; } return n == 6; }
+test bool visitContainer6() { n = 0; visit(contNums([2,3.5],"f"(4,[5]),(6:{7,8}))) { case num _: n += 1; } return n == 7; }
+test bool visitContainer7() { n = 0; visit(contTups([<1,2>,<3,4>])) { case num _: n += 1; } return n == 4; }
+test bool visitContainer8() { n = 0; visit(contKw(1,kl=[2,3])) { case int _: n += 1; } return n == 3; }
+test bool visitContainer9() { n = 0; visit(contPar([contInts([1],2)], contInts([],3))) { case int _: n += 1; } return n == 3; }
+test bool visitContainer10() { n = 0; visit(contCommon(1,common=[2,3])) { case int _: n += 1; } return n == 3; }
+test bool visitContainer11() { n = 0; visit([[1],[2,3]]) { case int _: n += 1; } return n == 3; }
+test bool visitContainer12() { n = 0; visit([[1],[2,3]]) { case list[int] _: n += 1; } return n == 2; }
+test bool visitContainer13() { list[num] l = [1,2]; n = 0; visit(l) { case num _: n += 1; } return n == 2; }
+test bool visitContainer14() = visit(contInts([1,2],1)) { case int x => x + 1 } == contInts([2,3],2);
+test bool visitContainer15() = innermost visit(contInts([1,2],3)) { case int x => x + 1 when x < 5 } == contInts([5,5],5);
+test bool visitContainer16() { n = 0; visit(contInts([1,2],1)) { case str _: n += 1; } return n == 0; }
+
+test bool descendantInContainer1() = { x | /int x := contInts([1,2],3) } == {1,2,3};
+test bool descendantInContainer2() = { x | /int x := <[1],{2},(3:4)> } == {1,2,3,4};
+test bool descendantInContainer3() = /2 := contInts([1,2],1) && !(/3 := contInts([1,2],1));

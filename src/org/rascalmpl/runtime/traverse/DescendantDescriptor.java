@@ -26,14 +26,16 @@
  */
 package org.rascalmpl.runtime.traverse;
 
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 
 import org.rascalmpl.values.parsetrees.ITree;
 import org.rascalmpl.values.parsetrees.ProductionAdapter;
 
-//import org.rascalmpl.library.experiments.Compiler.RVM.Interpreter.RascalExecutionContext;
 import io.usethesource.vallang.IBool;
 import io.usethesource.vallang.IConstructor;
+import io.usethesource.vallang.INode;
 import io.usethesource.vallang.IValue;
 import io.usethesource.vallang.type.Type;
 
@@ -46,6 +48,7 @@ import io.usethesource.vallang.type.Type;
 
 public class DescendantDescriptor implements IDescendantDescriptor {
 	private final HashSet<Object> mSymbolSet;
+	private final Map<Type, Boolean> mContainers = new HashMap<>(); // results of mayHaveMatchingElements
 	private final boolean concreteMatch;
 	final boolean debug = false;
 	
@@ -76,12 +79,44 @@ public class DescendantDescriptor implements IDescendantDescriptor {
 	public IBool shouldDescentInAbstractValue(final IValue subject) {
 		//assert !concreteMatch : "shouldDescentInAbstractValue: abstract traversal required";
 	
-		Type type = subject instanceof IConstructor 
-				    ? ((IConstructor) subject).getConstructorType().getAbstractDataType()
-				    : subject.getType();
-		IBool res = mSymbolSet.contains(type) ? TRUE : FALSE;
+		IBool res = subject instanceof INode || mayHaveMatchingElements(subject.getType()) ? TRUE : FALSE;
 		if(debug) System.err.println("shouldDescentInAbstractValue(" + res + "): " + subject);
 		return res;
+	}
+	
+	/**
+	 * Can a value of this type contain values that are of interest? This looks at the elements instead of searching
+	 * for the type itself, since the type of a value can be more specific than the declared type that is known to the compiler,
+	 * e.g., the value [1,2] of a field of type list[num] has type list[int].
+	 */
+	private boolean mayHaveMatchingElements(Type type) {
+		Boolean known = mContainers.get(type);
+		if (known == null) {
+			known = false;
+			if (type.isList() || type.isSet()) {
+				known = isOfInterest(type.getElementType());
+			} else if (type.isMap()) {
+				known = isOfInterest(type.getKeyType()) || isOfInterest(type.getValueType());
+			} else if (type.isTuple()) {
+				for (int i = 0; i < type.getArity() && !known; i++) {
+					known = isOfInterest(type.getFieldType(i));
+				}
+			}
+			mContainers.put(type, known);
+		}
+		return known;
+	}
+	
+	private boolean isOfInterest(Type type) {
+		if (type.isSubtypeOf(TF.nodeType())) {
+			return true; // covers constructors and parse trees, all their children are inspected
+		}
+		for (Object symbol : mSymbolSet) {
+			if (symbol instanceof Type && type.comparable((Type) symbol)) {
+				return true;
+			}
+		}
+		return mayHaveMatchingElements(type);
 	}
 	
 	@Override
