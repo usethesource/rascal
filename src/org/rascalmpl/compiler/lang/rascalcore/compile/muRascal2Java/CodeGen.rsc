@@ -1316,12 +1316,6 @@ default JCode trans2Void(MuExp exp, JGenie jg){
     return semi(trans(exp, jg));
 }  
 
-// ---- muNot -----------------------------------------------------------------
-
-JCode trans(muNot(MuExp exp), JGenie jg){
-    actuals = transPrimArgs("not", abool(), [abool()], [exp], jg);
-    return transPrim("not", abool(), [abool()], actuals, jg);
-} 
 // ---- muReturn1 -------------------------------------------------------------
 
 JCode trans2IValue(MuExp exp, JGenie jg){
