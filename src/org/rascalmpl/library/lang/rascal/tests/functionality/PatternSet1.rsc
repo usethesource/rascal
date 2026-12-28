@@ -730,3 +730,22 @@ test bool setNamedElem3() = {_n:d(2)} !:= {d(1)};
 test bool setTypeNamedElem1() = {D n:d(1)} := {d(1)} && n == d(1);
 test bool setTypeNamedElem2() = {D _:d(1)} := {d(1)};
 test bool setTypetNamedElem3() = {D _n:d(2)} !:= {d(1)};
+
+// Subjects of type value that are not a set
+
+data ValueInSet = valueInSet(value v);
+
+value valueInt() = 3;
+value valueList() = [1,2,3];
+value valueSet() = {1,2,3};
+value valueStr() = "a";
+
+test bool matchSetValue1() = !({*_} := valueInt());
+test bool matchSetValue2() = !({*int _, 3} := valueStr());
+test bool matchSetValue3() = !({int _, *_} := valueList());
+test bool matchSetValue4() = {*int x, 3} := valueSet() && x == {1,2};
+test bool matchSetValue5() = !({{*_}, _} := {valueInt(), valueList()});
+test bool matchSetValue6() = {{1, *_}, _} := {valueSet(), valueInt()};
+test bool matchSetValue7() = { x | {int x} <- [1, [2], {3}, {4}] } == {3,4};
+test bool matchSetValue8() { set[int] x = {1}; return !({*x, 2} := valueInt()) && {*x, 2, 3} := valueSet(); }
+test bool matchSetValue9() = !(valueInSet({int _}) := valueInSet(3)) && valueInSet({int _}) := valueInSet({3});

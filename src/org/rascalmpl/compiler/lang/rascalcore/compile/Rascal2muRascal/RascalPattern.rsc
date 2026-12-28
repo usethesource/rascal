@@ -1606,7 +1606,9 @@ MuExp translateSetPat(p:(Pattern) `{<{Pattern ","}* _>}`, AType subjectType, MuE
     
    elmType = avalue();
    if(aset(tp) := subjectType && tp != avoid()) elmType = tp;
-   typecheckNeeded = !asubtype(getType(p), subjectType);
+   // The value of a subject that is not of a set type (e.g., value) may be something else than a set
+   subjectIsSet = aset(_) := subjectType;
+   typecheckNeeded = !subjectIsSet || !asubtype(getType(p), subjectType);
    
    fixedLiterals = [];                  // constant elements in the set pattern
    list[Pattern] toBeMatchedPats = [];  // the list of patterns that will ultimately be matched
@@ -1662,7 +1664,7 @@ MuExp translateSetPat(p:(Pattern) `{<{Pattern ","}* _>}`, AType subjectType, MuE
    }
    //iprintln(block);
    code = muBlock([ muVarInit(subject, subjectExp),
-                    *( typecheckNeeded ? [muIfElse( muValueIsSubtypeOf(subject, subjectType),
+                    *( typecheckNeeded ? [muIfElse( muValueIsSubtypeOf(subject, subjectIsSet ? subjectType : aset(avalue())),
                                                     block
                                                     , falseCont
                                                     )
@@ -1806,7 +1808,13 @@ MuExp translateListPat(p:(Pattern) `[<{Pattern ","}* pats>]`, AType subjectType,
                                falseCont
                               )
                     ]);
-    code = muBlock([ *(subjectAssigned ? [muVarInit(subject, subjectExp)] : [muConInit(subject, subjectExp)]),   
+    // The value of a subject that is not of a list type (e.g., value) may be something else than a list:
+    // check that before it is used as a list
+    subjectIsList = alist(_) := subjectType;
+    listExp = subjectIsList ? subjectExp : muTmpIValue(nextTmp("subject_val"), fuid, subjectType);
+    if(!subjectIsList) typecheckNeeded = false;
+    
+    code = muBlock([ *(subjectAssigned ? [muVarInit(subject, listExp)] : [muConInit(subject, listExp)]),   
                      muVarInit(cursor, muCon(0)), 
                      *(typecheckNeeded ? [muIfElse( muValueIsSubtypeOf(subject, subjectType),
                                                     block
@@ -1814,6 +1822,11 @@ MuExp translateListPat(p:(Pattern) `[<{Pattern ","}* pats>]`, AType subjectType,
                                                     )]                                                  
                                        : [ block ])
                      ]);
+    if(!subjectIsList){
+        code = muBlock([ muConInit(listExp, subjectExp),
+                         muIfElse(muValueIsSubtypeOf(listExp, alist(avalue())), code, falseCont)
+                       ]);
+    }
     //iprintln(code);
     return code;
 }
