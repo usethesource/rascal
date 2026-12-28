@@ -962,7 +962,7 @@ MuExp translateQuantorAll(list[Expression] conds, MuExp done, bool negate){
             code = muIfElse(translate(cond), code, exitFalse);
             continue;
         }
-        enterCond = nextTmp("ALL_COND"); // not getEnter(cond, ...): for a generator that is the label of (a loop in) its pattern
+        enterCond = nextTmp("ALL_COND");
         cond_btscopes = getBTScopes(cond, enterCond);
         resume = getResume(cond, cond_btscopes);
         if(!isEmpty(resume) && hasSequentialExit(code)){
@@ -975,7 +975,7 @@ MuExp translateQuantorAll(list[Expression] conds, MuExp done, bool negate){
             } else {
                 // All solutions of pat are tried, so it also fails after one or more matches of the same element
                 matched = muTmpIValue(nextTmp("matched"), fuid, abool());
-                nextElem = muFail(getEnter(gen, "GEN<getLoc(gen).offset>", cond_btscopes));
+                nextElem = muFail(getEnter(gen, cond_btscopes));
                 code = translateGenerator(gen, pat, exp, cond_btscopes, muBlock([ muAssign(matched, muCon(true)), code ]), muBlock([]),
                                           beforeMatch=[ muVarInit(matched, muCon(false)) ],
                                           noMatch=[ muIfElse(matched, nextElem, exitFalse) ]);
@@ -1726,11 +1726,13 @@ MuExp translateBool(e:(Expression) `<Pattern pat> !:= <Expression exp>`, BTSCOPE
 
 // -- generator expression ----------------------------------------------------
 
+// The enter label of a generator is the label of its loop over the elements
+
 BTSCOPES addBTScopes(e:(Expression) `<Pattern pat> \<- <Expression _>`, str enter, BTSCOPES btscopes){
     enterGen = "<enter>_GEN<getLoc(e).offset>";
     btscopes = addBTScopes(pat, enterGen, btscopes);
     // When pat has no more solutions, try the next element
-    return setBTScope(e, getEnter(pat, btscopes), getResume([pat], btscopes, noResume=enterGen), btscopes);
+    return setBTScope(e, enterGen, getResume([pat], btscopes, noResume=enterGen), btscopes);
 }
 
 // For each element, beforeMatch is executed before pat is matched, and noMatch when pat has no (more) solutions;
@@ -1743,8 +1745,7 @@ MuExp translateGenerator(Expression current, Pattern pat, Expression exp, BTSCOP
     loc fuid = topFunctionScope();
     elem = muTmpIValue(nextTmp("elem"), fuid, elemType);
 
-    l = getLoc(current).offset;
-    enterGen = getEnter(pat, "GEN<l>", btscopes);
+    enterGen = getEnter(current, btscopes);
     patFail = isEmpty(noMatch) ? muFail(enterGen) : muBlock(noMatch);
     enterLoop(enterGen, fuid);
     code = muBlock([]);
@@ -1795,8 +1796,7 @@ MuExp translate(e:(Expression) `<Pattern pat> \<- <Expression exp>`){
 }
 
 MuExp translate(e:(Expression) `<Pattern pat> \<- <Expression exp>`, BTSCOPES btscopes){
-    l = getLoc(e).offset;
-    enterGen = getEnter(e, "GEN<l>", btscopes);
+    enterGen = getEnter(e, btscopes);
     return translateGenerator(e, pat, exp, btscopes, muSucceed(enterGen), muFail(enterGen));
 }
 
