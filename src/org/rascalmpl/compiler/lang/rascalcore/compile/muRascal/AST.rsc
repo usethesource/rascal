@@ -1485,20 +1485,6 @@ MuExp muExists(str btscope, MuExp exp=muCon(false))
 MuExp muExists(str btscope, muIfExp(MuExp cond, MuExp thenPart, MuExp elsePart))
     =  muExists(btscope, muIfElse(cond, thenPart, elsePart));
     
-MuExp muExists(str enter, MuExp exp) = exp when containsEnter(enter, exp);
-
-bool containsEnter(str enter, MuExp exp){
-    visit(exp){
-        case muExists(enter, MuExp _exp1): return true;
-        case muAll(enter, MuExp _exp1): return true;
-        case muForAll(enter, MuExp _var, AType _iterType, MuExp _iterable, MuExp _body, MuExp _falseCont): return true;
-        // case muForAny(enter, MuExp _var, AType _iterType, MuExp _iterable, MuExp _body, MuExp _falseCont): return true;
-        case muForRange(enter, MuExp _var, MuExp _first, MuExp _second, MuExp _last, MuExp _body, MuExp _falseCont): return true;
-        case muForRangeInt(enter, MuExp _var, int _ifirst, int _istep, MuExp _last, MuExp _body, MuExp _falseCont): return true;
-    }
-    return false;
-}
-
 MuExp muExists(str label, ma: muAll(label, MuExp exp)) {
     return ma;
 }
