@@ -221,11 +221,8 @@ public data MuExp =
           | muDoWhile(str label, MuExp body, MuExp cond)
           | muBreak(str label)                                  // Break statement
           | muContinue(str label)                               // Continue statement
-          
-          | muNot(MuExp exp)                                    // Boolean not
-        
+                  
           | muForAll(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont)
-        //   | muForAny(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont)
           | muForRange(str label, MuExp var, MuExp first, MuExp second, MuExp last, MuExp body, MuExp falseCont)
           | muForRangeInt(str label, MuExp var, int ifirst, int istep, MuExp last, MuExp body, MuExp falseCont)
          
@@ -344,7 +341,6 @@ data MuCatch = muCatch(MuExp thrown_as_exception, MuExp thrown, MuExp body);
 
 data MuCase = muCase(int fingerprint, MuExp exp);
 
-
 // ==== Checks ================================================================
 
 MuExp muVar(str name, loc fuid, int pos, AType atype, IdRole idRole){
@@ -373,7 +369,6 @@ MuExp muVarKwp(str name, loc _fuid, AType _atype) {
 }
 
 // ==== Utilities =============================================================
-
 
 bool isSameVar(MuExp x, MuExp y)
     = x is muVar && y is muVar && x.name == y.name && x.fuid == y.fuid && x.pos == y.pos;
@@ -410,8 +405,7 @@ bool isModuleScope(loc scope, loc moduleScope)
 
 str getFunctionName(MuFunction fun){
     if(isOuterScopeName(fun.scopeIn)) return fun.name;
-    if(isClosureName(fun.name)) return fun.name; // "<fun.scopeIn>_<fun.uniqueName>";
-    //return "<fun.scopeIn>_<fun.uniqueName>";
+    if(isClosureName(fun.name)) return fun.name;
     return fun.funId.path;
 }
 
@@ -449,7 +443,6 @@ default bool producesNativeInt(MuExp exp)
 
 default bool producesNativeStr(MuExp exp)
     = getName(exp) in {"muTreeUnparse"};
-
 
 // Produces NativeGuardedIValue
 
@@ -514,13 +507,8 @@ default AType getType(MuExp exp) =
 // ---- exitViaReturn --------------------------------------------------------
 // All control path end with a return
 
-bool exitViaReturn(MuExp exp){
-    res = exitViaReturn1(exp);
-    //if(!res)
-    //    println("exitViaReturn <exp> ==\> <res>");
-    
-    return res;
-}
+bool exitViaReturn(MuExp exp)
+    = exitViaReturn1(exp);
 
 bool exitViaReturn1(muReturn0()) 
     = true;
@@ -534,28 +522,12 @@ bool exitViaReturn1(muMemoReturn0(_,_))
     = true;
 bool exitViaReturn1(muMemoReturn1(_,_,_)) 
     = true;
-//bool exitViaReturn1(muThrow(_,_)) 
-//    = true;
+ 
+bool exitViaReturn1(me: muExists(str enter, MuExp exp))
+    = noSequentialExit(me) && exitViaReturn(exp);  
 
-//bool exitViaReturn1(muFail(str label)) 
-//    = false;
-//
-//bool exitViaReturn1(muSucceed(str label)) 
-//    = false; 
-//    
-//bool exitViaReturn1(muBreak(str label)) {
-//    return false;  
-//}    
-//bool exitViaReturn1(muContinue(str label)) {
-//    return false;    
-//}   
-bool exitViaReturn1(me: muExists(str enter, MuExp exp)){
-    return noSequentialExit(me) && exitViaReturn(exp);  
-}
-
-bool exitViaReturn1(me: muAll(str enter, MuExp exp)){
-    return noSequentialExit(me) && exitViaReturn(exp);  
-}
+bool exitViaReturn1(me: muAll(str enter, MuExp exp))
+    = noSequentialExit(me) && exitViaReturn(exp);  
 
 bool exitViaReturn1(muBlock([*exps1, exp2])) 
     = exitViaReturn(exp2);
@@ -578,9 +550,6 @@ bool exitViaReturn1(muDoWhile(str label,  MuExp body, muCon(false)))
 bool exitViaReturn1(muForAll(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont))
     =  exitViaReturn(body) && exitViaReturn(falseCont);
 
-// bool exitViaReturn1(muForAny(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont))
-//     =  exitViaReturn(body) && exitViaReturn(falseCont);
-
 bool exitViaReturn1(muForRange(str label, MuExp var, MuExp first, MuExp second, MuExp last, MuExp body, MuExp falseCont))
     =  exitViaReturn(body) && exitViaReturn(falseCont);
 
@@ -598,9 +567,7 @@ bool exitViaReturn1( muVisit(str visitName, MuExp subject, list[MuCase] cases, M
 }
 
 bool exitViaReturn1(muTry(MuExp exp, MuCatch \catch, MuExp \finally))
-
     = (exitViaReturn(exp) && exitViaReturn(\catch.body)) || exitViaReturn(\finally);
-   // = /*exitViaReturn(exp) && */exitViaReturn(\catch.body) || exitViaReturn(\finally);
 
 bool exitViaReturn1(muCatch(MuExp _thrown_as_exception, MuExp _, MuExp body)) 
     = exitViaReturn(body);
@@ -608,10 +575,9 @@ bool exitViaReturn1(muCatch(MuExp _thrown_as_exception, MuExp _, MuExp body))
 bool exitViaReturn1(muThrow(MuExp exp, loc src))
     = true;
     
-default bool exitViaReturn1(MuExp exp) {
-   //println("default exitViaReturn1: <exp>");
-   return false;
-}
+default bool exitViaReturn1(MuExp exp)
+    = false;
+   
 // ---- noSequentialExit ------------------------------------------------------
 //
 // Determine that an expression does not execute beyond its own code, i.e. falls through
@@ -1302,106 +1268,10 @@ MuExp muIfExp(ma:muAll(str label, MuExp body), MuExp thenPart, MuExp elsePart)
     = muValueBlock(avalue(), auxVars + pre + muIfExp(flatArgs[0], thenPart, elsePart))
       when <true, auxVars, pre, flatArgs> := flattenArgs([ma]);
 
-//MuExp muIfExp(ma:muForAll(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont), thenPart, elsePart) 
-//    = muValueBlock(avalue(), auxVars + pre + muIfExp(flatArgs[0], thenPart, elsePart))
-//      when <true, auxVars, pre, flatArgs> := flattenArgs([ma]) && !isEmpty(pre);
-
-
 MuExp muIfExp(muCon(c), MuExp thenPart, MuExp elsePart) = c ? thenPart : elsePart;
 
 MuExp muIfExp(muIfExp(MuExp cond, MuExp thenPart1, MuExp elsePart1), MuExp thenPart2, MuExp elsePart2)
     = muIfExp(cond, muIfExp(thenPart1, thenPart2, elsePart2), muIfExp(elsePart1, thenPart2, elsePart2));
-    
-// ---- muNot -----------------------------------------------------------------
-
-MuExp muNot(MuExp e) {
-    res = muNot1(e);
-    //println("muNot: "); iprintln(e); println("===\>"); 
-    //iprintln(res);
-    //println("===");
-    return res;
-}
-
-MuExp muNot1(muExists(str enter, MuExp exp)){
-    return muAll(enter, muNot(exp)); 
-}  
-
-MuExp muNot1(muAll(str enter, MuExp exp)){
-    return muExists(enter, muNot(exp)); 
-} 
-
-MuExp muNot1(muBlock([*exps]))
-    = muBlock([ muNot(e) | e <- exps ]);
-    //= muBlock([*exps, muNot(exp)]);
-    
-MuExp muNot1(muValueBlock(AType t, [*MuExp exps, MuExp exp]))
-    = muValueBlock(t, [*exps, muNot(exp)]);
-    
-MuExp muNot1(muIfExp(MuExp cond, MuExp thenPart, MuExp elsePart)){
-    thenPart1 = muNot(thenPart);
-    elsePart1 = muNot(elsePart);
-    return (thenPart1 == thenPart && elsePart1 == elsePart) ? muIfExp(cond, elsePart, thenPart) : muIfExp(cond, thenPart1, elsePart1);
-//  = muIfExp(cond, muNot(thenPart), muNot(elsePart));
-}
-
-MuExp muNot1(muIfElse(MuExp cond, MuExp thenPart, MuExp elsePart)){
-    thenPart1 = muNot(thenPart);
-    elsePart1 = muNot(elsePart);
-    return (thenPart1 == thenPart && elsePart1 == elsePart) ? muIfElse(cond, elsePart, thenPart) : muIfElse(cond, thenPart1, elsePart1);
-//  = muIfElse(cond, muNot(thenPart), muNot(elsePart));
-}
-
-MuExp muNot1(muIf(MuExp cond, MuExp thenPart))
-    = muIf(cond, muNot(thenPart));
-
-MuExp muNot1(muWhileDo(str label, MuExp cond, MuExp body))
-    = muWhileDo(label, cond, muNot(body));
-    
-MuExp muNot1(fo: muForAll(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont))
-    = muForAll/*muForAny*/(label, var, iterType, iterable, muNot(body), muNot(falseCont));
-    
-// MuExp muNot1(fa: muForAny(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont))
-//     = muForAll(label, var, iterType, iterable, muNot(body), muNot(falseCont));
-    
-MuExp muNot1(fr: muForRange(str label, MuExp var, MuExp first, MuExp second, MuExp last, MuExp body, MuExp falseCont))
-    = muForRange(label, var, first, second, last, muNot(body), muNot(falseCont));
-    
-MuExp muNot1(fr: muForRangeInt(str label, MuExp var, int ifirst, int istep, MuExp last, MuExp body, MuExp falseCont))
-    = muForRangeInt(label, var, ifirst, istep, last, muNot(body), muNot(falseCont));
-    
-//MuExp muNot1(muAssign(MuExp var, MuExp exp))
-//    = muAssign(var, muNot(exp))
-//    when isBoolAType(getType(var));
-//
-//MuExp muNot1(muVarInit(MuExp var, MuExp exp))
-//    = muVarInit(var, muNot(exp))
-//    when isBoolAType(getType(var));
-//
-//MuExp muNot1(muConInit(MuExp var, MuExp exp))
-//    = muConInit(var, muNot(exp))
-//    when isBoolAType(getType(var));
-    
-MuExp muNot1(muReturn1(AType t, MuExp exp))
-    = muReturn1(t, muNot(exp))
-    when isBoolAType(t);
-
-MuExp muNot1(muFail(str label)) = muSucceed(label);
-MuExp muNot1(muSucceed(str label)) = muFail(label);
-MuExp muNot1(muCon(bool b)) = muCon(!b);
-
-//MuExp muNot1(mc: muOCall(MuExp fun, AType atype, list[MuExp] args, lrel[str kwpName, MuExp exp] kwargs, loc src))
-//    = muNotNativeBool(mc);
-//    
-//MuExp muNot1(mc: muCallJava(str name, str class, AType funType, list[MuExp] args, str enclosingFun))
-//    = muNotNativeBool(mc);
-
-//MuExp muNot1(mp: muPrim(str name, AType result, list[AType] details, list[MuExp] exps, loc src))
-//    = muNotNativeBool(mp)
-//    when name notin { "add_string_writer" };
-
-default MuExp muNot1(MuExp exp) =
-    isBoolAType(getType(exp)) ? (producesNativeBool(exp) ? muNotNativeBool(exp) : muPrim("not", abool(), [abool()], [exp], |unknown:///|))
-                             : exp;
 
 // ---- muIfElse --------------------------------------------------------------
 

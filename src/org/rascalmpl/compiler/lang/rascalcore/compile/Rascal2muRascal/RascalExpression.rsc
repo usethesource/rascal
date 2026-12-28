@@ -1509,8 +1509,7 @@ MuExp translate(e:(Expression) `!<Expression exp>`) {
         case (Expression) `all ( <{Expression ","}+ generators> )`:
             return translateQuantor([ g | g <- generators ], quantorAll = true, negateGenerators = true);
         default:
-            // Only negate the result: muNot would also reverse the internal backtracking of exp1
-            return backtrackFree(exp1) ? muNot(translate(exp1)) : muIfExp(translate(exp1), muCon(false), muCon(true));
+            return muIfExp(translate(exp1), muCon(false), muCon(true));
     }
 }
 
