@@ -395,8 +395,6 @@ public abstract class TraverseOnce {
 	}
 	
 	public IValue traverseOnceTopDownContinuingFixedPointConcrete(IValue subject, final TraversalState tr){
-		IValue result = subject;
-
 		boolean hasMatched = false;
 		boolean hasChanged = false;
 
@@ -418,6 +416,7 @@ public abstract class TraverseOnce {
 		hasMatched = tr.hasMatched();
 		hasChanged = tr.hasChanged();
 
+		IValue result = subject; // also keeps a replacement of subject that is not visited further
 		if(tr.shouldDescentInConcreteValue((ITree)subject)){
 			result = traverseTreeOnce(subject, tr);
 		}
@@ -429,7 +428,6 @@ public abstract class TraverseOnce {
 	
 	public IValue traverseOnceTopDownContinuingFixedPointAbstract(IValue subject, final TraversalState tr){
 		Type subjectType = subject.getType();
-		IValue result = subject;
 
 		boolean hasMatched = false;
 		boolean hasChanged = false;
@@ -452,6 +450,7 @@ public abstract class TraverseOnce {
 		hasMatched = tr.hasMatched();
 		hasChanged = tr.hasChanged();
 
+		IValue result = subject; // also keeps a replacement of subject that is not visited further
 		if(tr.shouldDescentInAbstractValue(subject)){
 			result = traverseOnce(subjectType, subject, tr);
 		}
@@ -462,8 +461,6 @@ public abstract class TraverseOnce {
 	}
 	
 	public IValue traverseOnceTopDownContinuingNoFixedPointConcrete(IValue subject, final TraversalState tr){
-		IValue result = subject;
-
 		boolean hasMatched = false;
 		boolean hasChanged = false;
 	
@@ -472,6 +469,7 @@ public abstract class TraverseOnce {
 		hasMatched = tr.hasMatched();
 		hasChanged = tr.hasChanged();
 
+		IValue result = subject; // also keeps a replacement of subject that is not visited further
 		if(tr.shouldDescentInConcreteValue((ITree)subject)){
 			result = traverseTreeOnce(subject, tr);
 		}
@@ -483,7 +481,6 @@ public abstract class TraverseOnce {
 	
 	public IValue traverseOnceTopDownContinuingNoFixedPointAbstract(IValue subject, final TraversalState tr){
 		Type subjectType = subject.getType();
-		IValue result = subject;
 
 		boolean hasMatched = false;
 		boolean hasChanged = false;
@@ -493,6 +490,7 @@ public abstract class TraverseOnce {
 		hasMatched = tr.hasMatched();
 		hasChanged = tr.hasChanged();
 
+		IValue result = subject; // also keeps a replacement of subject that is not visited further
 		if(tr.shouldDescentInAbstractValue(subject)){
 			result = traverseOnce(subjectType, subject, tr);
 		}
@@ -503,8 +501,6 @@ public abstract class TraverseOnce {
 	}
 	
 	public IValue traverseOnceTopDownBreakingFixedPointConcrete(IValue subject, final TraversalState tr){
-		IValue result = subject;
-
 		boolean hasMatched = false;
 		boolean hasChanged = false;
 
@@ -530,6 +526,7 @@ public abstract class TraverseOnce {
 		hasMatched = tr.hasMatched();
 		hasChanged = tr.hasChanged();
 
+		IValue result = subject; // also keeps a replacement of subject that is not visited further
 		if(tr.shouldDescentInConcreteValue((ITree)subject)){
 			result = traverseTreeOnce(subject, tr);
 		}
@@ -542,7 +539,6 @@ public abstract class TraverseOnce {
 	
 	public IValue traverseOnceTopDownBreakingFixedPointAbstract(IValue subject, final TraversalState tr){
 		Type subjectType = subject.getType();
-		IValue result = subject;
 
 		boolean hasMatched = false;
 		boolean hasChanged = false;
@@ -568,6 +564,7 @@ public abstract class TraverseOnce {
 		hasMatched = tr.hasMatched();
 		hasChanged = tr.hasChanged();
 
+		IValue result = subject; // also keeps a replacement of subject that is not visited further
 		if(tr.shouldDescentInAbstractValue(subject)){
 			result = traverseOnce(subjectType, subject, tr);
 		}
@@ -578,8 +575,6 @@ public abstract class TraverseOnce {
 	}
 	
 	public IValue traverseOnceTopDownBreakingNoFixedPointConcrete(IValue subject, final TraversalState tr){
-		IValue result = subject;
-
 		boolean hasMatched = false;
 		boolean hasChanged = false;
 
@@ -595,6 +590,7 @@ public abstract class TraverseOnce {
 		hasMatched = tr.hasMatched();
 		hasChanged = tr.hasChanged();
 
+		IValue result = subject; // also keeps a replacement of subject that is not visited further
 		if(tr.shouldDescentInConcreteValue((ITree)subject)){
 			result = traverseTreeOnce(subject, tr);
 		}
@@ -606,7 +602,6 @@ public abstract class TraverseOnce {
 
 	public IValue traverseOnceTopDownBreakingNoFixedPointAbstract(IValue subject, final TraversalState tr){
 		Type subjectType = subject.getType();
-		IValue result = subject;
 
 		boolean hasMatched = false;
 		boolean hasChanged = false;
@@ -623,6 +618,7 @@ public abstract class TraverseOnce {
 		hasMatched = tr.hasMatched();
 		hasChanged = tr.hasChanged();
 
+		IValue result = subject; // also keeps a replacement of subject that is not visited further
 		if(tr.shouldDescentInAbstractValue(subject)){
 			result = traverseOnce(subjectType, subject, tr);
 		}
