@@ -488,9 +488,6 @@ public class JDBC {
 		IValue res = null;
 		
 		try {
-			if (idx == 0 && rs.getInt(0) == 1219)
-				System.err.println(rs.getDate(6));
-
 			int jdbcColumnType = rs.getMetaData().getColumnType(idx);
 			Calendar c = Calendar.getInstance();
 			IListWriter lw = null;
