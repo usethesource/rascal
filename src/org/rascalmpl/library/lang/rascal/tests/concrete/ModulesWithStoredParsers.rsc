@@ -18,6 +18,21 @@ test bool storeParserNonModule() {
   return p(type(sort("As"), ()), "A A", |origin:///|) == parse(#As, "A A", |origin:///|);
 }
 
+test bool loadParserForNonterminal() {
+  storeParsers(#As, |memory://test-tmp/parserAs.jar|);
+  p = loadParser(#As, |memory://test-tmp/parserAs.jar|);
+
+  return p("A A", |origin:///|) == parse(#As, "A A", |origin:///|);
+}
+
+// Like stored parsers, generated parsers do not use the definitions in their nonterminal argument
+
+test bool parsersUseGivenGrammar() {
+  p = parsers(#As);
+
+  return p(type(sort("As"), ()), "A A", |origin:///|) == parse(#As, "A A", |origin:///|);
+}
+
 loc constructExampleProject() {
     root = |memory://test-tmp/example-prj-<"<arbInt()>">|;
     newRascalProject(root);
