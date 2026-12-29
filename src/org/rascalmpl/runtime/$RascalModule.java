@@ -320,23 +320,7 @@ public abstract class $RascalModule {
 					args[i] = new IResourceLocationProvider() {
 						@Override
 						public Set<ISourceLocation> findResources(String fileName) {
-							Set<ISourceLocation> result = new HashSet<>();
-
-							try {
-								for (URL found : Collections.list(getClass().getClassLoader().getResources(fileName))) {
-									try {
-										result.add($RVF.sourceLocation(found.toURI()));
-									} catch (URISyntaxException e) {
-										$MONITOR.warning("WARNING: skipping " + found + " due to URI syntax exception", URIUtil.rootLocation("module-init"));
-									}
-								}
-							}
-							catch (IOException e) {
-								// then we don't have anything. it could happens if the folder or jar of the currently running code has 
-								// dissappeared while running the code in it.
-							}
-								
-							return result;
+							return $findResources(fileName, getClass().getClassLoader());
 						}
 					};
 				}
@@ -352,6 +336,54 @@ public abstract class $RascalModule {
         }
     }
     
+	/**
+	 * Find all files with the given name, relative to the roots of the classpath. The files of the standard library
+	 * are stored in a sub-folder; that folder also counts as a root, as it does for the interpreter.
+	 */
+	private Set<ISourceLocation> $findResources(String fileName, ClassLoader loader) {
+		final String library = "org/rascalmpl/library/";
+		final String name = fileName.startsWith("/") ? fileName.substring(1) : fileName;
+		Set<ISourceLocation> result = new HashSet<>();
+
+		try {
+			Set<String> atRoot = new HashSet<>();
+			for (URL found : Collections.list(loader.getResources(name))) {
+				atRoot.add(found.toString());
+				$addResource(found, result);
+			}
+			for (URL found : Collections.list(loader.getResources(library + name))) {
+				// The rascal jar also contains copies of the library files at its root
+				String url = found.toString();
+				String root = url.substring(0, url.lastIndexOf(library));
+				if (!atRoot.contains(root + url.substring(root.length() + library.length()))) {
+					$addResource(found, result);
+				}
+			}
+		}
+		catch (IOException e) {
+			// then we don't have anything. it could happens if the folder or jar of the currently running code has 
+			// dissappeared while running the code in it.
+		}
+
+		return result;
+	}
+
+	private void $addResource(URL found, Set<ISourceLocation> result) {
+		try {
+			if (found.getProtocol().equals("jar")) {
+				// jar:file:/x.jar!/y is an opaque URI; the corresponding location is |jar+file:///x.jar!/y|
+				ISourceLocation file = $RVF.sourceLocation(new URI(found.getFile()));
+				result.add(URIUtil.changeScheme(file, "jar+" + file.getScheme()));
+			}
+			else {
+				result.add($RVF.sourceLocation(found.toURI()));
+			}
+		}
+		catch (URISyntaxException e) {
+			$MONITOR.warning("WARNING: skipping " + found + " due to URI syntax exception", URIUtil.rootLocation("module-init"));
+		}
+	}
+
     private static void $usage(String module, String error, Type kwargs) {
         PrintWriter $ERR = new PrintWriter(System.err);
         

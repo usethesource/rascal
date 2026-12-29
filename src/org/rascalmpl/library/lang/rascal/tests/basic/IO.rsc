@@ -234,5 +234,9 @@ test bool md5FileTest() {
 
 test bool findResourcesWorks() = findResources("IO.rsc") != {};
 
+test bool findResourcesWorksForRelativeLocations() = findResources(|relative:///IO.rsc|) == findResources("IO.rsc");
+
+test bool findResourcesGivesExistingLocations() = all(l <- findResources("IO.rsc"), exists(l));
+
 test bool findResourcesFindNothingForRandomFiles(int a, int b) = findResources("Foo<a>_<b>.rsc") == {};
 
