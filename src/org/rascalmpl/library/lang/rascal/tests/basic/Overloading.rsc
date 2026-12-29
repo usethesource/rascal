@@ -202,3 +202,12 @@ data F =
  test bool overloadedCons2(str s, int n) = getN2(fff(n, s)) == n;
  
  
+
+// A default function for a specific constructor is tried after a more general, non-default, function
+
+data OvlDefault = ovlA(int n) | ovlB();
+
+default str ovlDefault(ovlA(_)) = "default";
+str ovlDefault(OvlDefault x) = "non-default" when x is ovlA;
+
+test bool overloadDefaultWithConstructor() = ovlDefault(ovlA(1)) == "non-default";

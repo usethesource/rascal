@@ -627,7 +627,8 @@ JCode trans(muOFun(list[FUNID] funIds, AType ftype), JGenie jg){
         ext_actuals = [getExternalAsArg(v, scopeIn, jg) | v <- sort(allExternalRefs)];
     }
     
-    if(!isEmpty(fun_kwFormals)){
+    // The functions may also have been defined in another module
+    if(!isEmpty(fun_kwFormals) || hasKeywordParameters(ftype)){
         // actualsWithCast += ["$kwpActuals"];
         actualsWithCast += ["Util.kwpMap()"];
     }
