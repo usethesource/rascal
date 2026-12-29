@@ -889,3 +889,8 @@ test bool visitContainer16() { n = 0; visit(contInts([1,2],1)) { case str _: n +
 test bool descendantInContainer1() = { x | /int x := contInts([1,2],3) } == {1,2,3};
 test bool descendantInContainer2() = { x | /int x := <[1],{2},(3:4)> } == {1,2,3,4};
 test bool descendantInContainer3() = /2 := contInts([1,2],1) && !(/3 := contInts([1,2],1));
+test bool descendantInContainer4() = [ x | /list[str] x := [[1],[]] ] == [[]];
+
+test bool visitContainer17() { n = 0; visit([[1],[]]) { case list[str] _: n += 1; } return n == 1; } // [] is also a list[str]
+test bool visitContainer18() { n = 0; visit(contTups([<1,1>,<2.5,2>])) { case tuple[int,num] _: n += 1; } return n == 1; }
+test bool visitContainer19() { n = 0; visit([1,contInts([],2)]) { case contInts(_,_): n += 1; } return n == 1; }

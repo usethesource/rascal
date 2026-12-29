@@ -2113,12 +2113,11 @@ MuExp translateDescendant(Pattern p, Pattern pattern, AType subjectType, MuExp s
 	reachable_prods = {};
 	
     if(optimizeVisit()){
-	   tc = getTypesAndConstructorNames(pattern);
-       <reachable_syms, reachable_prods>  = getReachableTypes(subjectType, tc.constructors, tc.types, concreteMatch);
+       <reachable_syms, reachable_prods>  = getReachableTypes(subjectType, getPatternTypes(pattern), concreteMatch);
     }
     descriptor = descendantDescriptor(concreteMatch, reachable_syms, reachable_prods, getReifiedDefinitions());
     fuid = topFunctionScope();
-    elmType = ( avoid() | alub(it, sym) | sym <- reachable_syms );
+    elmType = avalue(); // the descendants can be of any type
     elem = muTmpIValue(nextTmp("elem"), fuid, elmType);
   
     patType = getType(pattern);

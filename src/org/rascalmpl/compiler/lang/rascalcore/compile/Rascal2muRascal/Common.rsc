@@ -32,21 +32,14 @@ import lang::rascalcore::check::AType;
 import lang::rascalcore::compile::Rascal2muRascal::TypeUtils;
 import lang::rascalcore::check::NameUtils;
 
-// get the types and constructor names from a pattern
+// Get the types of the values that a pattern can match.
+// A constructor pattern has none: constructors are always visited (see getReachableAbstractTypes)
 
-tuple[set[AType] types, set[str] constructors] getTypesAndConstructorNames(p:(Pattern) `<QualifiedName qualifiedName>`) =
-    <{getType(p)}, {}>;
-    
-tuple[set[AType] types, set[str] constructors] getTypesAndConstructorNames(p:(Pattern) `<Type tp> <Name name>`) =
-    <{getType(p)}, {}>; 
-    
-tuple[set[AType] types, set[str] constructors] getTypesAndConstructorNames(p:(Pattern) `<Name name> : <Pattern pattern>`) =
-    getTypesAndConstructorNames(pattern);   
+set[AType] getPatternTypes((Pattern) `<Name _> : <Pattern pattern>`) = getPatternTypes(pattern);
 
-tuple[set[AType] types, set[str] constructors]  getTypesAndConstructorNames(p:(Pattern) `<Type tp> <Name name> : <Pattern pattern>`) =
-    getTypesAndConstructorNames(pattern);
-        
-tuple[set[AType] types, set[str] constructors] getTypesAndConstructorNames(p:(Pattern) `<Pattern expression> ( <{Pattern ","}* arguments> <KeywordArguments[Pattern] keywordArguments> )`) =
-    (expression is qualifiedName) ? <{}, {prettyPrintName("<expression>")}> : <{getType(p)}, {}>;
+set[AType] getPatternTypes((Pattern) `<Type _> <Name _> : <Pattern pattern>`) = getPatternTypes(pattern);
 
-tuple[set[AType] types, set[str] constructors] getTypesAndConstructorNames(Pattern p) = <{getType(p)}, {}>;
+set[AType] getPatternTypes(p:(Pattern) `<Pattern expression> ( <{Pattern ","}* _> <KeywordArguments[Pattern] _> )`)
+    = expression is qualifiedName ? {} : {getType(p)};
+
+default set[AType] getPatternTypes(Pattern p) = {getType(p)};

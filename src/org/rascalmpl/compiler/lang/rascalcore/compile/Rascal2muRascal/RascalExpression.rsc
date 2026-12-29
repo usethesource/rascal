@@ -768,10 +768,7 @@ public MuExp translateVisit(Label label, lang::rascal::\syntax::Rascal::Visit \v
 	reachable_prods = {};
 
 	if(optimizeVisit()){
-	   tc = getTypesAndConstructorsInVisit(cases);
-	   <reachable_syms1, reachable_prods1> = getReachableTypes(subjectType, tc.constructors, tc.types, useConcreteFingerprint);
-	   reachable_syms = reachable_syms1;
-	   reachable_prods = reachable_prods1;
+	   <reachable_syms, reachable_prods> = getReachableTypes(subjectType, getPatternTypesInVisit(cases), useConcreteFingerprint);
 	   //println("reachableTypesInVisit, <size(reachable_syms)>: <reachable_syms>, <size(reachable_prods)>: <reachable_prods>");
 	}
 
@@ -808,19 +805,11 @@ public MuExp translateVisit(Label label, lang::rascal::\syntax::Rascal::Visit \v
     return visit(visitCode) { case muReturn0() => muReturn0FromVisit() case muReturn1(AType t, MuExp e) => muReturn1FromVisit(t, e) };
 }
 
-tuple[set[AType] types, set[str] constructors] getTypesAndConstructorsInVisit(list[Case] cases){
-	reachableTypes1 = {};// TODO: renamed for new (experimental) type checker
-	reachableConstructors = {};
-	for(c <- cases){
-		if(c is patternWithAction){
-			tc = getTypesAndConstructorNames(c.patternWithAction.pattern);
-			reachableConstructors += tc.constructors;
-			reachableTypes1 += tc.types;
-		} else {
-			return <{avalue()}, {}>;		// A default cases is present: everything can match
-		}
+set[AType] getPatternTypesInVisit(list[Case] cases){
+	if(any(c <- cases, !(c is patternWithAction))){
+		return {avalue()};		// A default case is present: everything can match
 	}
-	return <reachableTypes1, reachableConstructors>;
+	return { *getPatternTypes(c.patternWithAction.pattern) | c <- cases };
 }
 
 public bool hasConcretePatternsOnly(list[Case] cases){

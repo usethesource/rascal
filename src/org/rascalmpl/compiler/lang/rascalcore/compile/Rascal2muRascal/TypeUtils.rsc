@@ -133,8 +133,6 @@ bool isDefaultFunction(UID uid) = uid in defaultFunctions;
 
 set[UID] constructors = {};                            // Declared constructors
 map[AType, set[AType]] adt_constructors = ();          // Map from ADT to its constructors
-rel[str consName, AType adt, AType argType] adt_uses_type = {} ;  // Constructor of ADT has argument of given type
-rel[AType, AType] reachableTypes = {};                 // Transitive closure of type usage
 map[AType, list[Keyword]] adt_common_keyword_fields = (); // all common keyword fields that may have been declared in separate data declarations
 map[AType, map[str,AType]] adt_common_keyword_fields_name_and_type = ();
 
@@ -184,8 +182,6 @@ public void resetScopeExtraction() {
     functions = {};
     constructors = {};
     adt_constructors = ();
-    adt_uses_type = {};
-    reachableTypes = {};
     reachableConcreteTypes = {};
     adt_common_keyword_fields = ();
     adt_common_keyword_fields_name_and_type = ();
@@ -355,8 +351,6 @@ void extractScopes(TModel tm){
                  consName = consType.alabel;
                  consAdtType = consType.adt;
                  requireClosedTypeParams(consAdtType);
-                 adt_uses_type +=   { <consName, consAdtType, unsetRec(fieldType)> | /AType fieldType := consType.fields }
-                                  + { <consName, consAdtType, unsetRec(kwFieldType)> | /AType kwFieldType := consType.kwFields };
                  if(adt_constructors[consAdtType]?){
                     adt_constructors[consAdtType] = adt_constructors[consAdtType] + consType;
                  } else {
@@ -388,8 +382,6 @@ void extractScopes(TModel tm){
            adt_constructors[adt] = {consType};
         }
     }
-
-    reachableTypes = (adt_uses_type<1,2>)+;
 
     // Determine position of module variables
     for(loc m <- modules){
@@ -999,78 +991,23 @@ public map[AType,AProduction] getReifiedDefinitions() {
 }
 
 
-public tuple[set[AType], set[AProduction]] getReachableTypes(AType subjectType, set[str] consNames, set[AType] patternTypes, bool concreteMatch){
-    //println("getReachableTypes: <subjectType>, <consNames>, <patternTypes>, <concreteMatch>");
+// Determine what should be visited in a value of subjectType, given the types of the patterns:
+// - abstract match: the types of interest; value() means that everything has to be visited
+// - concrete match: the productions of the trees that have to be visited
 
-    consNames = {unescape(name) | name <- consNames};
-    if(concreteMatch){
-        return getReachableConcreteTypes(subjectType, consNames, patternTypes);
-    } else {
-        return getReachableAbstractTypes(subjectType, consNames, patternTypes);
+public tuple[set[AType], set[AProduction]] getReachableTypes(AType subjectType, set[AType] patternTypes, bool concreteMatch)
+    = concreteMatch ? getReachableConcreteTypes(subjectType, patternTypes)
+                    : <getReachableAbstractTypes(subjectType, patternTypes), {}>;
+
+// At runtime, all nodes and constructors are visited, and all lists, sets, maps and tuples that may contain a value of one of
+// the resulting types (see DescendantDescriptor.java). Therefore the types of the patterns are sufficient.
+
+private set[AType] getReachableAbstractTypes(AType subjectType, set[AType] patternTypes){
+    if(any(/AType t := patternTypes + subjectType, isSyntaxType(t) || asubtype(t, treeType) || aparameter(_, _) := t)){
+        // We just give up when abstract and concrete symbols occur together, or when a type is not yet known
+        return { avalue() };
     }
-}
-
-// PM: take (common) key word parameters into account!
-
-private  tuple[set[AType], set[AProduction]] getReachableAbstractTypes(AType subjectType, set[str] consNames, set[AType] patternTypes){
-    desiredPatternTypes = { unset(s, "alabel") | /AType s := patternTypes};
-    desiredSubjectTypes = { unset(s, "alabel") | /AType s := subjectType};
-    desiredTypes = desiredSubjectTypes + desiredPatternTypes;
-
-    //println("desiredTypes:"); iprintln(desiredTypes);
-
-    if(any(t <- desiredTypes, isSyntaxType(t) || /*isLexicalAType(t) ||*/ asubtype(t, treeType))){
-      // We just give up when abstract and concrete symbols occur together
-      //println("descend_into (abstract) [1]: {value()}");
-       return <{avalue()}, {}>;
-    }
-
-    prunedReachableTypes = reachableTypes ;
-    if(avalue() notin desiredSubjectTypes){
-        // if specific subject types are given, the reachability relation can be further pruned
-        //println("reachableTypes[desiredSubjectTypes]:");
-        //iprintln(reachableTypes[desiredSubjectTypes]);
-        //prunedReachableTypes = reachableTypes[desiredSubjectTypes];
-        prunedReachableTypes = rangeR(reachableTypes,reachableTypes[desiredSubjectTypes]);
-        //println("removed from reachableTypes:"); //[<size(reachableTypes - prunedReachableTypes)>]");
-        //for(x <- reachableTypes - prunedReachableTypes){println("\t<x>");}
-    }
-
-    //println("prunedReachableTypes: "); /*[<size(prunedReachableTypes)>]"); */for(x <- prunedReachableTypes){println("\t<x>");}
-    descend_into = desiredTypes;
-
-    domPrunedReachableTypes = domain(prunedReachableTypes);
-    for(<AType from, AType to> <- prunedReachableTypes){
-    //println("\<<from>, <to>\>");
-        if(to in domPrunedReachableTypes){     // TODO || here was the cause
-            descend_into += {from, to};
-        } else if(any(AType t <- domPrunedReachableTypes, asubtype(t, to))){
-            descend_into += {from, to};
-        } else if(c:acons(AType \adtsym, list[AType] _, list[Keyword] _) := from  && // TODO: check
-                            (\adtsym in patternTypes || c.alabel in consNames)){
-                  descend_into += {from, to};
-        } else if(c:acons(AType \adtsym, list[AType] _, list[Keyword] _) := to  &&
-                            (\adtsym in patternTypes || c.alabel in consNames)){
-                  descend_into += {from, to};
-        } else if(/AType s := to && s in domPrunedReachableTypes){
-                descend_into += {from, to};
-        }
-
-    }
-    if(avalue() in descend_into || size(descend_into) > 50){
-        //println("replace by value, descend_into [<size(descend_into)>]:"); for(elm <- descend_into){println("\t<elm>");};
-      descend_into = {avalue()};
-    }
-    tuples = { atuple(symbols) | arel(symbols) <- descend_into } + { atuple(symbols) | alrel(symbols) <- descend_into };
-    // TODO: the above replaces the code below due to compiler issue:
-    //tuples = { atuple(symbols) | sym <- descend_into, arel(symbols) := sym || alrel(symbols) := sym };
-
-    descend_into += tuples;
-    descend_into = {sym | sym <- descend_into/*, alabel(_,_) !:= sym*/ };
-    //println("descend_into (abstract):"); // [<size(descend_into)>]:");
-    //for(elm <- descend_into){println("\t<elm>");};
-
-    return <descend_into, {}>;
+    return { unset(t, "alabel") | t <- patternTypes };
 }
 
 set [AProduction] addAlts(AProduction alts){
@@ -1098,7 +1035,7 @@ AProduction instantiate(list[AType] formals, list[AType] actuals, AProduction p)
 
 // Extract the reachable concrete types
 
-tuple[set[AType], set[AProduction]] getReachableConcreteTypes(AType subjectType, set[str] _consNames, set[AType] patternTypes){
+tuple[set[AType], set[AProduction]] getReachableConcreteTypes(AType subjectType, set[AType] patternTypes){
     set[AType] desiredPatternTypes = { unset(s, "alabel")  | /AType s := patternTypes};
     set[AType] desiredSubjectTypes = { unset(s, "alabel")  | /AType s := subjectType};
     set[AType] desiredTypes = desiredPatternTypes + desiredSubjectTypes;

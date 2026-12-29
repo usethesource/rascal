@@ -108,11 +108,11 @@ public class DescendantDescriptor implements IDescendantDescriptor {
 	}
 	
 	private boolean isOfInterest(Type type) {
-		if (type.isSubtypeOf(TF.nodeType())) {
-			return true; // covers constructors and parse trees, all their children are inspected
+		if (type.isSubtypeOf(TF.nodeType()) || type.intersects(TF.nodeType())) {
+			return true; // may be a node, constructor or parse tree: all their children are inspected
 		}
 		for (Object symbol : mSymbolSet) {
-			if (symbol instanceof Type && type.comparable((Type) symbol)) {
+			if (symbol instanceof Type && type.intersects((Type) symbol)) {
 				return true;
 			}
 		}
