@@ -521,7 +521,7 @@ test bool ADTWithTypeParameterAndKW2() = checkModuleOK("
         void f() { D[int] x = d1(10); int m = x.kw; }
     ");
 
-test bool ADTWithTypeParameterAndKW3() = checkModuleOK("
+test bool ADTWithTypeParameterAndKW3() = unexpectedTypeInModule("
     module ADTWithTypeParameterAndKW3
         data D[&T] = d1(&T n, &T kw = n);
         void f() { D[int] x = d1(10); str m = x.kw; }
@@ -627,4 +627,20 @@ test bool ownAndCommonFieldsVisibleInDefault() = checkModuleOK("
 test bool siblingFieldSelectionInDefault() = checkModuleOK("
     module SiblingFieldSelectionInDefault
         data D = d1(int x = 1) | d2(int y = d1(x = 2).x);
+    ");
+test bool issue2867a() = checkModuleOK("
+    module FalsePositive  /**/
+        data D[&T] = d(&T n);
+        int f() {
+            n1 = d(5).n;
+            n2 = n1;
+            n3 = n2;
+            return n3 + 5;
+        }
+    ");
+
+test bool issue2867b() = checkModuleOK("
+    module TrueNegative
+        data D[&T] = d(&T n);
+        &T f(D[&T] d) = d.n;
     ");
