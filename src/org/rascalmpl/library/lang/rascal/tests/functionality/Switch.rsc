@@ -155,3 +155,22 @@ test bool testSwitch6l() = sw6(("a" : 1))   == 12;
 @ignoreInterpreter{Location, datetime and map pattern not supported}
 test bool testSwitch6m() = sw6(13)          == 13;
 
+// Cases are tried in the given order, also when a general pattern precedes a more specific one
+
+data OrderD = orderD(int i) | orderE(str s);
+
+test bool switchOrder1() { switch(1) { case int _: return true; case 1: return false; } return false; }
+test bool switchOrder2() { switch("abc") { case /^a/: return true; case "abc": return false; } return false; }
+test bool switchOrder3() { switch("abc") { case /^b/: return false; case "abc": return true; } return false; }
+test bool switchOrder4() { switch(orderD(1)) { case OrderD _: return true; case orderD(1): return false; } return false; }
+test bool switchOrder5() { switch(orderD(1)) { case orderD(2): return false; case OrderD x: return x == orderD(1); case orderD(1): return false; } return false; }
+test bool switchOrder6() { value v = orderD(1); switch(v) { case int _: return false; case node _: return true; case orderD(1): return false; } return false; }
+test bool switchOrder7() { value v = orderD(1); switch(v) { case int _: return false; case str _: return false; case orderD(1): return true; case node _: return false; } return false; }
+test bool switchOrder8() { value v = []; switch(v) { case list[str] _: return true; case []: return false; } return false; }
+test bool switchOrder9() { value v = <1,2>; switch(v) { case tuple[int,int] _: return true; case <1,2>: return false; } return false; }
+test bool switchOrder10() { switch(1) { case int x: if(x > 1) return false; else fail; case 1: return true; } return false; }
+test bool switchOrder11() { value v = 1.5; switch(v) { case int _: return false; case 1.5: return true; case num _: return false; } return false; }
+
+test bool visitOrder1() = visit([1,2,3]) { case int x => 10 when x > 1 case 1 => 5 case 2 => 6 } == [5,10,10];
+test bool visitOrder2() = visit(orderD(1)) { case OrderD _ => orderE("a") case orderD(1) => orderD(2) } == orderE("a");
+test bool visitOrder3() { n = 0; visit([orderD(1),orderE("a"),orderD(2)]) { case orderD(1): n += 1; case OrderD _: n += 10; case orderD(2): n += 100; } return n == 21; }

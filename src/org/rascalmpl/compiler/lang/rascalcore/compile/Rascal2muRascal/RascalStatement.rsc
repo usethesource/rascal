@@ -457,8 +457,8 @@ MuExp translate(s: (Statement) `<Label label> switch ( <Expression expression> )
  * A table is constructed that maps a "fingerprint" of the switch value to a label associated with a MuExp to handle that case.
  * Special attention is needed for case patterns that spoil this simple scheme, i.e. they lead to pattern overlap, typically
  * a top level (typed variable) or a regular expression. The overlap between constructors and nodes is also considered carefully:
- * All spoiler cases are prepended to the default case.
- * 
+ * All spoiler cases are prepended to the default case. A case that follows a spoiler that can match the same values
+ * is handled in the same way, since the cases have to be tried in the order in which they are given.
  */
 MuExp translateSwitch((Statement) `<Label label> switch ( <Expression expression> ) { <Case+ cases> }`) {
     loc fuid = topFunctionScope();
@@ -504,6 +504,34 @@ bool isSpoiler(Pattern pattern, int fp){
  	   || pattern is anti
  	   || getOuterType(pattern) == "node"
  	   ;
+}
+
+// Can a value have both types? (This may be true for types without common values, but not the other way around)
+
+bool mayOverlap(AType t1, AType t2)
+    =  /aparameter(_, _) := [t1, t2]
+    || comparable(t1, t2)
+    || isListAType(t1) && isListAType(t2)    // e.g., [] is both a list[int] and a list[str]
+    || isSetAType(t1) && isSetAType(t2)
+    || isMapAType(t1) && isMapAType(t2)
+    || isTupleAType(t1) && isTupleAType(t2)
+    || t1 has adtName && t2 has adtName && t1.adtName == t2.adtName;
+
+// The indices of the cases that cannot be selected by the fingerprint of the switch value: the spoilers and
+// the cases that follow one of these cases and can match the same values.
+
+list[int] getSequentialCases(list[Case] cases, bool useConcreteFingerprint){
+    list[int] sequential = [];
+    list[AType] types = [];
+    for(int i <- index(cases), cases[i] is patternWithAction){
+        pattern = cases[i].patternWithAction.pattern;
+        patType = getType(pattern);
+        if(isSpoiler(pattern, fingerprint(pattern, patType, useConcreteFingerprint)) || any(tp <- types, mayOverlap(tp, patType))){
+            sequential += i;
+            types += patType;
+        }
+    }
+    return sequential;
 }
 
 // btscopes should contain the backtracking scopes for pwa.pattern, with caseLabel as enter label
@@ -575,7 +603,9 @@ tuple[list[MuCase], MuExp] translateSwitchCases(str switchName, MuExp switchVal,
     }
   }
   default_table = (getFingerprintDefault() : []);
-  for(int i <- index(cases), c := cases[i], !(c is \default), c is patternWithAction, isSpoiler(c.patternWithAction.pattern, fingerprint(c.patternWithAction.pattern, getType(c.patternWithAction.pattern), useConcreteFingerprint))){
+  sequentialCases = getSequentialCases(cases, useConcreteFingerprint);
+  for(int i <- sequentialCases){
+      c = cases[i];
       caseLabel = "CASE_< getFingerprintDefault()>_<i>";
       btscopes = getBTScopes(c.patternWithAction.pattern, caseLabel);
       default_table = addPatternWithActionCode(switchName, switchVal, fuid, c.patternWithAction, default_table, getFingerprintDefault(), caseLabel, succeedCase, btscopes);
@@ -585,16 +615,13 @@ tuple[list[MuCase], MuExp] translateSwitchCases(str switchName, MuExp switchVal,
   for(int i <- index(cases)){ //c <- reverse(cases)){
       c = cases[i];
      
-	  if(!(c is \default), c is patternWithAction){
+	  if(c is patternWithAction, i notin sequentialCases){
 	    pwa = c.patternWithAction;
 	    key = fingerprint(pwa.pattern, getType(pwa.pattern), useConcreteFingerprint);
 	    if(!table[key]?) table[key] = [];
 	    caseLabel = "CASE_<abs(key)>_<i>";
-	    if(!isSpoiler(c.patternWithAction.pattern, key)){
-	       // Spoilers already got their backtracking scopes above; computing them twice would mix labels
-	       btscopes = getBTScopes(c.patternWithAction.pattern, caseLabel);
-	       table = addPatternWithActionCode(switchName, switchVal, fuid, pwa, table, key, caseLabel, succeedCase, btscopes);
-	    }
+	    btscopes = getBTScopes(pwa.pattern, caseLabel);
+	    table = addPatternWithActionCode(switchName, switchVal, fuid, pwa, table, key, caseLabel, succeedCase, btscopes);
 	  }
    }
    
