@@ -894,3 +894,57 @@ test bool descendantInContainer4() = [ x | /list[str] x := [[1],[]] ] == [[]];
 test bool visitContainer17() { n = 0; visit([[1],[]]) { case list[str] _: n += 1; } return n == 1; } // [] is also a list[str]
 test bool visitContainer18() { n = 0; visit(contTups([<1,1>,<2.5,2>])) { case tuple[int,num] _: n += 1; } return n == 1; }
 test bool visitContainer19() { n = 0; visit([1,contInts([],2)]) { case contInts(_,_): n += 1; } return n == 1; }
+
+// The code after a visit is executed, also when a case or the default always exits
+
+test bool afterVisitDefaultThrow1() {
+    n = 0;
+    visit(1) { case 1: n += 1; default: throw "unexpected"; }
+    n += 10;
+    return n == 11;
+}
+
+test bool afterVisitDefaultThrow2() {
+    n = 0;
+    void f() { visit([1,1]) { case 1: n += 1; case [*_]: n += 5; default: throw "unexpected"; } n += 10; }
+    f();
+    return n == 17;
+}
+
+test bool afterVisitDefaultThrow3() {
+    n = 0;
+    for(int i <- [1,2,3]) { visit(i) { case int _: n += 1; default: throw "unexpected"; } n += 10; }
+    return n == 33;
+}
+
+test bool afterVisitDefaultThrow4() {
+    n = 0;
+    try { throw 1; } catch int i: { visit(i) { case 1: ; default: throw "unexpected"; } n += 1; }
+    return n == 1;
+}
+
+int afterVisitReturn(int x) { visit(x) { case 1: ; default: return 7; } return 3; }
+
+test bool afterVisitDefaultReturn1() = afterVisitReturn(1) == 3;
+test bool afterVisitDefaultReturn2() = afterVisitReturn(2) == 7;
+
+test bool afterVisitInsert() {
+    n = 0;
+    visit(5) { case int _: insert 3; }
+    n += 10;
+    return n == 10;
+}
+
+// A visit at the end of a then part does not try the next match of the conditions
+
+test bool visitAtEndOfThen1() {
+    n = 0;
+    if([*_, int i, *_] := [1,2,3], i > 0) { visit(i) { case int j: n += j; } }
+    return n == 1;
+}
+
+test bool visitAtEndOfThen2() {
+    n = 0;
+    if([*_, int i, *_] := [1,2,3], i > 0) { visit(i) { case 1: n += 1; default: throw "unexpected"; } }
+    return n == 1;
+}

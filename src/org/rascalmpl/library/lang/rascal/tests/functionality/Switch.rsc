@@ -174,3 +174,35 @@ test bool switchOrder11() { value v = 1.5; switch(v) { case int _: return false;
 test bool visitOrder1() = visit([1,2,3]) { case int x => 10 when x > 1 case 1 => 5 case 2 => 6 } == [5,10,10];
 test bool visitOrder2() = visit(orderD(1)) { case OrderD _ => orderE("a") case orderD(1) => orderD(2) } == orderE("a");
 test bool visitOrder3() { n = 0; visit([orderD(1),orderE("a"),orderD(2)]) { case orderD(1): n += 1; case OrderD _: n += 10; case orderD(2): n += 100; } return n == 21; }
+
+// A switch at the end of a then part does not try the next match of the conditions
+
+test bool switchAtEndOfThen1() {
+    n = 0;
+    if([*_, int i, *_] := [1,2,3], i > 0) { switch(i) { case 1: n += 1; default: throw "unexpected"; } }
+    return n == 1;
+}
+
+int switchInThen1(list[int] l) { if([*_, int i, *_] := l, i > 1) { switch(i) { case 2: ; default: return i; } } return 0; }
+
+test bool switchAtEndOfThen2() = switchInThen1([1,2,3]) == 0;
+test bool switchAtEndOfThen3() = switchInThen1([1,3,2]) == 3;
+
+int switchInThen2(list[int] l) { if([*_, int i, *_] := l, i > 1) { switch(i) { case 2: return 20; default: return i; } } return 0; }
+
+test bool switchAtEndOfThen4() = switchInThen2([1,2,3]) == 20;
+test bool switchAtEndOfThen5() = switchInThen2([1,3,2]) == 3;
+
+int switchInThen3(list[int] l) { if([*_, int i, *_] := l, i > 1) { switch(i) { case int j: if(j == 2) return 20; default: return i; } } return 0; }
+
+test bool switchAtEndOfThen6() = switchInThen3([1,2,3]) == 20;
+test bool switchAtEndOfThen7() = switchInThen3([1,3,2]) == 0;
+
+int switchInThen4(list[int] l) { if([*_, int i, *_] := l, i > 1) { switch(i) { default: return i; } } return 0; }
+
+test bool switchAtEndOfThen8() = switchInThen4([1,2,3]) == 2;
+
+int afterSwitch(int i) { switch(i) { case int j: if(j == 2) return 20; default: throw "unexpected"; } return 0; }
+
+test bool afterSwitch1() = afterSwitch(2) == 20;
+test bool afterSwitch2() = afterSwitch(3) == 0;

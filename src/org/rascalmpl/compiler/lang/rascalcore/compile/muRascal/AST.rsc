@@ -530,15 +530,12 @@ bool exitViaReturn(muForRange(str label, MuExp var, MuExp first, MuExp second, M
 bool exitViaReturn(muForRangeInt(str label, MuExp var, int ifirst, int istep, MuExp last, MuExp body, MuExp falseCont))
     =  exitViaReturn(body) && exitViaReturn(falseCont);
             
-bool exitViaReturn( muSwitch(str label, MuExp exp, list[MuCase] cases, MuExp defaultExp, bool useConcreteFingerprint)) {
-    returnViaDefault = exitViaReturn(defaultExp);
-    return all(c <- cases, exitViaReturn(c.exp) || returnViaDefault);
-}
+// A case that does not match continues with the default
+bool exitViaReturn(muSwitch(str label, _, list[MuCase] cases, MuExp defaultExp, _))
+    = exitViaReturn(defaultExp) && !leavesSwitch(label, cases, defaultExp);
 
-bool exitViaReturn( muVisit(str visitName, MuExp subject, list[MuCase] cases, MuExp defaultExp, VisitDescriptor vdescriptor)) {
-    returnViaDefault = exitViaReturn(defaultExp);
-    return all(c <- cases, exitViaReturn(c.exp) || returnViaDefault);
-}
+bool exitViaReturn(muVisit(_, _, _, _, _))    // see noSequentialExit
+    = false;
 
 bool exitViaReturn(muTry(MuExp exp, MuCatch \catch, MuExp \finally))
     = (exitViaReturn(exp) && exitViaReturn(\catch.body)) || exitViaReturn(\finally);
@@ -598,16 +595,22 @@ bool noSequentialExit(muForRange(str label, _, _, _, _, _, MuExp falseCont))
 bool noSequentialExit(muForRangeInt(str label, _, _, _, _, _, MuExp falseCont))
     = noFailOrSucceed(label, falseCont) && noSequentialExit(falseCont);
 
-bool noSequentialExit(muSwitch(_, _, list[MuCase] cases, MuExp defaultExp, _))
-    = all(c <- cases, noSequentialExit(c.exp)) && noSequentialExit(defaultExp);
+bool noSequentialExit(muSwitch(str label, _, list[MuCase] cases, MuExp defaultExp, _))
+    = all(c <- cases, noSequentialExit(c.exp)) && noSequentialExit(defaultExp) && !leavesSwitch(label, cases, defaultExp);
 
-bool noSequentialExit(muVisit(_, _, list[MuCase] cases, MuExp defaultExp, _))
-    = any(c <- cases, noSequentialExit(c.exp)) || noSequentialExit(defaultExp); // TODO: check this
+// A visit always continues with the code that follows it: a jump in one of its cases ends the visit function for
+// one node. When a case returns or throws on behalf of the enclosing function, other nodes may match another case.
+bool noSequentialExit(muVisit(_, _, _, _, _)) = false;
 
 bool noSequentialExit(muTry(MuExp exp, MuCatch \catch, MuExp \finally))
     = (noSequentialExit(exp) && noSequentialExit(\catch.body)) || noSequentialExit(\finally);
 
 default bool noSequentialExit(MuExp _) = false;
+
+// Is there a jump to the code that follows the switch?
+bool leavesSwitch(str label, list[MuCase] cases, MuExp defaultExp)
+    = /muSucceedSwitchCase(label) := cases || /muSucceedSwitchCase(label) := defaultExp
+      || /muFailCase(label) := cases || /muFailCase(label) := defaultExp;
 
 bool noFailOrSucceed(str enter, MuExp exp){
     visit(exp){
