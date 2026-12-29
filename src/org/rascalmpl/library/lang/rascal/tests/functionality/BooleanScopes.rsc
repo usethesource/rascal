@@ -304,3 +304,35 @@ test bool listComprehensionOr7() = [x | x <- [1..6], !(x > 3 || x < 2)] == [2,3]
 test bool setComprehensionOr1() = {x | x <- [1..6], x > 3 || x == 1} == {1,4,5};
 test bool mapComprehensionOr1() = (x : x * x | x <- [1..6], x > 3 || x == 1) == (1:1, 4:16, 5:25);
 test bool reducerOr1() = (0 | it + x | x <- [1..6], x > 3 || x < 5) == 19;
+
+// ---- the right-hand side of an assignment reads the variable that is assigned
+
+test bool assignReadsVar1() { res = true; res = res && [*_, 3, *_] := [1,2,3]; return res; }
+test bool assignReadsVar2() { res = true; res = [*_, int x, *_] := [1,2,3] && res && x == 2; return res; }
+test bool assignReadsVar3() { res = false; res = res || [*_, 3, *_] := [1,2,3]; return res; }
+test bool assignReadsVar4() { res = true; res = [*_, int x, *_] := [1,2] && [*_, int y, *_] := [3,4] && x + y == 6 && res; return res; }
+test bool assignReadsVar5() { res = true; res = res && /3 := [1,[2,3]]; return res; }
+test bool assignReadsVar6() { res = false; res = !res && [*_, 3, *_] := [1,2,3]; return res; }
+test bool assignReadsVar7() { res = false; res = !(res && [*_, 3, *_] := [1,2,3]); return res; }
+test bool assignReadsVar8() { res = true; res = res && [*_, 4, *_] := [1,2,3]; return !res; }
+
+test bool assignReadsVarInLoop() {
+    list[bool] r = [];
+    res = true;
+    for(i <- [1,2,3]) { res = res && [*_, i, *_] := [1,2,3]; r += res; }
+    return r == [true, true, true];
+}
+
+bool assignReadsVarInIf(bool c) { bool res = true; if(c) res = res && [*_, 3, *_] := [3]; return res; }
+test bool assignReadsVarInIf1() = assignReadsVarInIf(true) && assignReadsVarInIf(false);
+
+private bool assigned = true;
+private bool readAssigned() = assigned;
+test bool assignReadsVarViaFunction() { assigned = true; assigned = readAssigned() && [*_, 3, *_] := [1,2,3]; return assigned; }
+
+test bool assignReadsVarViaClosure() {
+    res = true;
+    bool() readB = bool() { return res; };
+    res = readB() && [*_, 3, *_] := [1,2,3];
+    return res;
+}

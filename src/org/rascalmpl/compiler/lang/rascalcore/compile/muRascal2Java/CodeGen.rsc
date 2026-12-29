@@ -1620,28 +1620,6 @@ default JCode transMuExists(btscope, MuExp exp, JGenie jg){
       '    } while(false);\n";
 }
 
-// muAll
-
-JCode trans(muAll(btscope, MuExp exp), JGenie jg)
-    = transMuAll(btscope, exp, jg);
-    
-JCode transMuAll(btscope, muFail(btscope), JGenie jg)
-    = "/*muAll <muAll(btscope, muFail(btscope))>*/";
-    
-JCode transMuAll(btscope, asg:muAssign(_,_), JGenie jg)
-    = trans(asg, jg);
-    
-JCode transMuAll(btscope,ret: muReturn1(_,_), JGenie jg)
-    = trans(ret, jg);
-
-default JCode transMuAll(btscope, MuExp exp, JGenie jg){
-    return
-      "/*muAll*/<isEmpty(btscope) ? "" : "<asJavaName(btscope)>:"> 
-      '    do {
-      '        <trans2Void(exp, jg)>
-      '    } while(false);\n";
-}
-
 // muSucceed/muFail
 
 JCode trans(muSucceed(str label), JGenie jg)
