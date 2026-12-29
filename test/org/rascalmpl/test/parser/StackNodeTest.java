@@ -21,6 +21,8 @@ import org.rascalmpl.parser.gtd.stack.filter.ICompletionFilter;
 import org.rascalmpl.parser.gtd.stack.filter.IEnterFilter;
 import org.rascalmpl.parser.gtd.stack.filter.follow.AtEndOfLineRequirement;
 import org.rascalmpl.parser.gtd.stack.filter.precede.AtStartOfLineRequirement;
+import org.rascalmpl.parser.gtd.stack.filter.precede.CaseInsensitiveStringPrecedeRestriction;
+import org.rascalmpl.parser.gtd.stack.filter.precede.StringPrecedeRestriction;
 
 import io.usethesource.vallang.IConstructor;
 
@@ -86,6 +88,16 @@ public class StackNodeTest {
     public void testHasEqualFiltersLongerRhs() {
         Assert.assertFalse(areEnterFiltersEqual(SINGLE_ENTER, DOUBLE_ENTER));
         Assert.assertFalse(areCompletionFiltersEqual(SINGLE_COMPLETION, DOUBLE_COMPLETION));
+    }
+
+    @Test
+    public void testCaseInsensitiveStringPrecedeRestrictionEquality() {
+        int[][] ab = new int[][] { { 'a', 'A' }, { 'b', 'B' } };
+        IEnterFilter restriction = new CaseInsensitiveStringPrecedeRestriction(ab);
+
+        Assert.assertTrue(restriction.isEqual(new CaseInsensitiveStringPrecedeRestriction(ab)));
+        Assert.assertFalse(restriction.isEqual(new CaseInsensitiveStringPrecedeRestriction(new int[][] { { 'a', 'A' } })));
+        Assert.assertFalse(restriction.isEqual(new StringPrecedeRestriction(new int[] { 'a', 'b' })));
     }
 
 }

@@ -47,7 +47,7 @@ public class CaseInsensitiveStringPrecedeRestriction implements IEnterFilter{
 	}
 	
 	public boolean isEqual(IEnterFilter otherEnterFilter){
-		if(!(otherEnterFilter instanceof StringPrecedeRestriction)) return false;
+		if(!(otherEnterFilter instanceof CaseInsensitiveStringPrecedeRestriction)) return false;
 		
 		CaseInsensitiveStringPrecedeRestriction otherStringPrecedeFilter = (CaseInsensitiveStringPrecedeRestriction) otherEnterFilter;
 		
