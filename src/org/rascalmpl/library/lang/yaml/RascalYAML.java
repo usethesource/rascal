@@ -194,7 +194,8 @@ public class RascalYAML {
 		// in valid YAML anchors always occur before any references
 		// this should also hold in our YAML data type 
 		if (yaml.getConstructorType() == Node_reference) {
-			int id = ((IInteger)yaml.get(0)).intValue();
+			IInteger anchor = yaml.asWithKeywordParameters().getParameter(ANCHOR_ANNO);
+			int id = anchor == null ? -1 : anchor.intValue(); // -1 is the default value of anchor
 			if (!visited.containsKey(id)) {
 				throw RuntimeExceptionFactory.indexOutOfBounds(values.integer(id), null, null);
 			}
