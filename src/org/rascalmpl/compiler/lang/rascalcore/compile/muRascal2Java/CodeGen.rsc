@@ -1260,12 +1260,7 @@ str semi(str code){
     if(/\)$/ := code) return "<code>;" ;
     if(/[;}][\ \t]*(\/\/.*$)?[\ \t \n]*/ := code) return code;
     if(/\/\*.*\*\// := code) return code;
-    return "<code>;";
-    
-    
-    //return /\)$/ := code ? "<code>;" 
-    //                     : /[;}][\ \t]*(\/\/.*$)?[\ \t \n]*/ := code ? code 
-    //                                                                 : "<code>;";
+    return "<code>;";                                                        
 }
 
 str semi_nl(str code)
@@ -1292,11 +1287,6 @@ JCode trans2Void(muBlock(list[MuExp] exps), JGenie jg)
     
 JCode trans2Void(muValueBlock(AType t, list[MuExp] exps), JGenie jg)
     = "<for(exp <- exps){><trans2Void(exp, jg)><}>";
-
-//JCode trans2Void(muIfExp(MuExp cond, muBlock([]), MuExp elsePart), JGenie jg)
-//   = "if(!<trans2NativeBool(cond, jg)>){
-//     '  <trans2Void(elsePart, jg)>
-//     '}\n";
 
 JCode trans2Void(muIfExp(MuExp cond, MuExp thenPart, MuExp elsePart), JGenie jg)
    = (thenPart == muBlock([])) 
@@ -1573,30 +1563,6 @@ JCode trans(muForAll(str btscope, MuExp var, AType iterType, MuExp iterable, MuE
             '<trans2Void(falseCont, jg)>
             ");
 }
-
-// JCode trans(muForAny(str btscope, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont), JGenie jg){
-//     iterCode = (muPrim("subsets", _, _, _, _) := iterable ||  muDescendantMatchIterator(_,_) := iterable) ? trans(iterable, jg) : transWithCast(iterType, iterable, jg);
-
-//     if(isIterType(iterType)){
-//         iterCode = "org.rascalmpl.values.parsetrees.TreeAdapter.getArgs(<iterCode>)";
-//     }
-//     return
-//         (muDescendantMatchIterator(_,_) := iterable) ? 
-//             ("<isEmpty(btscope) ? "" : "<btscope>:">
-//              'for(IValue <var.name> : <iterCode>){
-//              '    <trans2Void(body, jg)>
-//              '}
-//              '<trans2Void(falseCont, jg)>
-//              ")
-//         :
-//             ("<isEmpty(btscope) ? "" : "<btscope>:">
-//             'for(IValue <var.name>_for : <iterCode>){
-//             '    <atype2javatype(var.atype)> <var.name> = (<atype2javatype(var.atype)>) <var.name>_for;
-//             '    <trans2Void(body, jg)>
-//             '}
-//             '<trans2Void(falseCont, jg)>
-//             ");
-// }
 
 // muExists
 
