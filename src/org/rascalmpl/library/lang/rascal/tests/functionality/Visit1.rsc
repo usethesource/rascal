@@ -1056,3 +1056,23 @@ int nestedVisitLabel(value v) { r = 0; visit(v) { case int i: { inner: visit([i]
 test bool nestedVisitLabels() = nestedVisitLabel([1,2]) == 3;
 
 test bool nestedVisitInComprehension() = visit([1,2]) { case int i => (0 | it + j | j <- visit([i,i]) { case int k => k + 1 }) } == [4,6];
+
+// Code after a visit that contains both insert and return
+
+int visitInsertThenReturn1(value v) { visit(v) { case int _: insert 3; default: return 2; } return 4; }
+test bool afterVisitInsertOrReturn1() = visitInsertThenReturn1(1) == 4 && visitInsertThenReturn1("a") == 2;
+
+int visitInsertThenReturn2(value v) { visit(v) { case int i: if(i > 1) insert 3; else return 1; default: return 2; } return 4; }
+test bool afterVisitInsertOrReturn2() = visitInsertThenReturn2(1) == 1 && visitInsertThenReturn2(2) == 4 && visitInsertThenReturn2("a") == 2;
+
+int visitInsertThenReturn3(value v) { visit(v) { case int i: { visit([i]) { case int j: insert j + 1; } return 3; } default: return 2; } }
+test bool nestedVisitInsertThenReturn() = visitInsertThenReturn3(1) == 3 && visitInsertThenReturn3("a") == 2;
+
+int visitInsertThenReturn4(value v) { visit(v) { case int i: visit([i]) { case int j: insert j + 1; default: return 5; } default: return 2; } return 4; }
+test bool nestedVisitInsertOrReturn() = visitInsertThenReturn4(1) == 5 && visitInsertThenReturn4("a") == 2;
+
+int visitInsertThenReturn5(value v) { int() closure = int() { visit(v) { case int _: insert 3; default: return 2; } return 4; }; return closure(); }
+test bool afterVisitInsertInClosure() = visitInsertThenReturn5(1) == 4 && visitInsertThenReturn5("a") == 2;
+
+int visitInsertThenReturn6(value v) { int() closure = int() { visit(v) { case int i: { visit([i]) { case int j: insert j + 1; } return 3; } default: return 2; } }; return closure(); }
+test bool nestedVisitInsertInClosure() = visitInsertThenReturn6(1) == 3 && visitInsertThenReturn6("a") == 2;

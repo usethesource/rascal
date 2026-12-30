@@ -44,8 +44,19 @@ bool returnsViaAllPath(FunctionBody fb, str fname, Collector c)
     = returnsViaAllPath([ statement | statement <- fb.statements ], fname, c);
 
 bool returnsViaAllPath((Statement) `<Label label> <Visit vis>`, str fname,  Collector c){
-   return  all(Case cs <- vis.cases, returnsViaAllPath(cs, fname, c)) && any(Case cs <- vis.cases, cs is \default);
+   return  all(Case cs <- vis.cases, returnsViaAllPath(cs, fname, c)) && any(Case cs <- vis.cases, cs is \default)
+           && !any(Case cs <- vis.cases, containsInsert(cs));
 }
+
+// Does a case contain an insert for its own visit? An insert ends the case, but the visit continues.
+bool containsInsert(Case cs){
+    top-down-break visit(cs){
+        case (Statement) `insert <DataTarget _> <Statement _>`: return true;
+        case Visit _: ; // skip nested visits
+    }
+    return false;
+}
+
 bool returnsViaAllPath((Statement) `<Label label> switch ( <Expression expression> ) { <Case+ cases> }`, str fname,  Collector c)
     = all(Case cs <- cases, returnsViaAllPath(cs, fname, c)) && any(Case cs <- cases, cs is \default);
 

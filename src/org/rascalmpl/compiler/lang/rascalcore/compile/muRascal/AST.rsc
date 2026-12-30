@@ -622,8 +622,17 @@ bool casesAlwaysExit(muVisit(str visitName, _, list[MuCase] cases, MuExp default
 
 // Does the visit always leave the enclosing function? An insert or fail only ends the visit function for one node.
 bool alwaysLeavesFunction(MuExp visitExp)
-    = casesAlwaysExit(visitExp)
-      && /muInsert(_, _) !:= visitExp && /muFailReturn(_) !:= visitExp && /muFilterReturn() !:= visitExp;
+    = casesAlwaysExit(visitExp) && !continuesVisit(visitExp.cases) && !continuesVisit(visitExp.defaultExp);
+
+bool continuesVisit(value code){
+    top-down-break visit(code){
+        case muInsert(_, _): return true;
+        case muFailReturn(_): return true;
+        case muFilterReturn(): return true;
+        case muVisit(_, _, _, _, _): ;    // skip nested visits
+    }
+    return false;
+}
 
 bool noFailOrSucceed(str enter, MuExp exp){
     visit(exp){

@@ -95,6 +95,45 @@ test bool VisitError3() = unexpectedType("visit(1) { case int x: insert \"a\"; }
 test bool VisitError4() = unexpectedType("void main(){ visit(1) { case int x: insert 1; }; x; }");
 test bool VisitError5() = unexpectedType("insert 2;");
 
+// An insert ends the case, but not the enclosing function
+
+test bool VisitInsertNoDeadCode1() = checkModuleOK("
+    module VisitInsertNoDeadCode1
+        int f(value v) { visit(v) { case int _: insert 3; default: return 2; } return 4; }
+    ");
+
+test bool VisitInsertNoDeadCode2() = checkModuleOK("
+    module VisitInsertNoDeadCode2
+        int f(value v) { visit(v) { case int i: if(i \> 1) insert 3; else return 1; default: return 2; } return 4; }
+    ");
+
+test bool VisitInsertMissingReturn() = unexpectedTypeInModule("
+    module VisitInsertMissingReturn
+        int f(value v) { g = int() { visit(v) { case int _: insert 3; default: return 2; } }; return g(); }
+    ");
+
+test bool VisitInsertDeadCode1() = checkModuleAndFilter("
+    module VisitInsertDeadCode1
+        int f(value v) { n = 0; visit(v) { case int _: { insert 3; n += 1; } } return n; }
+    ", ["Dead code"]);
+
+test bool VisitInsertDeadCode2() = checkModuleAndFilter("
+    module VisitInsertDeadCode2
+        int f(value v) { n = 0; visit(v) { case int i: { if(i \> 1) insert 3; else insert 4; n += 1; } } return n; }
+    ", ["Dead code"]);
+
+// The insert belongs to the nested visit
+
+test bool VisitInsertDeadCode3() = checkModuleAndFilter("
+    module VisitInsertDeadCode3
+        int f(value v) { visit(v) { case int i: { visit([i]) { case int j: insert j + 1; } return 3; } default: return 2; } return 5; }
+    ", ["Dead code"]);
+
+test bool VisitReturnDeadCode() = checkModuleAndFilter("
+    module VisitReturnDeadCode
+        int f(value v) { visit(v) { case int _: return 3; default: return 2; } return 4; }
+    ", ["Dead code"]);
+
 test bool WrongInsert() = unexpectedType("String vs = visit ([1,2,3]) {case 1: insert \"abc\";} == [\"abc\", 2, 3];;");
 
 // https://github.com/cwi-swat/rascal/issues/416
