@@ -1076,3 +1076,57 @@ test bool afterVisitInsertInClosure() = visitInsertThenReturn5(1) == 4 && visitI
 
 int visitInsertThenReturn6(value v) { int() closure = int() { visit(v) { case int i: { visit([i]) { case int j: insert j + 1; } return 3; } default: return 2; } }; return closure(); }
 test bool nestedVisitInsertInClosure() = visitInsertThenReturn6(1) == 3 && visitInsertThenReturn6("a") == 2;
+
+// A fail in the default of a visit only leaves the default
+
+int visitDefaultFails1(value v) { n = 0; visit(v) { case 1: n += 1; default: fail; } return n; }
+test bool visitDefaultFail1() = visitDefaultFails1(1) == 1;
+
+test bool visitDefaultFail2() = visitDefaultFails1(2) == 0;
+
+test bool visitDefaultFail3() = visitDefaultFails1([1,2,1]) == 2;
+
+test bool visitDefaultFail4() { n = 0; void f(value v) { visit(v) { case 1: n += 1; default: fail; } n += 10; } f([2,1]); return n == 11; }
+
+test bool visitDefaultFail5() = visit([1,2,<3,1>]) { case 1 => 7 default: fail; } == [7,2,<3,7>];
+
+test bool visitDefaultFail6() { n = 0; if([*_, int i, *_] := [1,2,3], i > 1) { visit([i]) { case 1: ; default: fail; } n += i; } return n == 2; }
+
+test bool visitDefaultFail7() { n = 0; visit([1,2,3]) { case 9: ; default: { n += 1; fail; } } return n == 4; }
+
+int visitDefaultFails8(value v) { visit(v) { case 1: ; case int i: { if(i > 5) fail; else return 3; } default: fail; } return 4; }
+test bool visitDefaultFail8() = visitDefaultFails8(2) == 3 && visitDefaultFails8(7) == 3 && visitDefaultFails8([1]) == 4;
+
+int visitDefaultFails9(value v) { visit(v) { case 1: ; default: if(int i := v) fail; else return 8; } return 4; }
+test bool visitDefaultFail9() = visitDefaultFails9(2) == 8;
+test bool visitDefaultFail9b() = visitDefaultFails9("a") == 8;
+
+test bool visitDefaultFail10() { n = 0; visit(3) { case 1: ; default: switch(1) { case 2: ; default: fail; } } n += 1; return n == 1; }
+
+test bool visitDefaultFail11() { n = 0; for(int i <- [1,2]) { visit(i) { case 1: ; default: fail; } n += i; } return n == 3; }
+
+test bool visitDefaultFail12() = top-down-break visit([[1],2]) { case [1] => [5] case 2 => 6 default: fail; } == [[5],6];
+
+int visitDefaultFailsOrReturns1(value v) { visit(v) { case int _: return 1; default: fail; } return 3; }
+test bool visitDefaultFailOrReturn1() = visitDefaultFailsOrReturns1(1) == 1 && visitDefaultFailsOrReturns1("a") == 3 && visitDefaultFailsOrReturns1(["a",1]) == 1;
+
+int visitDefaultFailsOrReturns2(value v) { visit(v) { case int _: return 1; default: if(str _ := v) return 2; else fail; } return 3; }
+test bool visitDefaultFailOrReturn2() = visitDefaultFailsOrReturns2(1) == 1 && visitDefaultFailsOrReturns2("a") == 2 && visitDefaultFailsOrReturns2(1.5) == 3;
+
+int visitDefaultFailsOrReturns3(value v) { visit(v) { case int _: return 1; default: { if(str _ := v) fail; return 2; } } }
+test bool visitDefaultFailOrReturn3() = visitDefaultFailsOrReturns3(1) == 1 && visitDefaultFailsOrReturns3("a") == 2;
+
+int visitDefaultFailsOrReturns4(value v) { visit(v) { case int _: return 1; default: { n = 1; fail; } } return 3; }
+test bool visitDefaultFailOrReturn4() = visitDefaultFailsOrReturns4(1) == 1 && visitDefaultFailsOrReturns4("a") == 3;
+
+int visitDefaultFailsOrReturns5(value v) { visit(v) { case int _: return 1; default: try { throw 5; } catch: fail; } return 3; }
+test bool visitDefaultFailOrReturn5() = visitDefaultFailsOrReturns5(1) == 1 && visitDefaultFailsOrReturns5("a") == 3;
+
+int visitDefaultFailsOrReturns6(value v) { visit(v) { case int _: return 1; default: switch(v) { case str _: return 2; default: fail; } } return 3; }
+test bool visitDefaultFailOrReturn6() = visitDefaultFailsOrReturns6(1) == 1 && visitDefaultFailsOrReturns6("a") == 2 && visitDefaultFailsOrReturns6(1.5) == 3;
+
+int visitDefaultFailsOrReturns7(value v) { visit(v) { case list[int] l: { visit(l) { case int i: return i; default: fail; } return 5; } default: return 2; } }
+test bool visitDefaultFailOrReturn7() = visitDefaultFailsOrReturns7([]) == 5 && visitDefaultFailsOrReturns7([4]) == 2 && visitDefaultFailsOrReturns7("a") == 2;
+
+int visitDefaultFailsOrReturns8(value v) { int() g = int() { visit(v) { case int _: return 1; default: fail; } return 3; }; return g(); }
+test bool visitDefaultFailOrReturn8() = visitDefaultFailsOrReturns8(1) == 1 && visitDefaultFailsOrReturns8("a") == 3;

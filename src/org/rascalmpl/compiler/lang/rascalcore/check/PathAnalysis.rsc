@@ -45,7 +45,7 @@ bool returnsViaAllPath(FunctionBody fb, str fname, Collector c)
 
 bool returnsViaAllPath((Statement) `<Label label> <Visit vis>`, str fname,  Collector c){
    return  all(Case cs <- vis.cases, returnsViaAllPath(cs, fname, c)) && any(Case cs <- vis.cases, cs is \default)
-           && !any(Case cs <- vis.cases, containsInsert(cs));
+           && !any(Case cs <- vis.cases, containsInsert(cs) || (cs is \default && mayFail(cs.statement)));
 }
 
 // Does a case contain an insert for its own visit? An insert ends the case, but the visit continues.
@@ -56,6 +56,21 @@ bool containsInsert(Case cs){
     }
     return false;
 }
+
+// May a statement fail as a whole? In the default of a visit this ends the default, but the visit continues.
+// A fail in a loop, in the then part of an if, or in a case or catch with a pattern is handled by that construct itself.
+bool mayFail((Statement) `fail ;`) = true;
+bool mayFail((Statement) `<Label _> { <Statement+ statements> }`)
+    = any(stat <- statements, mayFail(stat));
+bool mayFail((Statement) `<Label _> if( <{Expression ","}+ _> ) <Statement _> else <Statement elseStatement>`)
+    = mayFail(elseStatement);
+bool mayFail((Statement) `<Label _> switch ( <Expression _> ) { <Case+ cases> }`)
+    = any(cs <- cases, cs is \default, mayFail(cs.statement));
+bool mayFail((Statement) `try <Statement body> <Catch+ handlers>`)
+    = mayFail(body) || any(h <- handlers, h is \default, mayFail(h.body));
+bool mayFail((Statement) `try <Statement body> <Catch+ handlers> finally <Statement finallyBody>`)
+    = mayFail(body) || any(h <- handlers, h is \default, mayFail(h.body)) || mayFail(finallyBody);
+default bool mayFail(Statement _) = false;
 
 bool returnsViaAllPath((Statement) `<Label label> switch ( <Expression expression> ) { <Case+ cases> }`, str fname,  Collector c)
     = all(Case cs <- cases, returnsViaAllPath(cs, fname, c)) && any(Case cs <- cases, cs is \default);

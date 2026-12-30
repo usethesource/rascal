@@ -134,6 +134,40 @@ test bool VisitReturnDeadCode() = checkModuleAndFilter("
         int f(value v) { visit(v) { case int _: return 3; default: return 2; } return 4; }
     ", ["Dead code"]);
 
+// A fail in the default of a visit ends the default, but not the enclosing function
+
+test bool VisitDefaultFailNoDeadCode1() = checkModuleOK("
+    module VisitDefaultFailNoDeadCode1
+        int f(value v) { visit(v) { case int _: return 1; default: fail; } return 3; }
+    ");
+
+test bool VisitDefaultFailNoDeadCode2() = checkModuleOK("
+    module VisitDefaultFailNoDeadCode2
+        int f(value v) { visit(v) { case int _: return 1; default: if(str _ := v) return 2; else fail; } return 3; }
+    ");
+
+test bool VisitDefaultFailMissingReturn() = unexpectedTypeInModule("
+    module VisitDefaultFailMissingReturn
+        int f(value v) { g = int() { visit(v) { case int _: return 1; default: fail; } }; return g(); }
+    ");
+
+test bool VisitDefaultFailDeadCode1() = checkModuleAndFilter("
+    module VisitDefaultFailDeadCode1
+        int f(value v) { n = 0; visit(v) { case int _: return 1; default: { fail; n += 1; } } return n; }
+    ", ["Dead code"]);
+
+// The fail is handled by the if or by the case
+
+test bool VisitDefaultFailDeadCode2() = checkModuleAndFilter("
+    module VisitDefaultFailDeadCode2
+        int f(value v) { visit(v) { case int _: return 1; default: { if(str _ := v) fail; return 2; } } return 3; }
+    ", ["Dead code"]);
+
+test bool VisitCaseFailDeadCode() = checkModuleAndFilter("
+    module VisitCaseFailDeadCode
+        int f(value v) { visit(v) { case int _: fail; default: return 2; } return 3; }
+    ", ["Dead code"]);
+
 test bool WrongInsert() = unexpectedType("String vs = visit ([1,2,3]) {case 1: insert \"abc\";} == [\"abc\", 2, 3];;");
 
 // https://github.com/cwi-swat/rascal/issues/416

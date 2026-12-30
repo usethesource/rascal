@@ -605,7 +605,18 @@ tuple[list[MuCase], MuExp] translateSwitchCases(str switchName, MuExp switchVal,
   MuExp default_code = muBlock([]); //muSucceedSwitchCase(switchName); // default code for default case
   for(c <- cases){
     if(c is \default){
-        default_code = translate(c.statement);
+        if(muSucceedVisitCase(_) := succeedCase){
+            // A fail in the default of a visit only leaves the default: the visit continues with the next node
+            defaultLabel = "<switchName>_DEFAULT";
+            enterFailScope(defaultLabel, defaultLabel);
+            default_code = translate(c.statement);
+            leaveFailScope();
+            if(/muFail(defaultLabel) := default_code){
+                default_code = muExists(defaultLabel, default_code);
+            }
+        } else {
+            default_code = translate(c.statement);
+        }
     }
   }
   default_table = (getFingerprintDefault() : []);
