@@ -103,8 +103,14 @@ MuExp translate((Statement) `<Expression expression> ;`) {
 
 // -- visit statement ------------------------------------------------
 
-MuExp translate((Statement) `<Label label> <Visit visitItself>`) = 
-    translateVisit(label, visitItself);
+MuExp translate(s: (Statement) `<Label label> <Visit visitItself>`) {
+    visitCode = translateVisit(label, visitItself);
+    if(muVisit(_, _, _, _, _) := visitCode && alwaysLeavesFunction(visitCode)){
+        // The Java compiler does not know that the visit never completes: end with a (never executed) throw.
+        return muBlock([visitCode, muThrow(muCon("Visit should have returned"), s.src)]);
+    }
+    return visitCode;
+}
 
 // -- while statement -------------------------------------------------
 

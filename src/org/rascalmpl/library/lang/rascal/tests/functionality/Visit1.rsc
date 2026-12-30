@@ -948,3 +948,65 @@ test bool visitAtEndOfThen2() {
     if([*_, int i, *_] := [1,2,3], i > 0) { visit(i) { case 1: n += 1; default: throw "unexpected"; } }
     return n == 1;
 }
+
+// Functions that end in a visit that always returns or throws
+
+int visitReturns1(value v) { visit(v) { case int _: return 1; default: return 2; } }
+test bool visitAlwaysReturns1() = visitReturns1(1) == 1 && visitReturns1("a") == 2 && visitReturns1([1]) == 1 && visitReturns1([]) == 2;
+
+int visitReturns2(value v) { top-down visit(v) { case [int x]: return x; case int _: throw "expected"; default: return 2; } }
+test bool visitAlwaysReturns2() = visitReturns2([5]) == 5 && visitReturns2([]) == 2;
+
+int visitReturns3(value v) { visit(v) { default: throw "expected"; } }
+test bool visitAlwaysReturns3() { try { visitReturns3(1); } catch "expected": return true; return false; }
+
+int visitReturns4(value v) { visit(v) { case 1: fail; default: return 2; } }
+test bool visitAlwaysReturns4() = visitReturns4(1) == 2 && visitReturns4(3) == 2;
+
+int visitReturns5(str s) { visit(s) { case /b/: return 1; default: return 2; } }
+test bool visitAlwaysReturns5() = visitReturns5("b") == 1 && visitReturns5("a") == 2;
+
+int visitReturns6([*_, int i, *_]) { visit(i) { case 1: return 1; default: return 2; } }
+default int visitReturns6(value _) = 9;
+test bool visitAlwaysReturns6() = visitReturns6([1]) == 1 && visitReturns6([3]) == 2 && visitReturns6([]) == 9;
+
+int visitReturnsInThen(bool b, value v) { if(b) { visit(v) { case int _: return 1; default: return 2; } } else { return 3; } }
+test bool visitAlwaysReturnsInThen() = visitReturnsInThen(true, 1) == 1 && visitReturnsInThen(true, "a") == 2 && visitReturnsInThen(false, 1) == 3;
+
+int visitReturnsInElse(bool b, value v) { if(b) { return 3; } else visit(v) { case int _: return 1; default: return 2; } }
+test bool visitAlwaysReturnsInElse() = visitReturnsInElse(false, 1) == 1 && visitReturnsInElse(false, "a") == 2 && visitReturnsInElse(true, 1) == 3;
+
+int visitReturnsInIf(list[int] l) { if([*_, int i, *_] := l, i > 1) { visit(i) { case 2: return 20; default: return i; } } return 0; }
+test bool visitAlwaysReturnsInIf() = visitReturnsInIf([1,2,3]) == 20 && visitReturnsInIf([1,3,2]) == 3 && visitReturnsInIf([1]) == 0;
+
+int visitReturnsInSwitch(value v) { switch(v) { case int i: visit(v) { default: return i; } default: return 0; } }
+test bool visitAlwaysReturnsInSwitch() = visitReturnsInSwitch(4) == 4 && visitReturnsInSwitch("a") == 0;
+
+int visitReturnsInLoop(value v) { for(_ <- [1,2]) { visit(v) { case int _: return 1; default: return 2; } } return 0; }
+test bool visitAlwaysReturnsInLoop() = visitReturnsInLoop(1) == 1 && visitReturnsInLoop("a") == 2;
+
+int visitReturnsInTry(value v) { try { visit(v) { case int _: return 1; default: throw "expected"; } } catch "expected": return 8; }
+test bool visitAlwaysReturnsInTry() = visitReturnsInTry(1) == 1 && visitReturnsInTry("a") == 8;
+
+int visitReturnsInClosure(value v) { int() f = int() { visit(v) { case int _: return 1; default: return 2; } }; return f() + 10; }
+test bool visitAlwaysReturnsInClosure() = visitReturnsInClosure(1) == 11 && visitReturnsInClosure("a") == 12;
+
+@memo int visitReturnsWithMemo(value v) { visit(v) { case int _: return 1; default: return 2; } }
+test bool visitAlwaysReturnsWithMemo() = visitReturnsWithMemo(1) == 1 && visitReturnsWithMemo("a") == 2 && visitReturnsWithMemo(1) == 1;
+
+// Return without value from a visit
+
+test bool visitVoidReturn1() {
+    n = 0;
+    void f(value v) { visit(v) { case 1: { n += 1; return; } } n += 10; }
+    f([1,1]);
+    f([2]);
+    return n == 11;
+}
+
+test bool visitVoidReturn2() {
+    n = 0;
+    void f() { visit([1,1]) { case int _: { n += 1; return; } default: return; } }
+    f();
+    return n == 1;
+}

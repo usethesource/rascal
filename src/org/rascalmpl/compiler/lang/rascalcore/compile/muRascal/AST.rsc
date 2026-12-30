@@ -558,6 +558,8 @@ bool noSequentialExit(muBreak(_)) = true;
 bool noSequentialExit(muContinue(_)) = true;
 bool noSequentialExit(muReturn0()) = true;
 bool noSequentialExit(muReturn1(_, _)) = true;
+bool noSequentialExit(muReturn0FromVisit()) = true;
+bool noSequentialExit(muReturn1FromVisit(_, _)) = true;
 bool noSequentialExit(muInsert(_, _)) = true;
 bool noSequentialExit(muFailReturn(_)) = true;
 bool noSequentialExit(muFilterReturn()) = true;     // filter statement always throws Filtered
@@ -611,6 +613,17 @@ default bool noSequentialExit(MuExp _) = false;
 bool leavesSwitch(str label, list[MuCase] cases, MuExp defaultExp)
     = /muSucceedSwitchCase(label) := cases || /muSucceedSwitchCase(label) := defaultExp
       || /muFailCase(label) := cases || /muFailCase(label) := defaultExp;
+
+// Does the visit function always exit while handling a case, also when no case matches?
+bool casesAlwaysExit(muVisit(str visitName, _, list[MuCase] cases, MuExp defaultExp, _))
+    = noSequentialExit(defaultExp)
+      && /muSucceedVisitCase(visitName) !:= cases && /muSucceedVisitCase(visitName) !:= defaultExp
+      && /muFailCase(visitName) !:= cases && /muFailCase(visitName) !:= defaultExp;
+
+// Does the visit always leave the enclosing function? An insert or fail only ends the visit function for one node.
+bool alwaysLeavesFunction(MuExp visitExp)
+    = casesAlwaysExit(visitExp)
+      && /muInsert(_, _) !:= visitExp && /muFailReturn(_) !:= visitExp && /muFilterReturn() !:= visitExp;
 
 bool noFailOrSucceed(str enter, MuExp exp){
     visit(exp){
@@ -1286,7 +1299,6 @@ MuExp muTreeChar(muCon(int c)) = muCon(char(c));
 MuExp muGetField(AType resultType, AType baseType, muValueBlock(AType _, [*MuExp pre, MuExp last]), str fieldName)
     = muValueBlock(resultType, [*pre, muGetField(resultType, baseType, last, fieldName)]);
 
-
 MuExp muGetKwField(AType resultType, AType baseType, muValueBlock(AType _, [*MuExp pre, MuExp last]), str fieldName, str moduleName)
    = muValueBlock(resultType, [*pre, muGetKwField(resultType, baseType, last, fieldName, moduleName)]);
 
@@ -1297,7 +1309,6 @@ MuExp muSetField(AType resultType, AType baseType,  MuExp base, value fieldIdent
     = muValueBlock(resultType, auxVars + pre + muSetField(resultType, baseType, base, fieldIdentity, flatArgs[0]))
    when <true, auxVars, pre, flatArgs> := flattenArgs([repl]);
    
-
 MuExp muValueIsSubtypeOf(MuExp exp, AType tp) = muCon(true) when !isVarOrTmp(exp) && exp has atype && exp.atype == tp;
 MuExp muValueIsComparable(MuExp exp, AType tp) = muCon(true) when !isVarOrTmp(exp) && exp has atype && exp.atype == tp;
 
@@ -1338,7 +1349,6 @@ MuExp muPrim("negative", areal(), [areal()], [muCon(real r)], loc src2)  = muCon
 MuExp muPrim("negative", arat(), [arat()], [muCon(rat r)], loc src2)  = muCon(-r);
 
 // Integer multiplication
-
 MuExp muPrim("product", aint(), [aint(), aint()], [muCon(int n1), muCon(int n2)], loc src) = muCon(n1 * n2);
 
 MuExp muPrim("product", aint(), [aint(), aint()], [muPrim("product", aint(), [aint(), aint()], [MuExp e, muCon(int n1)], loc src1), muCon(int n2)], loc src2) =
@@ -1348,7 +1358,6 @@ MuExp muPrim("product", aint(), [aint(), aint()], [muCon(int n1), muPrim("produc
       muPrim("product", aint(), [aint(), aint()], [muCon(n1 * n2), e], src2);
 
 // String concatenation
-
 MuExp muPrim("add", astr(), [astr(), astr()], [muCon(str s1), muCon(str s2)], loc src) = muCon(s1 + s2);
 
 MuExp muPrim("add", astr(), [astr(), astr()], [muPrim("add", astr(), [astr(), astr()], [MuExp e, muCon(str s1)], loc src1), muCon(str s2)], loc src2) =
@@ -1358,7 +1367,6 @@ MuExp muPrim("add", astr(), [astr(), astr()], [muCon(str s1), muPrim("add", astr
       muPrim("add", astr(), [astr(), astr()], [muCon(s1 + s2), e], src2);
 
 // Create composite datatypes
-
 MuExp muPrim("create_list", AType r, [AType elm], list[MuExp] args, loc src) = muCon([a | muCon(a) <- args]) 
       when allConstant(args);
 

@@ -1254,7 +1254,7 @@ JCode trans(muReturn0(), JGenie jg){
 
 JCode trans(muReturn0FromVisit(), JGenie jg)
     = "$traversalState.setLeavingVisit(true);
-      'return;\n";
+      'return null;\n";
 
 str semi(str code){
     if(/\)$/ := code) return "<code>;" ;
@@ -1751,7 +1751,7 @@ JCode genDescendantDescriptor(DescendantDescriptor descendant, JGenie jg){
            '                         <useConcreteFingerprint>)";
 }
 
-JCode trans(muVisit(str visitName, MuExp exp, list[MuCase] cases, MuExp defaultExp, VisitDescriptor vdescriptor), JGenie jg){
+JCode trans(v:muVisit(str visitName, MuExp exp, list[MuCase] cases, MuExp defaultExp, VisitDescriptor vdescriptor), JGenie jg){
     direction  = vdescriptor.direction  ? "BottomUp"   : "TopDown";
     progress   = vdescriptor.progress   ? "Continuing" : "Breaking";
     fixedpoint = vdescriptor.fixedpoint ? "Yes"        : "No";
@@ -1773,7 +1773,7 @@ JCode trans(muVisit(str visitName, MuExp exp, list[MuCase] cases, MuExp defaultE
       '         <}>
       '         <defaultCode>
       '         }
-      '         return <exp.var.name>;
+      '         <casesAlwaysExit(v) ? "" : "return <exp.var.name>;">
       '     })";
 }  
 
