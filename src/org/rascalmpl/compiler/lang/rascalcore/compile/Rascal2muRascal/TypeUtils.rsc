@@ -34,6 +34,7 @@ import Node;
 import Relation;
 import Set;
 import String;
+import List;
 import ListRelation;
 import util::Math;
 
@@ -175,6 +176,7 @@ public void resetScopeExtraction() {
     useDef = {};
     defUses = {};
     definitions = ();
+    alternativeDefinitions = ();
     physical2logical = ();
     position_in_container = ();
     vars_per_scope = ();
@@ -188,7 +190,34 @@ public void resetScopeExtraction() {
 }
 
 bool isDefinition(UID d){
-    return definitions[d]?;
+    return definitions[d]? || alternativeDefinitions[d]?;
+}
+
+// A variable that is bound in several alternatives of an || has its definition in one of them, and is only used in the others
+// (according to the type checker). Since each alternative binds the variable itself, its first occurrence in each of
+// the other alternatives is a definition as well.
+
+private map[UID, UID] alternativeDefinitions = ();      // Additional defining occurrence of a variable -> its definition
+
+void addAlternativeDefinitions(list[loc] alternatives, list[list[UID]] names){
+    for(int i <- index(alternatives)){
+        set[UID] bound = {};
+        for(UID name <- names[i]){
+            if(alternativeDefinitions[name]?){
+                bound += alternativeDefinitions[name];
+            } else if(definitions[name]?){
+                bound += name;
+            } else {
+                for(UID def <- useDef[name], def notin bound){
+                    bound += def;
+                    occurrences = def + [ occ | occ <- alternativeDefinitions, alternativeDefinitions[occ] == def ];
+                    if(any(occ <- occurrences, int j <- index(alternatives), j != i, isContainedIn(occ, alternatives[j]))){
+                        alternativeDefinitions[name] = def;
+                    }
+                }
+            }
+        }
+    }
 }
 
 void addDefineAndType(Define def, AType tp){

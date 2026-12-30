@@ -32,11 +32,15 @@ test bool OrOK1() = checkOK("set[int] f(list[int] ns) = { n | x \<- ns, n := 3 |
 test bool OrOK2() = checkOK("set[int] f(list[int] ns) = { n | x \<- ns, int n := 3 || n := 4};");
 test bool OrOK3() = checkOK("set[int] f(list[int] ns) = { n | x \<- ns, n := 3 || int n := 4};");
 test bool OrOK4() = checkOK("set[int] f(list[int] ns) = { n | x \<- ns, int n := 3 || int n := 4};");
+test bool OrOK5() = checkOK("set[int] f(list[int] ns) = { n | x \<- ns, int n := 3 || int n := 4 || int n := 5};");
+test bool OrOK6() = checkOK("set[int] f(list[int] ns) = { n | x \<- ns, n := 3 || (n := 4 || n := 5)};");
+test bool OrOK7() = checkOK("set[int] f(list[int] ns) = { n | x \<- ns, [*int _, int n] := ns || ((int n := 4 || int n := 5) && n \> 4)};");
 
 test bool OrNOTOK1() = undeclaredVariable("set[int] f(list[int] ns) = { n | x \<- ns, n := 3 || m := 4};");
 test bool OrNOTOK2() = undeclaredVariable("set[int] f(list[int] ns) = { n | x \<- ns, int n := 3 || m := 4};");
 test bool OrNOTOK3() = undeclaredVariable("set[int] f(list[int] ns) = { n | x \<- ns, n := 3 || int m := 4};");
 test bool OrNOTOK4() = undeclaredVariable("set[int] f(list[int] ns) = { n | x \<- ns, int n := 3 || int m := 4};");
+test bool OrNOTOK5() = undeclaredVariable("set[int] f(list[int] ns) = { n | x \<- ns, int n := 3 || int n := 4 || int m := 5};");
 
 test bool OrOK5() = checkModuleOK("
     module OrOK5

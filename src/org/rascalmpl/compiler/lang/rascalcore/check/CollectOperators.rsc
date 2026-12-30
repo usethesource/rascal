@@ -764,7 +764,7 @@ private rel[str, Tree] introducedVars(Expression exp, Collector c){
         return introducedVars(exp.expression, c);
     } else if (exp is match){
         return introducedVars(exp.pattern, c);
-    } else if (exp is and || exp is implication || exp is equivalence){
+    } else if (exp is and || exp is or || exp is implication || exp is equivalence){
         return introducedVars(exp.lhs, c) + introducedVars(exp.rhs, c);
     } else {
         return {};

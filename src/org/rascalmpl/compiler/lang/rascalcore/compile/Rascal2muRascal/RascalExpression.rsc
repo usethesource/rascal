@@ -1091,9 +1091,6 @@ private MuExp translateSetOrList(Expression e, {Expression ","}* es, str kind){
        leaveWriter();
        return muValueBlock(getType(e), code);
     } else {
-      //if(size(es) == 0 || all(elm <- es, isConstant(elm))){
-      //   return kind == "list" ? muCon([getConstantValue(elm) | elm <- es]) : muCon({getConstantValue(elm) | elm <- es});
-      //} else
         return muPrim("create_<kind>", getType(e), [elmType], [ translate(elem) | Expression elem <- es ], e.src);
     }
 }
@@ -1961,6 +1958,7 @@ MuExp translate(Expression e:(Expression) `<Expression lhs> || <Expression rhs>`
 }
 
 MuExp translate(Expression e:(Expression) `<Expression lhs> || <Expression rhs>`, BTSCOPES btscopes) {
+   addAlternativeDefinitions(normalizeOr(e));
    if(backtrackFree(lhs)){
         return muIfExp(translate(lhs), muCon(true), translate(rhs));
    }
@@ -1982,6 +1980,22 @@ bool containsFail(MuExp exp, str label) = /muFail(label) := exp || /muContinue(l
 // Does e (possibly) bind variables that are visible after e? Only a match can export bindings.
 bool bindsVariables(Expression e) = /(Expression) `<Pattern _> := <Expression _>` := e;
 
+// Each alternative of an || defines the variables that it binds
+void addAlternativeDefinitions(list[Expression] conds){
+    addAlternativeDefinitions([ cond.src | cond <- conds ], [ [ name.src | /Name name := cond ] | cond <- conds ]);
+}
+
+// Does the code for the next alternatives declare a variable that is also bound by cond?
+bool bindsSameVariable(Expression cond, MuExp next){
+    names = { prettyPrintName(name) | /Name name := cond, isDefinition(name.src) };
+    visit(next){
+        case muVarInit(muVar(str name, _, _, _, _), _): if(name in names) return true;
+        case muConInit(muVar(str name, _, _, _, _), _): if(name in names) return true;
+        case muVarDecl(muVar(str name, _, _, _, _)):  if(name in names) return true;
+    };
+    return false;
+}
+
 // ---- translateOrConds
 
 list[Expression] normalizeOr((Expression) `<Expression lhs> || <Expression rhs>`)
@@ -2002,6 +2016,7 @@ list[Expression] normalizeOr(list[Expression] exps)
 MuExp translateOrConds(BTSCOPES btscopes, list[Expression] conds, MuExp trueCont, MuExp falseCont, str failLabel, MuExp(MuExp) normalize = identity){
     if(isEmpty(conds)) return normalize(trueCont);
     conds = normalizeOr(conds);
+    addAlternativeDefinitions(conds);
 
     falseCont = normalize(falseCont);
 
@@ -2010,18 +2025,31 @@ MuExp translateOrConds(BTSCOPES btscopes, list[Expression] conds, MuExp trueCont
     result = falseCont;
     for(cond <- reverse(conds)){
         resume = getResume(cond, btscopes);
+        next = result;
+        nextLab = "";
+        doneLabel = "";
+        if(bindsVariables(cond) && (!isEmpty(resume) || !trueContCanFail) && bindsSameVariable(cond, result)){
+            // Both cond and the next alternatives declare the same variable: keep them in separate scopes
+            nextLab = nextLabel("OR_NEXT");
+            result = muFail(nextLab);
+        }
         if(!isEmpty(resume)){
             // When trueCont fails get the next solution of cond; when cond is exhausted continue with result
             trueCont1 = trueContCanFail ? muBlock([ muExists(failLabel, trueCont), muFail(resume, comment="next solution of alternative") ]) : trueCont;
             result = normalize(translateBool(cond, btscopes, trueCont1, result));
         } else if(!trueContCanFail){
-            result = bindsVariables(cond) ? normalize(translateBool(cond, btscopes, trueCont, result))
+            trueCont1 = trueCont;
+            if(!isEmpty(nextLab) && hasSequentialExit(trueCont)){
+                // Normal completion of trueCont should not continue with next
+                doneLabel = nextLabel("OR_DONE");
+                trueCont1 = muBlock([trueCont, muSucceed(doneLabel)]);
+            }
+            result = bindsVariables(cond) ? normalize(translateBool(cond, btscopes, trueCont1, result))
                                           : muIfExp(translate(cond), trueCont, result);
         } else {
             // cond has at most one solution: result is reached by leaving the muExists for failLabel,
             // either since cond fails or since trueCont fails.
             trueCont1 = trueCont;
-            doneLabel = "";
             if(muBlock([]) !:= result && hasSequentialExit(trueCont)){
                 // Normal completion of trueCont should not continue with result
                 doneLabel = nextLabel("OR_DONE");
@@ -2029,8 +2057,13 @@ MuExp translateOrConds(BTSCOPES btscopes, list[Expression] conds, MuExp trueCont
             }
             condCode = bindsVariables(cond) ? normalize(translateBool(cond, btscopes, trueCont1, muFail(failLabel)))
                                             : muIf(translate(cond), trueCont1);
-            code = muBlock([muExists(failLabel, condCode), result]);
-            result = isEmpty(doneLabel) ? code : muExists(doneLabel, code);
+            result = muBlock([muExists(failLabel, condCode), result]);
+        }
+        if(!isEmpty(nextLab)){
+            result = muBlock([muExists(nextLab, result), next]);
+        }
+        if(!isEmpty(doneLabel)){
+            result = muExists(doneLabel, result);
         }
     }
     return result;

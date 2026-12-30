@@ -336,3 +336,87 @@ test bool assignReadsVarViaClosure() {
     res = readB() && [*_, 3, *_] := [1,2,3];
     return res;
 }
+
+// ---- ||, where the alternatives bind the same variables
+
+// list variables
+bool sameOrL(list[int] l) { if([*int a, 9] := l || [*int a, 3] := l) return a == [1,2]; return false; }
+test bool sameOrList1() = sameOrL([1,2,3]) && sameOrL([1,2,9]) && !sameOrL([1,2,4]);
+list[int] sameOrM(list[int] l) { if([1, *elm] := l || [2, *elm] := l) return elm; return []; }
+test bool sameOrList2() = sameOrM([1,5]) == [5] && sameOrM([2,6,7]) == [6,7] && sameOrM([3,8]) == [];
+list[int] sameOrN(list[int] l) { if([1, *int a] := l || [2, *int a] := l || [*int a, 3] := l) return a; return []; }
+test bool sameOrList3() = sameOrN([1,5]) == [5] && sameOrN([2,6,7]) == [6,7] && sameOrN([8,3]) == [8] && sameOrN([4]) == [];
+list[int] sameOrO(list[int] l) { if([*int a, 9, *int b] := l || [*int b, 3, *int a] := l) return a + [0] + b; return []; }
+test bool sameOrList4() = sameOrO([1,9,2]) == [1,0,2] && sameOrO([1,3,2]) == [2,0,1] && sameOrO([4]) == [];
+list[int] sameOrBack(list[int] l) { list[int] r = []; for([*int a, 1, *_] := l || [*int a, 2, *_] := l) r += size(a); return r; }
+test bool sameOrListFor() = sameOrBack([1,2,1]) == [0,2,1] && sameOrBack([2,2]) == [0,1] && sameOrBack([3]) == [];
+list[int] sameOrCond(list[int] l) { if([*int a, 1, *_] := l && size(a) > 1 || [*int a, 2, *_] := l && size(a) > 2) return a; return [0]; }
+test bool sameOrListCond() = sameOrCond([1,2,1]) == [1,2] && sameOrCond([3,3,3,2]) == [3,3,3] && sameOrCond([1,2]) == [0];
+list[int] sameOrAfter(list[int] l) { if([*int a, 1, *_] := l || [*int a, 2, *_] := l, size(a) > 1) return a; return [0]; }
+test bool sameOrListAfter() = sameOrAfter([1,2,1]) == [1,2] && sameOrAfter([3,3,2,1]) == [3,3,2] && sameOrAfter([3,3,2]) == [3,3] && sameOrAfter([1,2]) == [0];
+list[int] sameOrFail(list[int] l) { list[int] r = []; if([*int a, 1, *_] := l || [*int a, 2, *_] := l) { r += size(a); fail; } return r; }
+test bool sameOrListFail() = sameOrFail([1,2,1]) == [0,2,1];
+list[int] sameOrTwice(list[int] l) { if([*int a, 9, *a] := l || [*int a, 3, *a] := l) return a; return [0]; }
+test bool sameOrListTwice() = sameOrTwice([1,2,9,1,2]) == [1,2] && sameOrTwice([5,3,5]) == [5] && sameOrTwice([5,3,6]) == [0];
+list[int] sameOrTwice2(list[int] l) { if([*int a, 9] := l && [*a, _] := l || [*int a, 3] := l && [*a, _] := l) return a; return [0]; }
+test bool sameOrListTwice2() = sameOrTwice2([1,9]) == [1] && sameOrTwice2([1,3]) == [1] && sameOrTwice2([1,4]) == [0];
+// element variables
+int sameOrI(list[int] l) { if([int a, 9] := l || [int a, 3] := l) return a; return 0; }
+test bool sameOrInt1() = sameOrI([1,9]) == 1 && sameOrI([2,3]) == 2 && sameOrI([2,4]) == 0;
+int sameOrJ(value l) { if(<int a, 9> := l || <int a, 3> := l || g(int a) := l || int a := l) return a; return 0; }
+test bool sameOrInt2() = sameOrJ(<1,9>) == 1 && sameOrJ(<2,3>) == 2 && sameOrJ(g(4)) == 4 && sameOrJ(5) == 5 && sameOrJ("x") == 0;
+int sameOrK(int k) { if(int a := k && a > 5 || int a := k + 10 && a < 13) return a; return 0; }
+test bool sameOrInt3() = sameOrK(6) == 6 && sameOrK(1) == 11 && sameOrK(4) == 0;
+int sameOrQ(list[int] l) { if([elm, 9] := l || [elm, 3] := l) return elm; return 0; }
+test bool sameOrInt4() = sameOrQ([1,9]) == 1 && sameOrQ([2,3]) == 2 && sameOrQ([2,4]) == 0;
+int sameOrBecomes(T x) { if(f(b:g(_), g(1)) := x || f(g(2), b:g(_)) := x) return b.n; return 0; }
+test bool sameOrBecomes1() = sameOrBecomes(f(g(7),g(1))) == 7 && sameOrBecomes(f(g(2),g(8))) == 8 && sameOrBecomes(f(g(3),g(8))) == 0;
+int sameOrDesc(value x) { if(/g(int a) := x || /int a := x) return a; return 0; }
+test bool sameOrDesc1() = sameOrDesc([g(3)]) == 3 && sameOrDesc([4]) == 4 && sameOrDesc("x") == 0;
+// sets, strings
+set[int] sameOrS(set[int] s) { if({*int a, 9} := s || {*int a, 3} := s) return a; return {}; }
+test bool sameOrSet1() = sameOrS({1,9}) == {1} && sameOrS({1,3}) == {1} && sameOrS({1,4}) == {};
+set[int] sameOrS2(value s) { if({*int a} := s || <{*int a}, 3> := s) return a; return {}; }
+test bool sameOrSet2() = sameOrS2({1,9}) == {1,9} && sameOrS2(<{1,4},3>) == {1,4} && sameOrS2(5) == {};
+int sameOrS3(set[int] s) { if({int a, 9} := s || {int a, 3, 4} := s) return a; return 0; }
+test bool sameOrSet3() = sameOrS3({1,9}) == 1 && sameOrS3({1,3,4}) == 1 && sameOrS3({1}) == 0;
+// other contexts
+int sameOrElse(list[int] l) { if([*int a, 9] := l || [*int a, 3] := l) { return size(a); } else { return -1; } }
+test bool sameOrElse1() = sameOrElse([1,2,9]) == 2 && sameOrElse([1,3]) == 1 && sameOrElse([4]) == -1;
+int sameOrComplete(list[int] l) { int r = 0; if([*int a, 9] := l || [*int a, 3] := l) { r += size(a) + 1; } else { r = 100; } r += 1000; return r; }
+test bool sameOrComplete1() = sameOrComplete([1,2,9]) == 1003 && sameOrComplete([1,3]) == 1002 && sameOrComplete([4]) == 1100;
+list[int] sameOrTern(list[int] l) = ([*int a, 9] := l || [*int a, 3] := l) ? a : [0];
+test bool sameOrTern1() = sameOrTern([1,2,9]) == [1,2] && sameOrTern([1,3]) == [1] && sameOrTern([4]) == [0];
+list[int] sameOrTernVar(list[int] l) { list[int] r = ([*int a, 9] := l || [*int a, 3] := l) ? a : [0]; return r + 7; }
+test bool sameOrTernVar1() = sameOrTernVar([1,2,9]) == [1,2,7] && sameOrTernVar([1,3]) == [1,7] && sameOrTernVar([4]) == [0,7];
+int sameOrTernInt(list[int] l) { return 1 + (([int a, 9] := l || [int a, 3] := l) ? a : 10); }
+test bool sameOrTernInt1() = sameOrTernInt([1,9]) == 2 && sameOrTernInt([2,3]) == 3 && sameOrTernInt([4]) == 11;
+bool sameOrValue(list[int] l) { bool res = [*int a, 9] := l || [*int a, 3] := l; return res; }
+test bool sameOrValue1() = sameOrValue([1,9]) && sameOrValue([1,3]) && !sameOrValue([1]);
+bool sameOrValue2(list[int] l) = [int a, 9] := l || [int a, 3] := l;
+test bool sameOrValue3() = sameOrValue2([1,9]) && sameOrValue2([1,3]) && !sameOrValue2([1]);
+bool sameOrValue4(list[int] l) = ([int a, 9] := l || [int a, 3] := l) && a > 1;
+test bool sameOrValue5() = sameOrValue4([2,9]) && sameOrValue4([2,3]) && !sameOrValue4([1,3]) && !sameOrValue4([1]);
+bool sameOrNot(list[int] l) = !([*int a, 9] := l || [*int a, 3] := l);
+test bool sameOrNot1() = !sameOrNot([1,9]) && !sameOrNot([1,3]) && sameOrNot([1]);
+test bool sameOrComp() = [ *a | l <- [[1,9],[2,3],[4]], [*int a, 9] := l || [*int a, 3] := l ] == [1,2];
+test bool sameOrComp2() = [ a | l <- [[1,9],[2,3],[4]], [int a, 9] := l || [int a, 3] := l ] == [1,2];
+test bool sameOrReducer() = ( 0 | it + a | l <- [[1,9],[2,3],[4]], [int a, 9] := l || [int a, 3] := l ) == 3;
+test bool sameOrAny() = any(l <- [[1,9],[2,3],[4]], [int a, 9] := l || [int a, 3] := l, a == 2);
+int sameOrWhile() { int n = 0; list[int] l = [1,9,3]; while([*int a, 9] := l || [*int a, 3] := l) { l = a; n += 1; } return n; }
+test bool sameOrWhile1() = sameOrWhile() == 2;
+int sameOrWhen(list[int] l) = size(a) when [*int a, 9] := l || [*int a, 3] := l;
+default int sameOrWhen(list[int] _) = -1;
+test bool sameOrWhen1() = sameOrWhen([1,2,9]) == 2 && sameOrWhen([1,3]) == 1 && sameOrWhen([4]) == -1;
+int sameOrNested(list[int] l) { if([*int a, 9] := l || (([*int a, 3] := l || [*int a, 4] := l) && size(a) == 1)) return size(a); return -1; }
+test bool sameOrNested1() = sameOrNested([1,2,9]) == 2 && sameOrNested([1,3]) == 1 && sameOrNested([1,4]) == 1 && sameOrNested([1,2,4]) == -1;
+int sameOrClosure(list[int] l) { if([*int a, 9] := l || [*int a, 3] := l) { int() getSize = int() { return size(a); }; return getSize(); } return -1; }
+test bool sameOrClosure1() = sameOrClosure([1,2,9]) == 2 && sameOrClosure([1,3]) == 1 && sameOrClosure([4]) == -1;
+int sameOrVisit(list[int] l) { int r = 0; if([*int a, 9] := l || [*int a, 3] := l) { visit([10]) { case int n: r += n + size(a); } } return r; }
+test bool sameOrVisit1() = sameOrVisit([1,2,9]) == 12 && sameOrVisit([1,3]) == 11 && sameOrVisit([4]) == 0;
+int sameOrAssign(list[int] l) { if([*int a, 9] := l || [*int a, 3] := l) { a += [5,5]; return size(a); } return -1; }
+test bool sameOrAssign1() = sameOrAssign([1,2,9]) == 4 && sameOrAssign([1,3]) == 3 && sameOrAssign([4]) == -1;
+str sameOrTemplate(list[int] l) = "<if([*int a, 9] := l || [*int a, 3] := l) {><size(a)><} else {>none<}>";
+test bool sameOrTemplate1() = sameOrTemplate([1,2,9]) == "2" && sameOrTemplate([1,3]) == "1" && sameOrTemplate([4]) == "none";
+int sameOrBound(list[int] l) { list[int] a = [1]; if([*a, 9] := l || [*a, 3] := l) return size(a); return -1; }
+test bool sameOrBound1() = sameOrBound([1,9]) == 1 && sameOrBound([1,3]) == 1 && sameOrBound([2,3]) == -1;
