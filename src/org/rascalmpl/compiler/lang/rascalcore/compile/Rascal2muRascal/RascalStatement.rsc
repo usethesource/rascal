@@ -159,7 +159,6 @@ MuExp translate(s: (Statement) `<Label label> while ( <{Expression ","}+ conditi
                          muPrim("close_list_writer", avalue(), [avalue()], [writer], s.src)
                        ]);
     } else {
-        //code = loopBody;
         code = muValueBlock(getType(s), [ loopBody, muCon([]) ]);
     }
    
@@ -220,7 +219,6 @@ MuExp translateTemplate(MuExp template, str indent, (StringTemplate) `while ( <E
                              //  muBlock([]) // muBreak(whileName)
                             // ])
                              ));
-    //iprintln(code);
     leaveLoop();
     return code;
 }
@@ -629,7 +627,7 @@ tuple[list[MuCase], MuExp] translateSwitchCases(str switchName, MuExp switchVal,
   }
   default_code = muBlock(default_table[getFingerprintDefault()] + default_code);
  
-  for(int i <- index(cases)){ //c <- reverse(cases)){
+  for(int i <- index(cases)){
       c = cases[i];
      
 	  if(c is patternWithAction, i notin sequentialCases){
@@ -641,10 +639,6 @@ tuple[list[MuCase], MuExp] translateSwitchCases(str switchName, MuExp switchVal,
 	    table = addPatternWithActionCode(switchName, switchVal, fuid, pwa, table, key, caseLabel, succeedCase, btscopes);
 	  }
    }
-   
-   //for(key <- table){
-   // table[key] += muSucceedSwitchCase(switchName);
-   //}
  
    return < [ muCase(key, muBlock(table[key]))
             | key <- table
