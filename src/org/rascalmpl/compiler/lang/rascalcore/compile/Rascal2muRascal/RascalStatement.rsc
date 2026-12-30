@@ -734,24 +734,51 @@ MuExp translateTry(Statement body, list[Catch] handlers, Statement finallyBody){
     thrown = muTmpIValue(tmp, fuid, avalue()/*lubOfPatterns*/);   // TODO: resolve this
     thrown_as_exception = muTmpException("<tmp>_as_exception", fuid);
  
-    // In case there is no default catch provided (or other catch-all), re-throw the value from the catch block
-    do_not_rethrow = !isEmpty(defaultCases) || any(c <- otherCases, c.pattern is qualifiedName && !isDefinition(c.pattern.src) || (Pattern)`value <Name name>` := c.pattern);
-    rethrow = do_not_rethrow ? muBlock([]) : muThrow(thrown_as_exception, |unknown:///|);
+    // When no handler applies, re-throw the exception from the catch block
+    rethrow = muThrow(thrown_as_exception, |unknown:///|);
 
     bigCatch = muCatch(thrown_as_exception, thrown, translateCatches(rethrow, thrown, handlers));
     return muTry(translate(body), bigCatch, translate(finallyBody));
 }
 
 MuExp translateCatches(MuExp rethrow, MuExp thrown, list[Catch] catches) {
-  // Translate a list of catch blocks into one catch block
+  // Translate a list of catch blocks into one catch block.
+  // catch_code is the code for the handlers that follow the current one; a handler that always applies drops it.
  
   catch_code = rethrow;
   for(Catch c <- reverse(catches)){
-      trBody = c.body is emptyStatement ? muBlock([]) : translate(c.body);
       MuExp exp = muBlock([]);
       if(c is binding) {
-          ifname = nextLabel();
           patType = getType(c.pattern);
+          ifname = nextLabel();
+          btscopes = getBTScopes(c.pattern, ifname);
+          // A fail in the body gives the next match of the pattern, or the next handler when there is none
+          failTarget = getResume([c.pattern], btscopes, noResume=ifname);
+          enterFailScope(ifname, failTarget);
+          trBody = c.body is emptyStatement ? muBlock([]) : translate(c.body);
+          leaveFailScope();
+          bodyMayFail = /muFail(failTarget) := trBody;
+          isBoundVariable = c.pattern is qualifiedName && !isWildCard("<c.pattern.qualifiedName>") && !isDefinition(c.pattern.src);
+          
+          if(bodyMayFail || isBoundVariable || !(c.pattern is literal || c.pattern is typedVariable || c.pattern is qualifiedName || mayCopyFalseCont(c.pattern))){
+              if(noSequentialExit(trBody)){
+                  catch_code = muBlock([ muIf(muValueIsSubtypeOf(thrown, patType),
+                                              muExists(ifname, translatePat(c.pattern, patType, thrown, btscopes, trBody, muBlock([])))),
+                                         catch_code
+                                       ]);
+              } else {
+                  // Record whether the handler has been completed
+                  handled = muTmpBool(nextTmp("catch_handled"), topFunctionScope());
+                  catch_code = muBlock([ muVarInit(handled, muCon(false)),
+                                         muIf(muValueIsSubtypeOf(thrown, patType),
+                                              muExists(ifname, translatePat(c.pattern, patType, thrown, btscopes,
+                                                                            muBlock([trBody, muAssign(handled, muCon(true)), muSucceed(ifname)]),
+                                                                            muBlock([])))),
+                                         muIfElse(handled, muBlock([]), catch_code)
+                                       ]);
+              }
+              continue;
+          }
           if(c.pattern is literal) {
               exp = muIfElse(muEqual(thrown, translate(c.pattern.literal)), trBody, catch_code);
           } else if(c.pattern is typedVariable) {
@@ -769,40 +796,21 @@ MuExp translateCatches(MuExp rethrow, MuExp thrown, list[Catch] catches) {
                        : muIfElse(muValueIsSubtypeOf(thrown, varType), var_init_body, catch_code);
               }
                             
-          } else if(c.pattern is qualifiedName){	// TODO: what if qualifiedName already has a value? Check it!
+          } else if(c.pattern is qualifiedName){
               varType = getType(c.pattern);
               if(isWildCard("<c.pattern.qualifiedName>")){
-                  exp = muBlock([trBody, catch_code]);
+                  exp = trBody;
               } else {
                   <fuid,pos> = getVariableScope("<c.pattern.qualifiedName>", c.pattern.qualifiedName.src);
                   patVar = muVar("<c.pattern.qualifiedName>", fuid, pos, varType, patternVariableId());
-                  exp = muBlock([isDefinition(c.pattern.src) ? muVarInit(patVar, thrown) : muAssign(patVar, thrown), trBody, catch_code]);
+                  exp = muBlock([muVarInit(patVar, thrown), trBody]);
               }
           } else {
-              ifname = nextLabel();
-              btscopes = getBTScopes(c.pattern, ifname);
-              if(mayCopyFalseCont(c.pattern)){
-                  exp = translatePat(c.pattern, patType, thrown, btscopes, trBody, catch_code);
-              } else {
-                  if(noSequentialExit(trBody)){
-                      exp = muBlock([ muExists(ifname, translatePat(c.pattern, patType, thrown, btscopes, trBody, muBlock([]))),
-                                      catch_code
-                                    ]);
-                  } else {
-                      // Record whether the pattern matched
-                      matched = muTmpBool(nextTmp("catch_matched"), topFunctionScope());
-                      exp = muBlock([ muVarInit(matched, muCon(false)),
-                                      muExists(ifname, translatePat(c.pattern, patType, thrown, btscopes,
-                                                                    muBlock([muAssign(matched, muCon(true)), trBody, muSucceed(ifname)]),
-                                                                    muBlock([]))),
-                                      muIfElse(matched, muBlock([]), catch_code)
-                                    ]);
-                  }
-              }
+              exp = translatePat(c.pattern, patType, thrown, btscopes, trBody, catch_code);
           }
           catch_code = asubtype(getType(thrown), patType) ? exp : muIfElse(muValueIsSubtypeOf(thrown, patType), exp, catch_code);
       } else {
-        catch_code = muBlock([trBody, catch_code]);
+        catch_code = c.body is emptyStatement ? muBlock([]) : translate(c.body);
       }
    }
    return catch_code;
