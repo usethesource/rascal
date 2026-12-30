@@ -73,6 +73,9 @@ data JGenie
         bool (MuExp var)varHasLocalScope,
         bool (MuExp var)varHasGlobalScope,
         str(str prefix) newTmp,
+        void() enterVisit,
+        void() leaveVisit,
+        str() getTraversalState,
         void(str) addImportedLibrary,
         list[str] () getImportedLibraries,
         bool (loc,loc) isContainedIn,
@@ -105,6 +108,7 @@ JGenie makeJGenie(MuModule m,
     set[MuExp] externalRefs = {};
     set[MuExp] localRefs = {};
     int ntmps = -1;
+    int visitDepth = 0;
     set[str] importedLibraries = {};
     
     for(mname <- tmodels){
@@ -702,6 +706,18 @@ JGenie makeJGenie(MuModule m,
         return "$<prefix><ntmps>";
     }
     
+    void _enterVisit(){
+        visitDepth += 1;
+    }
+    
+    void _leaveVisit(){
+        visitDepth -= 1;
+    }
+    
+    // Name of the TraversalState of the innermost visit; Java does not allow nested visits to use the same name
+    str _getTraversalState()
+        = visitDepth <= 1 ? "$traversalState" : "$traversalState<visitDepth>";
+    
     void _addImportedLibrary(str lib){
         importedLibraries += lib;
     }
@@ -738,6 +754,9 @@ JGenie makeJGenie(MuModule m,
                 _varHasLocalScope,
                 _varHasGlobalScope,
                 _newTmp,
+                _enterVisit,
+                _leaveVisit,
+                _getTraversalState,
                 _addImportedLibrary,
                 _getImportedLibraries,
                 _isContainedIn,

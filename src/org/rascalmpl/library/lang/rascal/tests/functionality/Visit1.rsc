@@ -1010,3 +1010,49 @@ test bool visitVoidReturn2() {
     f();
     return n == 1;
 }
+
+// Nested visits
+
+int nestedVisit1(value v) { visit(v) { case int i: visit(i) { case 1: return 1; default: return 5; } default: return 2; } }
+test bool nestedVisitReturn1() = nestedVisit1(1) == 1 && nestedVisit1(3) == 5 && nestedVisit1("a") == 2;
+
+int nestedVisit2(value v) { visit(v) { case list[int] l: visit(l) { case 3: return 3; } } return 0; }
+test bool nestedVisitReturn2() = nestedVisit2([[1,2],[3]]) == 3 && nestedVisit2([[1]]) == 0;
+
+test bool nestedVisitCount() { n = 0; visit([[1,2],[3]]) { case list[int] l: visit(l) { case int i: n += i; } case int _: n += 100; } return n == 306; }
+
+test bool nestedVisitReplace1() = visit([1,2]) { case list[int] l => visit(l) { case int i => i + 1 } } == [2,3];
+
+test bool nestedVisitReplace2() = visit([1,2]) { case int i => i * 2 case list[int] l => visit(l) { case int i => i + 1 } } == [3,5];
+
+test bool nestedVisitInsert() = visit(<1,"a">) { case int i: { x = visit(<i,i>) { case int j: insert j + 1; }; insert x[0] + x[1]; } } == <4,"a">;
+
+test bool nestedVisitInsertAfter() = visit([1]) { case int i: { visit([i]) { case int j => j + 1 } insert 7; } } == [7];
+
+test bool nestedVisitInsertInner() = visit([1]) { case int i: { visit([i]) { case int j => j + 1 } } } == [1];
+
+test bool nestedVisitInSubject() = visit(visit([1,2]) { case int i => i + 1 }) { case int i => i * 2 } == [4,6];
+
+test bool nestedVisitThree() = visit([[[1]]]) { case list[list[int]] a => visit(a) { case list[int] b => visit(b) { case int i => i + 1 } } } == [[[2]]];
+
+test bool nestedVisitSiblings() { n = 0; visit([1]) { case int i: { visit([i]) { case 1: n += 1; } visit([i,i]) { case 1: n += 10; } } } return n == 21; }
+
+test bool nestedVisitInDefault() { n = 0; visit("a") { case int _: ; default: visit([1,2]) { case int i: n += i; } } return n == 3; }
+
+test bool nestedVisitString1() = visit("abc") { case /b/ => visit("x") { case /x/ => "yy" } } == "ayyc";
+
+test bool nestedVisitString2() = visit(["abc"]) { case str s => visit(s) { case /b/ => "<visit("q") { case "q" => "r" }>" } } == ["arc"];
+
+test bool nestedVisitCondition() = visit([1,2]) { case int i => i + 1 when [2] := visit([i]) { case 1 => 2 } } == [2,3];
+
+test bool nestedVisitFail() { n = 0; visit([1]) { case int i: { visit([i]) { case 1: n += 1; } fail; } case value _: n += 10; } return n == 21; }
+
+test bool nestedVisitBreak() = top-down-break visit([[1],[2]]) { case [1] => visit([1]) { case 1 => 5 } case int i => i + 1 } == [[5],[3]];
+
+void nestedVisitVoid(value v) { visit(v) { case int i: visit([i]) { case 1: return; } } throw "no"; }
+test bool nestedVisitVoidReturn() { nestedVisitVoid([2,1]); try { nestedVisitVoid([2]); } catch "no": return true; return false; }
+
+int nestedVisitLabel(value v) { r = 0; visit(v) { case int i: { inner: visit([i]) { case int j: r += j; } } } return r; }
+test bool nestedVisitLabels() = nestedVisitLabel([1,2]) == 3;
+
+test bool nestedVisitInComprehension() = visit([1,2]) { case int i => (0 | it + j | j <- visit([i,i]) { case int k => k + 1 }) } == [4,6];

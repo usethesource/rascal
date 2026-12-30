@@ -612,7 +612,7 @@ tuple[list[MuCase], MuExp] translateSwitchCases(str switchName, MuExp switchVal,
   sequentialCases = getSequentialCases(cases, useConcreteFingerprint);
   for(int i <- sequentialCases){
       c = cases[i];
-      caseLabel = "CASE_< getFingerprintDefault()>_<i>";
+      caseLabel = "<switchName>_CASE_<getFingerprintDefault()>_<i>"; // unique, also in nested switches and visits
       btscopes = getBTScopes(c.patternWithAction.pattern, caseLabel);
       default_table = addPatternWithActionCode(switchName, switchVal, fuid, c.patternWithAction, default_table, getFingerprintDefault(), caseLabel, succeedCase, btscopes);
   }
@@ -625,7 +625,7 @@ tuple[list[MuCase], MuExp] translateSwitchCases(str switchName, MuExp switchVal,
 	    pwa = c.patternWithAction;
 	    key = fingerprint(pwa.pattern, getType(pwa.pattern), useConcreteFingerprint);
 	    if(!table[key]?) table[key] = [];
-	    caseLabel = "CASE_<abs(key)>_<i>";
+	    caseLabel = "<switchName>_CASE_<abs(key)>_<i>";
 	    btscopes = getBTScopes(pwa.pattern, caseLabel);
 	    table = addPatternWithActionCode(switchName, switchVal, fuid, pwa, table, key, caseLabel, succeedCase, btscopes);
 	  }

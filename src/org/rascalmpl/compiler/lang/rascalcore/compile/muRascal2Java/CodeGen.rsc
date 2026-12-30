@@ -1253,7 +1253,7 @@ JCode trans(muReturn0(), JGenie jg){
 }
 
 JCode trans(muReturn0FromVisit(), JGenie jg)
-    = "$traversalState.setLeavingVisit(true);
+    = "<jg.getTraversalState()>.setLeavingVisit(true);
       'return null;\n";
 
 str semi(str code){
@@ -1347,7 +1347,7 @@ default JCode transMuReturn1(AType result, MuExp exp, JGenie jg){
 }
 
 JCode trans(muReturn1FromVisit(AType result, MuExp exp), JGenie jg)
-    = "$traversalState.setLeavingVisit(true);
+    = "<jg.getTraversalState()>.setLeavingVisit(true);
       'return <transWithCast(result, exp, jg)>;\n";
 
 JCode trans(muFilterReturn(), JGenie jg)    // Return for filter statement
@@ -1477,7 +1477,7 @@ JCode trans(muGetFieldFromConstructor(AType resultType, AType consType, MuExp ex
  }
 
 JCode trans(muInsert(AType atype, MuExp exp), JGenie jg)
-    = "$traversalState.setMatchedAndChanged(true, true);
+    = "<jg.getTraversalState()>.setMatchedAndChanged(true, true);
       'return <trans(exp, jg)>;\n";
 
 // Assignment, If and While
@@ -1757,15 +1757,18 @@ JCode trans(v:muVisit(str visitName, MuExp exp, list[MuCase] cases, MuExp defaul
     fixedpoint = vdescriptor.fixedpoint ? "Yes"        : "No";
     rebuild    = vdescriptor.rebuild    ? "Yes"        : "No";
     
+    subjectCode = trans(exp.exp, jg);   // outside the visit function
+    
+    jg.enterVisit();
     defaultCode = defaultExp == muBlock([]) ? "" : 
                   "    default: 
                   '        <trans(defaultExp, jg)>";
     fp = "Fingerprint.get<vdescriptor.descendant.useConcreteFingerprint ? "Concrete" : "">Fingerprint(<exp.var.name>)";
-    return
+    visitCode =
       "$TRAVERSE.traverse(DIRECTION.<direction>, PROGRESS.<progress>, FIXEDPOINT.<fixedpoint>, REBUILD.<rebuild>, 
       '     <genDescendantDescriptor(vdescriptor.descendant, jg)>,
-      '     <trans(exp.exp,jg)>,
-      '     (IVisitFunction) (IValue <exp.var.name>, TraversalState $traversalState) -\> {
+      '     <subjectCode>,
+      '     (IVisitFunction) (IValue <exp.var.name>, TraversalState <jg.getTraversalState()>) -\> {
       '         <visitName>:switch(<fp>){
       '         <for(muCase(int fingerprint, MuExp exp) <- cases){>
       '             case <fingerprint>:
@@ -1775,6 +1778,8 @@ JCode trans(v:muVisit(str visitName, MuExp exp, list[MuCase] cases, MuExp defaul
       '         }
       '         <casesAlwaysExit(v) ? "" : "return <exp.var.name>;">
       '     })";
+    jg.leaveVisit();
+    return visitCode;
 }  
 
 JCode trans(muDescendantMatchIterator(MuExp subject, DescendantDescriptor ddescriptor), JGenie jg)
@@ -1788,7 +1793,7 @@ JCode trans(muSucceedSwitchCase(str switchName), JGenie jg)
     = "break <switchName>;// succeedSwitch";
     
 JCode trans(muSucceedVisitCase(str visitName), JGenie jg)
-    = "$traversalState.setMatched(true); 
+    = "<jg.getTraversalState()>.setMatched(true); 
       'break <visitName>;";
 
 // ---- muFailReturn ----------------------------------------------------------
@@ -2160,14 +2165,14 @@ JCode trans(muRegExpGroup(MuExp matcher, int n), JGenie jg)
     = "$RVF.string(<trans(matcher, jg)>.group(<n>))";
  
  JCode trans(muRegExpSetRegionInVisit(MuExp matcher), JGenie jg)
-    = "<trans(matcher, jg)>.region($traversalState.getBegin(),$traversalState.getEnd());\n";
+    = "<trans(matcher, jg)>.region(<jg.getTraversalState()>.getBegin(),<jg.getTraversalState()>.getEnd());\n";
     
  JCode trans(muRegExpSetMatchedInVisit(MuExp matcher), JGenie jg)
-    = "$traversalState.setBegin(<trans(matcher, jg)>.start());
-      '$traversalState.setEnd(<trans(matcher, jg)>.end());\n";
+    = "<jg.getTraversalState()>.setBegin(<trans(matcher, jg)>.start());
+      '<jg.getTraversalState()>.setEnd(<trans(matcher, jg)>.end());\n";
 
 JCode trans(muStringSetMatchedInVisit(int len), JGenie jg)
-    = "$traversalState.setEnd($traversalState.getBegin() + <len>);\n";
+    = "<jg.getTraversalState()>.setEnd(<jg.getTraversalState()>.getBegin() + <len>);\n";
     
 // String templates
 

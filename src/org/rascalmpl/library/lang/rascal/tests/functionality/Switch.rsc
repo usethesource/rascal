@@ -206,3 +206,20 @@ int afterSwitch(int i) { switch(i) { case int j: if(j == 2) return 20; default: 
 
 test bool afterSwitch1() = afterSwitch(2) == 20;
 test bool afterSwitch2() = afterSwitch(3) == 0;
+
+// Nested switches
+
+int nestedSwitchReturn1(value v) { switch(v) { case int i: switch(i) { case int j: if(j > 2) return j; } case str x: switch(x) { case str y: return 7; } } return 0; }
+test bool nestedSwitch() = nestedSwitchReturn1(3) == 3 && nestedSwitchReturn1(1) == 0 && nestedSwitchReturn1("a") == 7;
+
+int nestedSwitchReturn2(value v) { switch(v) { case 1: switch(v) { case 1: switch(v) { case 1: return 5; } } } return 0; }
+test bool nestedSwitch2() = nestedSwitchReturn2(1) == 5 && nestedSwitchReturn2(2) == 0;
+
+int nestedSwitchReturn3(value v) { switch(v) { case [*_, int i, *_]: switch(i) { case int j: if(j > 2) return j; else fail; } case int i: { visit([i]) { case int j: switch(j) { case int k: return k + 1; } } } } return 0; }
+test bool nestedSwitch3() = nestedSwitchReturn3(3) == 4 && nestedSwitchReturn3([3]) == 3;
+
+int nestedSwitchReturn4(list[int] l) { switch(l) { case [*_, int i, *_]: { switch(i) { case 1: ; case int j: return j; } fail; } } return 0; }
+test bool nestedSwitch4() = nestedSwitchReturn4([1,2]) == 2 && nestedSwitchReturn4([1]) == 0;
+
+int nestedSwitchReturn5(int v) { a: switch(v) { case int i: { b: switch(i) { case int j: if(j > 2) return j; } return 9; } } return 0; }
+test bool nestedSwitch5() = nestedSwitchReturn5(3) == 3 && nestedSwitchReturn5(1) == 9;
