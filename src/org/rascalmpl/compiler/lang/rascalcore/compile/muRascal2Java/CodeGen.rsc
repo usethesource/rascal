@@ -1645,7 +1645,10 @@ JCode trans(muContinue(str label), JGenie jg)
 
 JCode trans(muForRange(str label, MuExp var, MuExp first, MuExp second, MuExp last, MuExp body, MuExp falseCont), JGenie jg){
     //TODO: cover all combinations int/real
-    base = getName(var.atype);
+    // The loop has its own counter and each iteration gets a fresh copy of it (as in muForAll),
+    // since Java does not allow the use of a modified variable in a visit or closure in the body
+    loopVar = "<var.name>_for";
+    jtype = atype2javatype(var.atype);
     fst = jg.newTmp("fst"); fstContrib = "";
     scd = jg.newTmp("scd"); scdContrib = "";
     lst = jg.newTmp("lst"); lstContrib = "";
@@ -1665,12 +1668,12 @@ JCode trans(muForRange(str label, MuExp var, MuExp first, MuExp second, MuExp la
         dirKnown = true;
         dirUp = f < l;
         dirContrib = "final boolean <dir> = <f < l>;\n";
-        testCode = dirUp ? "<transPrim("less", abool(), [var.atype, var.atype], [trans(var,jg), lst], jg)>.getValue()"
-                         : "<transPrim("greater", abool(), [var.atype, var.atype], [trans(var,jg), lst], jg)>.getValue()";
+        testCode = dirUp ? "<transPrim("less", abool(), [var.atype, var.atype], [loopVar, lst], jg)>.getValue()"
+                         : "<transPrim("greater", abool(), [var.atype, var.atype], [loopVar, lst], jg)>.getValue()";
     } else {
         dirContrib = "final boolean <dir> = <fst>.less(<lst>).getValue();\n";
-        testCode = "<dir> ? <transPrim("less", abool(), [var.atype, var.atype], [trans(var,jg), lst], jg)>.getValue() 
-                          : <transPrim("greater",abool(), [var.atype, var.atype], [trans(var,jg), lst], jg)>.getValue()";
+        testCode = "<dir> ? <transPrim("less", abool(), [var.atype, var.atype], [loopVar, lst], jg)>.getValue() 
+                          : <transPrim("greater",abool(), [var.atype, var.atype], [loopVar, lst], jg)>.getValue()";
     }
     
     if(muCon(int _) := first && muCon(int s) := second){
@@ -1693,7 +1696,8 @@ JCode trans(muForRange(str label, MuExp var, MuExp first, MuExp second, MuExp la
         deltaContrib = "final <atype2javatype(var.atype)> <delta> = <deltaCode>;\n";
     }
     
-    loop = "<isEmpty(label) ? "" : "<asJavaName(label)>:\n">for(<atype2javatype(var.atype)> <var.name> = <fst>; <testCode>; <var.name> = <transPrim("add", var.atype, [var.atype, var.atype], [trans(var,jg), deltaVal], jg)>){
+    loop = "<isEmpty(label) ? "" : "<asJavaName(label)>:\n">for(<jtype> <loopVar> = <fst>; <testCode>; <loopVar> = <transPrim("add", var.atype, [var.atype, var.atype], [loopVar, deltaVal], jg)>){
+           '    <jtype> <var.name> = <loopVar>;
            '    <trans2Void(body, jg)>}";
            
     if(!isEmpty(deltaContrib)){
