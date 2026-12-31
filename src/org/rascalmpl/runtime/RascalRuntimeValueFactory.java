@@ -27,9 +27,11 @@
 package org.rascalmpl.runtime;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.Reader;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -43,6 +45,7 @@ import org.rascalmpl.exceptions.ImplementationError;
 import org.rascalmpl.exceptions.RuntimeExceptionFactory;
 import org.rascalmpl.exceptions.Throw;
 import org.rascalmpl.interpreter.asserts.Ambiguous;
+import org.rascalmpl.interpreter.utils.JavaBridge;
 import org.rascalmpl.parser.ParserGenerator;
 import org.rascalmpl.parser.gtd.IGTD;
 import org.rascalmpl.parser.gtd.exception.ParseError;
@@ -135,7 +138,10 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
     }
 
     private IGTD<IConstructor, ITree, ISourceLocation> getObjectParser(IMap iMap) {
-        Class<IGTD<IConstructor, ITree, ISourceLocation>> parser = parserCache.get(iMap);
+        return newParser(parserCache.get(iMap));
+    }
+
+    private IGTD<IConstructor, ITree, ISourceLocation> newParser(Class<IGTD<IConstructor, ITree, ISourceLocation>> parser) {
         try {
             return parser.getDeclaredConstructor().newInstance();
         } catch (InstantiationException | IllegalAccessException | IllegalArgumentException | InvocationTargetException
@@ -233,7 +239,7 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
             tf.tupleType(tf.valueType(), tf.sourceLocationType()), 
             tf.tupleEmpty());
         
-        return function(functionType, new ParseFunction(this, reifiedGrammar, allowAmbiguity, maxAmbDepth, allowRecovery, maxRecoveryAttempts, maxRecoveryTokens, hasSideEffects, firstAmbiguity, filters));
+        return function(functionType, new ParseFunction(this, reifiedGrammar, null, allowAmbiguity, maxAmbDepth, allowRecovery, maxRecoveryAttempts, maxRecoveryTokens, hasSideEffects, firstAmbiguity, filters));
     }
 
     protected static String getParserMethodName(IConstructor symbol) {
@@ -272,7 +278,7 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
             tf.tupleType(rtf.reifiedType(parameterType), tf.valueType(), tf.sourceLocationType()), 
             tf.tupleEmpty());
         
-        return function(functionType, new ParametrizedParseFunction(this, reifiedGrammar, allowAmbiguity, maxAmbDepth, allowRecovery, maxRecoveryAttempts, maxRecoveryTokens, hasSideEffects, firstAmbiguity, filters));
+        return function(functionType, new ParametrizedParseFunction(this, reifiedGrammar, null, allowAmbiguity, maxAmbDepth, allowRecovery, maxRecoveryAttempts, maxRecoveryTokens, hasSideEffects, firstAmbiguity, filters));
     }
 
     @Override
@@ -281,6 +287,17 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
         getParserGenerator().writeNewParser(new NullRascalMonitor(), URIUtil.rootLocation("parser-generator"), "$GENERATED_PARSER$" + Math.abs(grammar.hashCode()), grammar, saveLocation);
     }  
    
+    @SuppressWarnings("unchecked")
+    private Class<IGTD<IConstructor, ITree, ISourceLocation>> loadParserClass(ISourceLocation saveLocation) throws IOException, ClassNotFoundException {
+        try (InputStream parserClassBytes = URIResolverRegistry.getInstance().getInputStream(saveLocation)) {
+            JavaBridge bridge = new JavaBridge(Collections.singletonList(getClass().getClassLoader()), this, null);
+            return (Class<IGTD<IConstructor, ITree, ISourceLocation>>) bridge.loadClass(parserClassBytes);
+        }
+        catch (URISyntaxException e) {
+            throw new IOException(e);
+        }
+    }
+
     @Override
     public IFunction loadParsers(ISourceLocation saveLocation, IBool allowAmbiguity, IInteger maxAmbDepth, IBool allowRecovery, IInteger maxRecoveryAttempts, IInteger maxRecoveryTokens, IBool hasSideEffects, IBool firstAmbiguity, ISet filters) throws IOException, ClassNotFoundException {
         RascalTypeFactory rtf = RascalTypeFactory.getInstance();
@@ -294,14 +311,9 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
             tf.tupleType(rtf.reifiedType(parameterType), tf.valueType(), tf.sourceLocationType()), 
             tf.tupleEmpty());
 
-        ISourceLocation caller = URIUtil.rootLocation("unknown");
-                    
         return function(
             functionType, 
-            new ParametrizedParseFunction( 
-                this, 
-                caller, 
-                allowAmbiguity, maxAmbDepth, allowRecovery, maxAmbDepth, maxAmbDepth, hasSideEffects, firstAmbiguity, filters)
+            new ParametrizedParseFunction(this, null, loadParserClass(saveLocation), allowAmbiguity, maxAmbDepth, allowRecovery, maxRecoveryAttempts, maxRecoveryTokens, hasSideEffects, firstAmbiguity, filters)
         );
     }
 
@@ -313,13 +325,11 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
             tf.tupleType(tf.valueType(), tf.sourceLocationType()), 
             tf.tupleEmpty());
       
-        ISourceLocation caller = URIUtil.rootLocation("unknown");
-                    
         IConstructor startSort = (IConstructor) ((IConstructor) reifiedGrammar).get("symbol");
 
         checkPreconditions(startSort, reifiedGrammar.getType());
 
-        return function(functionType, new ParseFunction(this, caller, allowAmbiguity, null, allowRecovery, maxRecoveryTokens, maxRecoveryTokens, hasSideEffects, firstAmbiguity, filters));
+        return function(functionType, new ParseFunction(this, reifiedGrammar, loadParserClass(saveLocation), allowAmbiguity, maxAmbDepth, allowRecovery, maxRecoveryAttempts, maxRecoveryTokens, hasSideEffects, firstAmbiguity, filters));
     }
 
      
@@ -343,7 +353,8 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
      * the internals of parser generation and parser caching.
      */
     private class ParseFunction implements BiFunction<IValue[], Map<String, IValue>, IValue> {
-        protected final IValue grammar;
+        protected final IValue grammar; // the grammar from which the parser is generated, unless there is a stored parser
+        protected final Class<IGTD<IConstructor, ITree, ISourceLocation>> storedParser; // null when the parser has to be generated
         protected final ISet filters;
         protected final IValueFactory vf;
         protected final boolean allowAmbiguity;
@@ -354,9 +365,10 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
         protected final boolean hasSideEffects;
         protected final boolean firstAmbiguity;
         
-        public ParseFunction(IRascalValueFactory vf, IValue grammar, IBool allowAmbiguity, IInteger maxAmbDepth, IBool allowRecovery, IInteger maxRecoveryAttempts, IInteger maxRecoveryTokens, IBool hasSideEffects, IBool firstAmbiguity, ISet filters) {
+        public ParseFunction(IRascalValueFactory vf, IValue grammar, Class<IGTD<IConstructor, ITree, ISourceLocation>> storedParser, IBool allowAmbiguity, IInteger maxAmbDepth, IBool allowRecovery, IInteger maxRecoveryAttempts, IInteger maxRecoveryTokens, IBool hasSideEffects, IBool firstAmbiguity, ISet filters) {
             this.vf = vf;
             this.grammar = grammar;
+            this.storedParser = storedParser;
             this.filters = filters;
             this.allowAmbiguity = allowAmbiguity.getValue() || firstAmbiguity.getValue();
             this.maxAmbDepth = maxAmbDepth.intValue();
@@ -375,10 +387,10 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
 
             if (firstAmbiguity) {
                 if (parameters[0].getType().isString()) {
-                    return firstAmbiguity(grammar, (IString) parameters[0], getParserGenerator());
+                    return firstAmbiguity(grammar, (IString) parameters[0]);
                 }
                 else if (parameters[0].getType().isSourceLocation()) {
-                    return firstAmbiguity(grammar, (ISourceLocation) parameters[0], getParserGenerator());
+                    return firstAmbiguity(grammar, (ISourceLocation) parameters[0]);
                 }
             }
             else {
@@ -387,10 +399,10 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
                 }
 
                 if (parameters[0].getType().isString()) {
-                    return parse(grammar, (IString) parameters[0], (ISourceLocation) parameters[1], allowAmbiguity, maxAmbDepth, allowRecovery, maxRecoveryAttempts, maxRecoveryTokens, hasSideEffects, filters, getParserGenerator());
+                    return parse(grammar, (IString) parameters[0], (ISourceLocation) parameters[1], allowAmbiguity, maxAmbDepth, allowRecovery, maxRecoveryAttempts, maxRecoveryTokens, hasSideEffects, filters);
                 }
                 else if (parameters[0].getType().isSourceLocation()) {
-                    return parse(grammar, (ISourceLocation) parameters[0], (ISourceLocation) parameters[1], allowAmbiguity, maxAmbDepth, allowRecovery, maxRecoveryAttempts, maxRecoveryTokens, hasSideEffects, filters, getParserGenerator());
+                    return parse(grammar, (ISourceLocation) parameters[0], (ISourceLocation) parameters[1], allowAmbiguity, maxAmbDepth, allowRecovery, maxRecoveryAttempts, maxRecoveryTokens, hasSideEffects, filters);
                 }
             }
 
@@ -401,7 +413,7 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
             return RuntimeExceptionFactory.callFailed(URIUtil.rootLocation("unknown"), Arrays.stream(parameters).collect(vf.listWriter()));
         }
         
-        protected IValue firstAmbiguity(IValue start, IString input, ParserGenerator generator) {
+        protected IValue firstAmbiguity(IValue start, IString input) {
             Type reified = start.getType();
             IConstructor grammar = checkPreconditions(start, reified);
             
@@ -420,7 +432,7 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
             }
         }
         
-        protected IValue firstAmbiguity(IValue start, ISourceLocation input, ParserGenerator generator) {
+        protected IValue firstAmbiguity(IValue start, ISourceLocation input) {
             Type reified = start.getType();
             IConstructor grammar = checkPreconditions(start, reified);
             
@@ -443,7 +455,7 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
             return vf.string(SymbolAdapter.toString(symbol, false));
         }
 
-        protected IValue parse(IValue start, IString input, ISourceLocation origin, boolean allowAmbiguity, int maxAmbDepth, boolean allowRecovery, int maxRecoveryAttempts, int maxRecoveryTokens, boolean hasSideEffects, ISet filters, ParserGenerator generator) {
+        protected IValue parse(IValue start, IString input, ISourceLocation origin, boolean allowAmbiguity, int maxAmbDepth, boolean allowRecovery, int maxRecoveryAttempts, int maxRecoveryTokens, boolean hasSideEffects, ISet filters) {
             Type reified = start.getType();
             IConstructor grammar = checkPreconditions(start, reified);
             // System.err.println("parse uses grammar:"); System.err.println(grammar);
@@ -467,7 +479,7 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
             }
         }
         
-        protected IValue parse(IValue start, ISourceLocation input, ISourceLocation origin, boolean allowAmbiguity, int maxAmbDepth, boolean allowRecovery, int maxRecoveryAttempts, int maxRecoveryTokens, boolean hasSideEffects, ISet filters, ParserGenerator generator) {
+        protected IValue parse(IValue start, ISourceLocation input, ISourceLocation origin, boolean allowAmbiguity, int maxAmbDepth, boolean allowRecovery, int maxRecoveryAttempts, int maxRecoveryTokens, boolean hasSideEffects, ISet filters) {
             Type reified = start.getType();
             IConstructor grammar = checkPreconditions(start, reified);
             
@@ -491,10 +503,17 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
             }
         }
         
-        private ITree parseObject(IConstructor grammar,  ISourceLocation location, char[] input,  boolean allowAmbiguity, int maxAmbDepth, boolean allowRecovery, int maxRecoveryAttempts, int maxRecoveryTokens, boolean hasSideEffects,  ISet filters) {
-            IConstructor startSort = (IConstructor) grammar.get("symbol");
-            IGTD<IConstructor, ITree, ISourceLocation> parser = getObjectParser(addRegularStartSymbols(startSort, (IMap) grammar.get("definitions")));
-            String name = getParserGenerator().getParserMethodName(startSort);
+        private ITree parseObject(IConstructor start,  ISourceLocation location, char[] input,  boolean allowAmbiguity, int maxAmbDepth, boolean allowRecovery, int maxRecoveryAttempts, int maxRecoveryTokens, boolean hasSideEffects,  ISet filters) {
+            IConstructor startSort = (IConstructor) start.get("symbol");
+            // Only the symbol of start is used, since its definitions may be missing (see `parsers` and `loadParsers`)
+            IGTD<IConstructor, ITree, ISourceLocation> parser = storedParser != null
+                ? newParser(storedParser)
+                : getObjectParser(addRegularStartSymbols(startSort, (IMap) ((IConstructor) grammar).get("definitions")));
+            String name = getParserMethodName(startSort);
+            if (name == null) {
+                // avoid loading a parser generator that we might not need
+                name = getParserGenerator().getParserMethodName(startSort);
+            }
  
 
             IActionExecutor<ITree> exec = filters.isEmpty() ?  new NoActionExecutor() : new RascalFunctionActionExecutor(filters, !hasSideEffects);
@@ -599,8 +618,8 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
      */
     private class ParametrizedParseFunction extends ParseFunction {
         
-        public ParametrizedParseFunction(IRascalValueFactory vf, IValue grammar, IBool allowAmbiguity, IInteger maxAmbDepth, IBool allowRecovery, IInteger maxRecoveryAttempts, IInteger maxRecoveryTokens, IBool hasSideEffects, IBool firstAmbiguity, ISet filters) {
-            super(vf, grammar, allowAmbiguity, maxAmbDepth, allowRecovery, maxRecoveryAttempts, maxRecoveryTokens, hasSideEffects, firstAmbiguity, filters);
+        public ParametrizedParseFunction(IRascalValueFactory vf, IValue grammar, Class<IGTD<IConstructor, ITree, ISourceLocation>> storedParser, IBool allowAmbiguity, IInteger maxAmbDepth, IBool allowRecovery, IInteger maxRecoveryAttempts, IInteger maxRecoveryTokens, IBool hasSideEffects, IBool firstAmbiguity, ISet filters) {
+            super(vf, grammar, storedParser, allowAmbiguity, maxAmbDepth, allowRecovery, maxRecoveryAttempts, maxRecoveryTokens, hasSideEffects, firstAmbiguity, filters);
         }
         
         @Override
@@ -611,10 +630,10 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
 
             if (firstAmbiguity) {
                 if (parameters[1].getType().isString()) {
-                    return firstAmbiguity(parameters[0], (IString) parameters[1], getParserGenerator());
+                    return firstAmbiguity(parameters[0], (IString) parameters[1]);
                 }
                 else if (parameters[1].getType().isSourceLocation()) {
-                    return firstAmbiguity(parameters[0], (ISourceLocation) parameters[1], getParserGenerator());
+                    return firstAmbiguity(parameters[0], (ISourceLocation) parameters[1]);
                 }
             }
             else {
@@ -627,10 +646,10 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
                 }
 
                 if (parameters[1].getType().isString()) {
-                    return parse(parameters[0], ((IString) parameters[1]), (ISourceLocation) parameters[2], allowAmbiguity, maxAmbDepth, allowRecovery, maxRecoveryAttempts, maxRecoveryTokens, hasSideEffects, filters, getParserGenerator());
+                    return parse(parameters[0], ((IString) parameters[1]), (ISourceLocation) parameters[2], allowAmbiguity, maxAmbDepth, allowRecovery, maxRecoveryAttempts, maxRecoveryTokens, hasSideEffects, filters);
                 }
                 else if (parameters[1].getType().isSourceLocation()) {
-                    return parse(parameters[0], (ISourceLocation) parameters[1], (ISourceLocation) parameters[2], allowAmbiguity, maxAmbDepth, allowRecovery, maxRecoveryAttempts, maxRecoveryTokens, hasSideEffects, filters, getParserGenerator());
+                    return parse(parameters[0], (ISourceLocation) parameters[1], (ISourceLocation) parameters[2], allowAmbiguity, maxAmbDepth, allowRecovery, maxRecoveryAttempts, maxRecoveryTokens, hasSideEffects, filters);
                 }
             }
 
