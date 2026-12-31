@@ -1840,7 +1840,7 @@ MuExp translate(Expression e:(Expression) `<Expression lhs> && <Expression rhs>`
 }
 
 MuExp translate(Expression e:(Expression) `<Expression lhs> && <Expression rhs>`, BTSCOPES btscopes) {
-    if(backtrackFree(e)){
+    if(backtrackFree(e) && !containsBindingOr(lhs)){
         return translateBool(lhs, btscopes, translate(rhs), muCon(false));
     }
     enter = getEnter(e, btscopes);
@@ -1996,6 +1996,19 @@ bool bindsSameVariable(Expression cond, MuExp next){
     return false;
 }
 
+// Can cont be copied without making the generated code much larger?
+bool isSmallCont(muBlock([])) = true;
+bool isSmallCont(muCon(_)) = true;
+bool isSmallCont(muFail(_)) = true;
+bool isSmallCont(muSucceed(_)) = true;
+bool isSmallCont(muBreak(_)) = true;
+bool isSmallCont(muContinue(_)) = true;
+default bool isSmallCont(MuExp _) = false;
+
+// Does e contain an || that binds variables? Its alternatives may get their own scopes (see translateOrConds),
+// and then trueCont and falseCont have to be statements.
+bool containsBindingOr(Expression e) = /c:(Expression) `<Expression _> || <Expression _>` := e && bindsVariables(c);
+
 // ---- translateOrConds
 
 list[Expression] normalizeOr((Expression) `<Expression lhs> || <Expression rhs>`)
@@ -2028,8 +2041,12 @@ MuExp translateOrConds(BTSCOPES btscopes, list[Expression] conds, MuExp trueCont
         next = result;
         nextLab = "";
         doneLabel = "";
-        if(bindsVariables(cond) && (!isEmpty(resume) || !trueContCanFail) && bindsSameVariable(cond, result)){
-            // Both cond and the next alternatives declare the same variable: keep them in separate scopes
+        if(bindsVariables(cond) && (!isEmpty(resume) || !trueContCanFail)
+           && (bindsSameVariable(cond, result) || (!isSmallCont(result) && !failsAtOnePlace([cond])))){
+            // Keep cond and the next alternatives in separate scopes, since
+            // - both declare the same variable, or
+            // - cond can fail at several places, and the next alternatives would be copied to each of them.
+            //   For a sequence of alternatives the generated code would grow exponentially.
             nextLab = nextLabel("OR_NEXT");
             result = muFail(nextLab);
         }

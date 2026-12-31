@@ -420,3 +420,61 @@ str sameOrTemplate(list[int] l) = "<if([*int a, 9] := l || [*int a, 3] := l) {><
 test bool sameOrTemplate1() = sameOrTemplate([1,2,9]) == "2" && sameOrTemplate([1,3]) == "1" && sameOrTemplate([4]) == "none";
 int sameOrBound(list[int] l) { list[int] a = [1]; if([*a, 9] := l || [*a, 3] := l) return size(a); return -1; }
 test bool sameOrBound1() = sameOrBound([1,9]) == 1 && sameOrBound([1,3]) == 1 && sameOrBound([2,3]) == -1;
+
+// ---- || with many alternatives that can fail at several places (the generated code should not grow exponentially)
+
+data OrMany = of(OrMany x, OrMany y) | og(int n) | oh(str s, OrMany x) | oa() | ow(value v, list[value] l);
+
+bool many(value t) {
+    if(   of(og(1), OrMany _) := t || of(og(2), OrMany _) := t || oh("a", OrMany _) := t || oh("b", og(_)) := t || ow(_, [_]) := t
+       || <1, 2> := t || <int _, 3> := t || [1, 2] := t || of(OrMany _, og(9)) := t || oh(str _, og(9)) := t || many1(t)) {
+        return true;
+    }
+    return false;
+}
+bool many1(value t) = <int _, int _, int _> := t || of(oa(), oa()) := t || oh("c", oa()) := t || oh("d", oa()) := t
+                    || <1, _, _, 1> := t || <2, _, _, 2> := t || <3, _, _, 3> := t || <4, _, _, 4> := t;
+test bool orMany1() = many(of(og(1), oa())) && many(of(og(2), oa())) && many(oh("a", oa())) && many(oh("b", og(3))) && many(ow(1, [1]));
+test bool orMany2() = many(<1,2>) && many(<5,3>) && many([1,2]) && many(of(oa(), og(9))) && many(oh("z", og(9)));
+test bool orMany3() = many(<1,2,3>) && many(of(oa(), oa())) && many(oh("d", oa())) && many(<4,0,0,4>);
+test bool orMany4() = !many(of(og(3), oa())) && !many(oh("b", oa())) && !many(ow(1, [])) && !many(<1,4>) && !many(5) && !many(<4,0,0,3>);
+
+// the alternatives bind the same variable, or variables that are not used
+int manyVar(OrMany t) { if(of(og(int n), og(1)) := t || of(og(1), og(int n)) := t || oh("x", og(int n)) := t || oh(str _, of(og(int n), _)) := t) return n; return -1; }
+test bool orManyVar1() = manyVar(of(og(7), og(1))) == 7 && manyVar(of(og(1), og(8))) == 8 && manyVar(oh("x", og(3))) == 3 && manyVar(oh("y", of(og(4), oa()))) == 4 && manyVar(of(og(2), og(2))) == -1;
+
+// statements that complete normally
+int manyStat(OrMany t) { int r = 0; if(of(og(1), _) := t || of(_, og(1)) := t || oh("a", og(_)) := t) r += 1; r += 10; return r; }
+test bool orManyStat1() = manyStat(of(og(1), og(1))) == 11 && manyStat(of(og(2), og(1))) == 11 && manyStat(oh("a", og(1))) == 11 && manyStat(oh("a", oa())) == 10;
+int manyElse(OrMany t) { int r = 0; if(of(og(1), _) := t || of(_, og(1)) := t || oh("a", og(_)) := t) { r += 1; } else { r += 2; } r += 10; return r; }
+test bool orManyElse1() = manyElse(of(og(1), og(1))) == 11 && manyElse(of(og(2), og(1))) == 11 && manyElse(oh("a", og(1))) == 11 && manyElse(oa()) == 12;
+int manyFor(OrMany t) { int r = 0; for(of(og(1), _) := t || of(_, og(1)) := t || oh("a", og(_)) := t) r += 1; return r; }
+test bool orManyFor1() = manyFor(of(og(1), og(1))) == 2 && manyFor(of(og(2), og(1))) == 1 && manyFor(oa()) == 0;
+int manyFail(OrMany t) { int r = 0; if(of(og(1), _) := t || of(_, og(1)) := t || of(og(_), og(_)) := t) { r += 1; fail; } return r; }
+test bool orManyFail1() = manyFail(of(og(1), og(1))) == 3 && manyFail(of(og(2), og(1))) == 2 && manyFail(oa()) == 0;
+int manyWhile(list[OrMany] l) { int r = 0; while(r < size(l) && (of(og(1), _) := l[r] || of(_, og(1)) := l[r] || oh("a", og(_)) := l[r])) { r += 1; } return r; }
+test bool orManyWhile1() = manyWhile([of(og(1), oa()), of(oa(), og(1)), oh("a", og(1)), oa(), of(og(1), oa())]) == 3;
+
+// values
+test bool orManyValue1() { OrMany t = of(og(3), og(1)); bool b = of(og(1), _) := t || of(_, og(1)) := t || oh("a", og(_)) := t; return b; }
+bool manyAnd(OrMany t, int k) = (of(og(1), _) := t || of(_, og(1)) := t || oh("a", og(_)) := t) && k > 2;
+test bool orManyAnd1() = manyAnd(of(og(1), oa()), 3) && manyAnd(of(oa(), og(1)), 3) && manyAnd(oh("a", og(1)), 3) && !manyAnd(of(og(1), og(1)), 2) && !manyAnd(oa(), 3);
+bool manyAnd2(OrMany t, int k) { bool b = (of(og(1), _) := t || of(_, og(1)) := t || oh("a", og(_)) := t) && k > 2; return b; }
+test bool orManyAnd2() = manyAnd2(of(og(1), oa()), 3) && manyAnd2(of(oa(), og(1)), 3) && manyAnd2(oh("a", og(1)), 3) && !manyAnd2(of(og(1), og(1)), 2) && !manyAnd2(oa(), 3);
+bool manyAndVar(OrMany t) = (of(og(int n), og(1)) := t || oh("a", og(int n)) := t) && n > 2;
+test bool orManyAndVar1() = manyAndVar(of(og(3), og(1))) && manyAndVar(oh("a", og(3))) && !manyAndVar(of(og(1), og(1))) && !manyAndVar(oh("a", og(1))) && !manyAndVar(oa());
+bool manyAndSimple(value v) { bool b = (int n := v || <int n, 1> := v || [int n] := v) && n > 2; return b; }
+test bool orManyAndSimple1() = manyAndSimple(3) && manyAndSimple(<3,1>) && manyAndSimple([3]) && !manyAndSimple(2) && !manyAndSimple(<3,2>);
+bool manyInner(OrMany t, int k) { bool b = k > 0 && (of(og(1), _) := t || of(_, og(1)) := t || oh("a", og(_)) := t); return b; }
+test bool orManyInner1() = manyInner(of(og(1), oa()), 3) && manyInner(oh("a", og(1)), 3) && !manyInner(of(og(1), og(1)), 0) && !manyInner(oa(), 3);
+int manyCond(OrMany t) = (of(og(1), _) := t || of(_, og(1)) := t || oh("a", og(_)) := t) ? 1 : 2;
+test bool orManyCond1() = manyCond(of(og(1), oa())) == 1 && manyCond(of(oa(), og(1))) == 1 && manyCond(oh("a", og(1))) == 1 && manyCond(oa()) == 2;
+test bool orManyNot1() = !(of(og(1), _) := oa() || of(_, og(1)) := oa() || oh("a", og(_)) := oa());
+test bool orManyComp1() = [ x | OrMany x <- [of(og(1), oa()), oa(), of(oa(), og(1)), oh("a", og(1))], of(og(1), _) := x || of(_, og(1)) := x || oh("a", og(_)) := x] == [of(og(1), oa()), of(oa(), og(1)), oh("a", og(1))];
+int manyWhen(OrMany t) = 1 when of(og(1), _) := t || of(_, og(1)) := t || oh("a", og(_)) := t;
+default int manyWhen(OrMany _) = 2;
+test bool orManyWhen1() = manyWhen(of(og(1), oa())) == 1 && manyWhen(of(oa(), og(1))) == 1 && manyWhen(oh("a", og(1))) == 1 && manyWhen(oa()) == 2;
+int manyAll(OrMany t) { if(<int _, int _> := <1, 2> || of(og(1), _) := t || of(_, og(1)) := t) return 1; return 2; }
+test bool orManyAlwaysMatches1() = manyAll(oa()) == 1;
+int manyNested(OrMany t, int k) { if((of(og(1), _) := t && (oh("q", _) := t || of(_, og(2)) := t || of(_, og(3)) := t)) || (of(og(_), og(4)) := t && k > 1) || k == 0 || oh("a", _) := t) return 1; return 2; }
+test bool orManyNested1() = manyNested(of(og(1), og(3)), 1) == 1 && manyNested(of(og(1), og(4)), 2) == 1 && manyNested(of(og(1), og(4)), 1) == 2 && manyNested(oa(), 0) == 1 && manyNested(oh("a", oa()), 1) == 1;
