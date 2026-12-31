@@ -91,6 +91,24 @@ void collect(current: (Pattern) `[ <{Pattern ","}* elements0> ]`, Collector c){
 
 // ---- typed variable pattern
             
+// A typed variable in an alternative of || that is also introduced by an earlier alternative, is a use of that earlier variable
+
+bool isDefinedInEarlierAlternative(str uname, Name name, Collector c)
+    = any(<_, orInfo(vars)> <- c.getScopeInfo(orScope()), uname in vars) && c.isAlreadyDefined("<name>", name);
+
+// All alternatives should declare the variable with the same type: it has a single type in the code that follows the ||.
+
+void useFromEarlierAlternative(str uname, Name name, Type tp, AType(Solver) declaredType, Collector c){
+    c.use(name, {variableId(), formalId(), nestedFormalId(), patternVariableId()});
+    c.require("typed variable in alternative of ||", name, [tp, name],
+        void (Solver s){
+            earlier = s.getType(name);
+            declared = declaredType(s);
+            s.requireEqual(declared, earlier,
+                           error(name, "Incompatible type %t for %q, it is introduced with type %t in an earlier alternative of `||`", declared, uname, earlier));
+        });
+}
+
 void collect(current: (Pattern) `<Type tp> <Name name>`, Collector c){
     uname = prettyPrintName(name);
     if(tp is function) c.enterScope(current);
@@ -100,19 +118,14 @@ void collect(current: (Pattern) `<Type tp> <Name name>`, Collector c){
  
     if(!isWildCard(uname)){
        c.push(patternNames, <uname, getLoc(name)>);
-       orScopes = c.getScopeInfo(orScope());
-       for(<_, orInfo(vars)> <- orScopes){
-            for(str id <- vars, id == uname){
-                if(c.isAlreadyDefined("<name>", name)){
-                    c.use(name, {variableId(), formalId(), nestedFormalId(), patternVariableId()});
-                    return;
-                }
-            }
+       if(isDefinedInEarlierAlternative(uname, name, c)){
+            useFromEarlierAlternative(uname, name, tp, AType(Solver s){ return s.getType(tp); }, c);
+            return;
        }
        c.define(name, formalOrPatternFormal(c), name, defType(tp));
     } else {
         c.fact(name, tp);
-        //c.calculate("variable <name>", name, [tp], AType(Solver s) { return s.getType(tp); });
+
     }
 }
 
@@ -213,18 +226,13 @@ void collectSplicePattern(Pattern current, Pattern argument,  Collector c){
           if(!inPatternNames(uname, c)){
              c.push(patternNames, <uname, getLoc(argName)>);
           } 
-          orScopes = c.getScopeInfo(orScope());
-          for(<_, orInfo(vars)> <- orScopes){
-            for(str id <- vars, id == uname){
-                if(c.isAlreadyDefined(uname, argName)){
-                    c.use(argName, {variableId(), formalId(), nestedFormalId(), patternVariableId()});
-                    return;
-                }
-            }
-          }   
-          
-          c.define(argName, formalOrPatternFormal(c), argName, defType([tp], 
-               AType(Solver s){ return inSet ? aset(s.getType(tp)) : alist(s.getType(tp)); }));     
+          AType spliceType(Solver s) { return inSet ? aset(s.getType(tp)) : alist(s.getType(tp)); }
+
+          if(isDefinedInEarlierAlternative(uname, argName, c)){
+             useFromEarlierAlternative(uname, argName, tp, spliceType, c);
+          } else {
+             c.define(argName, formalOrPatternFormal(c), argName, defType([tp], spliceType));
+          }
        } else {
           c.calculate("typed anonymous variable in splice pattern", argName, [tp], 
                 AType(Solver s){ 
@@ -336,20 +344,16 @@ void collect(current: (Pattern) `<Name name> : <Pattern pattern>`, Collector c){
 void collect(current: (Pattern) `<Type tp> <Name name> : <Pattern pattern>`, Collector c){
     uname = prettyPrintName(name);
     c.fact(current, tp);
-    c.fact(name, tp);
     collect(tp, pattern, c);
     if(!isWildCard(uname)){
         c.push(patternNames, <uname, name>);
-        orScopes = c.getScopeInfo(orScope());
-        for(<_, orInfo(vars)> <- orScopes){
-            for(str id <- vars, id == uname){
-                if(c.isAlreadyDefined(uname, name)){
-                    c.use(name, {variableId(), formalId(), nestedFormalId(), patternVariableId()});
-                    return;
-                }
-            }
-        }   
+        if(isDefinedInEarlierAlternative(uname, name, c)){
+            useFromEarlierAlternative(uname, name, tp, AType(Solver s){ return s.getType(tp); }, c);
+            return;
+        }
         c.define(name, formalOrPatternFormal(c), name, defType([tp], AType(Solver s){ return s.getType(tp); }));
+    } else {
+        c.fact(name, tp);
     }
 }
 
