@@ -478,3 +478,25 @@ int manyAll(OrMany t) { if(<int _, int _> := <1, 2> || of(og(1), _) := t || of(_
 test bool orManyAlwaysMatches1() = manyAll(oa()) == 1;
 int manyNested(OrMany t, int k) { if((of(og(1), _) := t && (oh("q", _) := t || of(_, og(2)) := t || of(_, og(3)) := t)) || (of(og(_), og(4)) := t && k > 1) || k == 0 || oh("a", _) := t) return 1; return 2; }
 test bool orManyNested1() = manyNested(of(og(1), og(3)), 1) == 1 && manyNested(of(og(1), og(4)), 2) == 1 && manyNested(of(og(1), og(4)), 1) == 2 && manyNested(oa(), 0) == 1 && manyNested(oh("a", oa()), 1) == 1;
+
+// ---- conditional expression and string template with an || that binds a variable
+
+int orTern(value a, value b) = (int n := a || int n := b) ? n : 0;
+test bool orTern1() = orTern(3, "a") == 3 && orTern("a", 4) == 4 && orTern(3, 4) == 3 && orTern("a", "b") == 0;
+int orTernInExp(value a, value b) { int r = 1 + ((int n := a || int n := b) ? n : 0); return r; }
+test bool orTernInExp1() = orTernInExp(3, "a") == 4 && orTernInExp("a", 4) == 5 && orTernInExp("a", "b") == 1;
+int orTernReturn(value a, value b) { return (int n := a || int n := b) ? n : 0; }
+test bool orTernReturn1() = orTernReturn(3, "a") == 3 && orTernReturn("a", 4) == 4 && orTernReturn("a", "b") == 0;
+int orTernThree(value a, value b, value c) = ((int n := a || int n := b) || int n := c) ? n : 0;
+test bool orTernThree1() = orTernThree(1, 2, 3) == 1 && orTernThree("a", 2, 3) == 2 && orTernThree("a", "b", 3) == 3 && orTernThree("a", "b", "c") == 0;
+int orTernNested(value a, value b) = (int n := a || int n := b) ? ((int m := b || int m := a) ? 10 * n + m : -1) : ((str s := a || str s := b) ? 7 : 0);
+test bool orTernNested1() = orTernNested(1, 2) == 12 && orTernNested(1, "a") == 11 && orTernNested("a", 2) == 22 && orTernNested(true, "a") == 7 && orTernNested(true, true) == 0;
+bool orTernBool(value a, value b) = (int n := a || int n := b) ? n > 2 : false;
+test bool orTernBool1() = orTernBool(3, "a") && orTernBool("a", 4) && !orTernBool(1, 4) && !orTernBool("a", "b");
+int orTernWild(value a, value b) = (int _ := a || str _ := b) ? 1 : 0;
+test bool orTernWild1() = orTernWild(3, 1) == 1 && orTernWild("a", "b") == 1 && orTernWild("a", 1) == 0;
+test bool orTernComp() = [ (int n := x || <int n, _> := x) ? n : 0 | value x <- [1, <2,3>, "a"] ] == [1,2,0];
+str orTernTemplate(value a, value b) = "<if(int n := a || int n := b) {>[<n>]<} else {>none<}>";
+test bool orTernTemplate1() = orTernTemplate(3, "a") == "[3]" && orTernTemplate("a", 4) == "[4]" && orTernTemplate("a", "b") == "none";
+int orTernElse(value a, value b) { int r = 0; if(int n := a || int n := b) { r = n; } else { r = -1; } return r + 10; }
+test bool orTernElse1() = orTernElse(3, "a") == 13 && orTernElse("a", 4) == 14 && orTernElse("a", "b") == 9;

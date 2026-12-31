@@ -2207,10 +2207,11 @@ MuExp translateEquivalence(Expression e, Expression lhs, Expression rhs){
 MuExp translate(e: (Expression) `<Expression condition> ? <Expression thenExp> : <Expression elseExp>`) {
 	enter = nextTmp("COND");
 	btscopes = getBTScopes(condition, enter);
-	if(failsAtOnePlace([condition])){
+	if(failsAtOnePlace([condition]) && !containsBindingOr(condition)){
 	   return translateBool(condition, btscopes,  translate(thenExp), translate(elseExp));
 	}
-	// The condition may backtrack or fail at many places (e.g., a pattern match). The else branch is evaluated
+	// The condition may backtrack, fail at many places (pattern match), 
+    // or need statements (|| that binds variables). The else branch is evaluated
 	// after the muExists, when the condition did not succeed.
 	resultType = getType(e);
 	result = muTmpIValue(nextTmp("cond_result"), topFunctionScope(), resultType);
