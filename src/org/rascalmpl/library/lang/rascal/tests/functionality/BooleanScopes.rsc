@@ -500,3 +500,50 @@ str orTernTemplate(value a, value b) = "<if(int n := a || int n := b) {>[<n>]<} 
 test bool orTernTemplate1() = orTernTemplate(3, "a") == "[3]" && orTernTemplate("a", 4) == "[4]" && orTernTemplate("a", "b") == "none";
 int orTernElse(value a, value b) { int r = 0; if(int n := a || int n := b) { r = n; } else { r = -1; } return r + 10; }
 test bool orTernElse1() = orTernElse(3, "a") == 13 && orTernElse("a", 4) == 14 && orTernElse("a", "b") == 9;
+
+// ---- loops that are always left via fail, return, throw or break: the code after such a loop is unreachable
+
+int doExit1(int k) { int n = 0; if(k > 0) { do { n += 1; fail; } while(n < 3); } return n; }
+test bool doExitTest1() = doExit1(1) == 1;
+int doExit2(int k) { int n = 0; if(k > 0) { do { n += 1; fail; } while(n < 3); } return n; }
+test bool doExitTest2() = doExit2(1) == 1;
+int doExit3(int k) { int n = 0; if(k > 0) { do { n += 1; fail; } while(n < 3); } else n = 7; return n; }
+test bool doExitTest3() = doExit3(1) == 7 && doExit3(0) == 7;
+int doExit4(list[int] l) { int n = 0; if([*_, int x, *_] := l) { do { n += x; fail; } while(n < 3); } return n; }
+test bool doExitTest4() = doExit4([1,2,3]) == 6;
+int doExit5(int k) { int n = 0; if(k > 0) { do { n += 1; if(n > 1) fail; else fail; } while(n < 3); } return n; }
+test bool doExitTest5() = doExit5(1) == 1;
+int doExit6(int k) { int n = 0; if(k > 0) { do { n += 1; if(n == 2) break; fail; } while(n < 3); } return n; }
+test bool doExitTest6() = doExit6(1) == 1;
+int doExit7(int k) { int n = 0; X: if(k > 0) { do { n += 1; if(n < 3) { continue; } fail X; } while(n < 5); n += 10; } return n; }
+test bool doExitTest7() = doExit7(1) == 3;
+int doExit8(int k) { do { return k; } while(k < 3); }
+test bool doExitTest8() = doExit8(1) == 1;
+int doExit9(int k) { do { if(k > 1) return k; else throw "x"; } while(k < 3); }
+test bool doExitTest9() = doExit9(2) == 2;
+int doExit10(int k) { int n = 0; if(k > 0) { do { n += 1; fail; } while([*_, int x, *_] := [n] && x < 3); } return n; }
+test bool doExitTest10() = doExit10(1) == 1;
+int doExit11(int k) { int n = 0; if(k > 0) { do { n += 1; do { n += 1; fail; } while(n < 3); } while(n < 9); } return n; }
+test bool doExitTest11() = doExit11(1) == 2;
+int doExit12(int k) { int n = 0; if(k > 0) { while(true) { n += 1; fail; } n += 10; } return n; }
+test bool doExitTest12() = doExit12(1) == 11;
+int doExit13(int k) { int n = 0; L: do { n += 1; do { n += 1; if (n > 3) break L; continue L; } while(n < 3); n += 100; } while(n < 9); return n; }
+@ignoreInterpreter{A do statement ignores the label of `break` and `continue` in a nested loop}
+test bool doExitTest13() = doExit13(1) == 4;
+default int doExit14(int k) = 0;
+int doExit14(int k:1) { do { fail; } while(k < 3); }
+test bool doExitTest14() = doExit14(1) == 0;
+int doExit15(int k) { int n = 0; if(k > 0) { do { n += 1; if(n < 2) break; else fail; } while(n < 3); n += 10; } return n; }
+test bool doExitTest15() = doExit15(1) == 11;
+int doExit16(int k) { int n = 0; X: if(k > 0) { do { n += 1; if(n > 3) fail X; } while(true); } return n; }
+test bool doExitTest16() = doExit16(1) == 4;
+int doExit17(int k) { int n = 0; if(k > 0) { while(true) { n += 1; if(n > 3) return n; } } return n; }
+test bool doExitTest17() = doExit17(1) == 4;
+int doExit18(int k) { int n = 0; do { n += 1; if(n > 3) return n; } while(true); return 0; }
+test bool doExitTest18() = doExit18(1) == 4;
+int doExit19(int k) { int n = 0; if(k > 0) { do { n += 1; if(n > 3) break; } while(true); n += 10; } return n; }
+test bool doExitTest19() = doExit19(1) == 14;
+list[int] doExit20(int k) { l = []; if(k > 0) { l = do { append k; fail; } while(k < 3); } return l; }
+test bool doExitTest20() = doExit20(1) == [];
+int doExit21(int k) { int n = 0; if(k > 0) { do { n += 1; switch(n) { case 1: fail; default: n += 1; } } while(n < 3); n += 10; } return n; }
+test bool doExitTest21() = doExit21(1) == 14;

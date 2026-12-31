@@ -583,8 +583,13 @@ bool noSequentialExit(muIfElse(_, MuExp thenPart, MuExp elsePart))
 bool noSequentialExit(muIfExp(_, MuExp thenPart, MuExp elsePart))
     = noSequentialExit(thenPart) && noSequentialExit(elsePart);
 
-bool noSequentialExit(muDoWhile(_, MuExp body, muCon(false)))
-    = noSequentialExit(body) && exitViaReturn(body);
+// The condition of a do loop is only reached when the body has a sequential exit or continues the loop
+
+bool noSequentialExit(muDoWhile(str label, MuExp body, MuExp cond))
+    = !leavesLoop(label, body) && (cond == muCon(true) || (noSequentialExit(body) && noFailOrSucceed(label, body)));
+
+bool noSequentialExit(muWhileDo(str label, muCon(true), MuExp body))
+    = !leavesLoop(label, body);
 
 // The body of a for loop may be executed zero times
 
@@ -608,6 +613,10 @@ bool noSequentialExit(muTry(MuExp exp, MuCatch \catch, MuExp \finally))
     = (noSequentialExit(exp) && noSequentialExit(\catch.body)) || noSequentialExit(\finally);
 
 default bool noSequentialExit(MuExp _) = false;
+
+// Is there a jump to the code that follows the loop?
+bool leavesLoop(str label, MuExp body)
+    = /muBreak(label) := body || /muSucceed(label) := body;
 
 // Is there a jump to the code that follows the switch?
 bool leavesSwitch(str label, list[MuCase] cases, MuExp defaultExp)
