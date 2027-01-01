@@ -99,8 +99,30 @@ bool returnsViaAllPath((Statement) `<Label label> while( <{Expression ","}+ cond
 }
 
 bool returnsViaAllPath((Statement) `<Label label> do <Statement body> while ( <Expression condition> ) ;`, str fname,  Collector c){
-    return returnsViaAllPath(body, fname, c);
-    //return false;
+    // A break (or a continue, unless the condition is always true) may reach the code after the loop
+    jumps = jumpTargets(body, "<condition>" != "true");
+    return returnsViaAllPath(body, fname, c)
+           && "" notin jumps
+           && !(label is \default && prettyPrintName(label.name) in jumps);
+}
+
+// The labels used by the break (and optionally continue) statements that jump out of a statement, "" for a jump without label.
+// In a nested loop, a jump without label belongs to that nested loop.
+set[str] jumpTargets(Statement stat, bool includeContinue){
+    set[str] targets = {};
+    top-down-break visit(stat){
+        case (Statement) `break <Target target> ;`:
+            targets += prettyPrintName("<target>");
+        case (Statement) `continue <Target target> ;`:
+            if(includeContinue) targets += prettyPrintName("<target>");
+        case (Statement) `<Label _> while( <{Expression ","}+ _> ) <Statement body>`:
+            targets += jumpTargets(body, includeContinue) - {""};
+        case (Statement) `<Label _> do <Statement body> while ( <Expression _> ) ;`:
+            targets += jumpTargets(body, includeContinue) - {""};
+        case (Statement) `<Label _> for( <{Expression ","}+ _> ) <Statement body>`:
+            targets += jumpTargets(body, includeContinue) - {""};
+    }
+    return targets;
 }
 
 bool returnsViaAllPath((Statement) `<Label label> for( <{Expression ","}+ generators> ) <Statement body>`, str fname,  Collector c){

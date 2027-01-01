@@ -547,3 +547,7 @@ list[int] doExit20(int k) { l = []; if(k > 0) { l = do { append k; fail; } while
 test bool doExitTest20() = doExit20(1) == [];
 int doExit21(int k) { int n = 0; if(k > 0) { do { n += 1; switch(n) { case 1: fail; default: n += 1; } } while(n < 3); n += 10; } return n; }
 test bool doExitTest21() = doExit21(1) == 14;
+int doExit22(int k) { int n = k; if(k > 0) { do { n += 1; if(n == 2) break; fail; } while(n < 3); n += 10; } return n; }
+test bool doExitTest22() = doExit22(1) == 12 && doExit22(2) == 3;
+int doExit23(int k) { int n = k; do { n += 1; if(n == 2) continue; return n; } while(n != 2); return 10; }
+test bool doExitTest23() = doExit23(1) == 10 && doExit23(2) == 3;
