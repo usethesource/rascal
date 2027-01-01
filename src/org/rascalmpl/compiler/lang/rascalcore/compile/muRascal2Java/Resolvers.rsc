@@ -156,6 +156,34 @@ public set[set[Define]] mygroup(set[Define] input, bool (Define a, Define b) sim
       return result;
     }
 
+bool isVarArgsFunction(AType tp) = isFunctionAType(tp) && tp.varArgs;
+
+// Index of the first variable argument, when the resolver has to make the list of variable arguments
+data DefInfo(int firstVarArg = -1);
+
+// A resolver has a fixed arity, but a function tp with variable arguments can be called with other arities as well.
+// Get the types of tp as alternative in the resolver for the given arity and types:
+// - next to functions without variable arguments, all actuals are passed separately;
+// - next to functions with variable arguments, the last actual is a list (see getOverloadedActuals in CodeGen).
+
+set[AType] getVarArgsAlternatives(AType tp, set[AType] types, int arity){
+    if(!isVarArgsFunction(tp) || size(tp.formals) - 1 > arity) return {};
+    if(any(t <- types, isFunctionAType(t), isVoidAType(t.ret) != isVoidAType(tp.ret))) return {}; // not possible in Java
+
+    fixedFormals = tp.formals[..-1];
+    listType = tp.formals[-1];
+    elemTypes = [ getElementType(listType) | _ <- [size(fixedFormals) .. arity] ];
+
+    set[AType] alternatives = {};
+    if(any(t <- types, !isVarArgsFunction(t))){
+        alternatives += tp[formals = fixedFormals + elemTypes][varArgs = false];
+    }
+    if(size(elemTypes) > 1 && any(t <- types, isVarArgsFunction(t))){
+        alternatives += tp[formals = fixedFormals + elemTypes[1..] + listType];
+    }
+    return alternatives;
+}
+
 // Generate all resolvers for a given module
 
 str generateResolvers(MODID moduleId, map[FUNID, MuFunction] fid2muFunction, set[MODID] imports, set[MODID] extends, map[MODID,TModel] tmodels, map[MODID,loc] module2loc, PathConfig pcfg, JGenie jg){
@@ -176,6 +204,10 @@ str generateResolvers(MODID moduleId, map[FUNID, MuFunction] fid2muFunction, set
     for(<fname, farity> <- domain(functions_and_constructors), !isClosureName(fname)){
         // Group all functions of same name and arity by scope
         set[Define] defs = functions_and_constructors[<fname, farity>];
+        set[AType] types = { tp | def <- defs, defType(AType tp) := def.defInfo };
+        defs += { def[defInfo = defType(alt, firstVarArg = size(tp.formals) - 1)]
+                | <<fname, _>, Define def> <- functions_and_constructors, defType(AType tp) := def.defInfo,
+                  alt <- getVarArgsAlternatives(tp, types, farity) };
 
         defs_in_disjoint_scopes = mygroup(defs, bool(Define a, Define b) {
                                                     return a.scope notin module_scopes && b.scope notin module_scopes && a.scope == b.scope
@@ -443,8 +475,11 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
     map[int, lrel[str,str]] overload_table = ();
     lrel[str,str] defaults_and_constructors = [];
 
-    int getKey(AType def_type)
-        = isConstructorAType(def_type) ? 0 : (def_type.isConcreteArg ? def_type.concreteFingerprint : def_type.abstractFingerprint);
+    int getKey(Define def){
+        def_type = def.defInfo.atype;
+        if(isConstructorAType(def_type) || def.defInfo.firstVarArg == 0) return 0; // the latter has the fingerprint of a list
+        return def_type.isConcreteArg ? def_type.concreteFingerprint : def_type.abstractFingerprint;
+    }
 
     // Handle a function or constructor defintion
 
@@ -455,7 +490,7 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
         def_type = def.defInfo.atype;
 
         conds = [];
-        call_actuals = [];
+        list[str] call_actuals = [];
         def_type_formals = getFunctionOrConstructorArgumentTypes(def_type);
         for(int i <- index(resolver_formals_types)){
             if(   i < resolver_arity_formal_types 
@@ -469,6 +504,12 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
                 ;//call_actuals += "$P<i>";
             }
             call_actuals += "(<atype2javatype(def_type_formals[i])>) $P<i>";
+        }
+
+        first = def.defInfo.firstVarArg;
+        if(first >= 0){ // make the list of variable arguments
+            <elems, rest> = def_type.varArgs ? <call_actuals[first..-1], ".concat(<call_actuals[-1]>)"> : <call_actuals[first..], "">;
+            call_actuals = call_actuals[..first] + "$RVF.list(<intercalate(", ", elems)>)<rest>";
         }
 
        actuals_base = intercalate(", ", call_actuals);
@@ -494,7 +535,7 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
                 actuals_with_kwp += (isEmpty(actuals_with_kwp) ? "" : ", ") +  intercalate(", ", [ varName(var) | var <- externalRefs ]);
             }
        }
-       key = getKey(def_type);
+       key = getKey(def);
         //key = /*def_type.isDefault ? 0 :*/ (def_type.isConcreteArg ? def_type.concreteFingerprint : def_type.abstractFingerprint);
 
         call_code = base_call = "";
@@ -561,7 +602,7 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
     }
     // Default functions are tried after all non-default ones (also for functions without arguments),
     // the ones with a specific first argument first
-    specific_default_fun_defs = [ def | def <- sorted_default_fun_defs, getKey(def.defInfo.atype) != 0 ];
+    specific_default_fun_defs = [ def | def <- sorted_default_fun_defs, getKey(def) != 0 ];
     for(def <- specific_default_fun_defs + (sorted_default_fun_defs - specific_default_fun_defs)){
         handleDef(def);
     }

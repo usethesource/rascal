@@ -985,9 +985,22 @@ tuple[list[JCode], list[JCode]] getPositionalAndKeywordActuals(consType:acons(AT
     }
 }
 
+// Actuals for a call to a resolver. Variable arguments are passed as a list, except when an alternative without
+// variable arguments may also be called: then the resolver makes that list (see getVarArgsAlternatives in Resolvers).
+list[JCode] getOverloadedActuals(AType ftype, list[MuExp] actuals, JGenie jg){
+    set[AType] types = overloadedAType(rel[loc, IdRole, AType] overloads) := ftype ? overloads<2> : {};
+    nformals = [ size(tp.formals) | tp <- types, isVarArgsFunction(tp) ];
+
+    if(isEmpty(nformals)) return getActuals(getFunctionOrConstructorArgumentTypes(ftype), actuals, jg);
+    if(size(nformals) < size(types)) return getActuals([], actuals, jg);
+
+    formals = [ avalue() | _ <- [1 .. max(nformals)] ] + alist(avalue());
+    return getPositionalAndKeywordActuals(afunc(avalue(), formals, [], varArgs=true), actuals, [], jg)<0>;
+}
+
 // An overloaded type: the function is called via its resolver, therefore handle the actuals in the same way as for a muOFun
 tuple[list[JCode], list[JCode]] getPositionalAndKeywordActuals(ovlType:overloadedAType(rel[loc, IdRole, AType] _), list[MuExp] actuals, lrel[str name, MuExp exp] kwpActuals, JGenie jg){
-    resulting_actuals = getActuals(getFunctionOrConstructorArgumentTypes(ovlType), actuals, jg);
+    resulting_actuals = getOverloadedActuals(ovlType, actuals, jg);
 
     if(hasKeywordParameters(ovlType)){
         return <resulting_actuals, [getKwpActuals(getFunctionOrConstructorKeywords(ovlType), kwpActuals, jg)]>;
@@ -998,8 +1011,7 @@ tuple[list[JCode], list[JCode]] getPositionalAndKeywordActuals(ovlType:overloade
 
 JCode trans(muOCall(MuExp fun, AType ftype, list[MuExp] largs, lrel[str kwpName, MuExp exp] kwargs, src), JGenie jg){
     // println("muOCall((<fun>, <ftype>, ..., <src>");
-    argTypes =    getFunctionOrConstructorArgumentTypes(ftype);
-    actuals = getActuals(argTypes, largs, jg);
+    actuals = getOverloadedActuals(ftype, largs, jg);
     cst = (getResult(ftype) == avoid()) ? "" : "(<atype2javatype(getResult(ftype))>)";
     if(muOFun(list[FUNID] funIds, AType _) := fun){   
         kwactuals = hasKeywordParameters(ftype) ? getKwpActuals(ftype has kwFields ? ftype.kwFields : getFunctionOrConstructorKeywords(ftype), kwargs, jg) : [];
