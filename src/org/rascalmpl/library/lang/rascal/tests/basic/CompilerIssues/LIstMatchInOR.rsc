@@ -28,7 +28,6 @@ set[Symbol] symbolDependenciesOld(set[Symbol] sses) =
   { from | s <- sses, (label(_,Symbol from) := s || Symbol from := s)};
 
 // Test for original version (with probably unintended result)
-@ignoreCompiler{Generates incorrect code}
 test bool symbolDependenciesOld1()
 = symbolDependenciesOld({sym("a"), label("x", sym("b"))}) == {sym("a"), sym("b"), label("x", sym("b"))};
 
