@@ -129,3 +129,44 @@ test bool FunctionParameter() = checkModuleOK("
 		bool testSimp(TYPESET ats, TYPESET (TYPESET  ts) aSimp) = ats == aSimp(ats);
 		bool main() = testSimp(SET(\"a\"), simp);
 	");
+
+// Overloaded functions with different numbers of parameters as function value
+
+str differentArities = "
+    str h(int _) = \"one\";
+    str h(int _, int _) = \"two\";
+    str p(int _) = \"p\";
+    str use(str(int) g) = g(1);
+    data D = d(str(int) f) | e(str(int) f = p);
+    str kw(str(int) f = p) = f(1);
+    data C = c(int i) | c(int i, int j);
+    C useC(C(int) g) = g(1);
+    ";
+
+bool functionValueNotOk(str name, str decl)
+    = checkModuleAndFilter("module <name>\n<differentArities>\n<decl>",
+                           ["Overloaded function _ cannot be used as value of type _, since its alternatives have different numbers of parameters"]);
+
+bool functionValueOk(str name, str decl)
+    = checkModuleOK("module <name>\n<differentArities>\n<decl>");
+
+test bool functionValueNotOkArgument() = functionValueNotOk("FunctionValueNotOkArgument", "str main() = use(h);");
+test bool functionValueNotOkBrackets() = functionValueNotOk("FunctionValueNotOkBrackets", "str main() = use((h));");
+test bool functionValueNotOkConditional() = functionValueNotOk("FunctionValueNotOkConditional", "str main(bool b) = use(b ? h : p);");
+test bool functionValueNotOkConstructor() = functionValueNotOk("FunctionValueNotOkConstructor", "C main() = useC(c);");
+test bool functionValueNotOkConstructorArgument() = functionValueNotOk("FunctionValueNotOkConstructorArgument", "D main() = d(h);");
+test bool functionValueNotOkKeywordArgument1() = functionValueNotOk("FunctionValueNotOkKeywordArgument1", "str main() = kw(f=h);");
+test bool functionValueNotOkKeywordArgument2() = functionValueNotOk("FunctionValueNotOkKeywordArgument2", "D main() = e(f=h);");
+test bool functionValueNotOkKeywordDefault() = functionValueNotOk("FunctionValueNotOkKeywordDefault", "str main(str(int) f = h) = f(1);");
+test bool functionValueNotOkInitializer() = functionValueNotOk("FunctionValueNotOkInitializer", "str main() { str(int) g = h; return g(1); }");
+test bool functionValueNotOkAssignment() = functionValueNotOk("FunctionValueNotOkAssignment", "str main() { str(int) g = p; g = h; return g(1); }");
+test bool functionValueNotOkReturn1() = functionValueNotOk("FunctionValueNotOkReturn1", "str(int) main() = h;");
+test bool functionValueNotOkReturn2() = functionValueNotOk("FunctionValueNotOkReturn2", "str(int) main() { return h; }");
+test bool functionValueNotOkVarArgs() = functionValueNotOk("FunctionValueNotOkVarArgs", "str v(int _) = \"one\"; default str v(int _, str _...) = \"more\"; str main() = use(v);");
+
+test bool functionValueOkSameArity() = functionValueOk("FunctionValueOkSameArity", "str s(int _) = \"int\"; str s(str _) = \"str\"; str main() = use(s);");
+test bool functionValueOkValue() = functionValueOk("FunctionValueOkValue", "str val(value _) = \"val\"; str main() { value v = h; return val(h); }");
+test bool functionValueOkTypeParameter() = functionValueOk("FunctionValueOkTypeParameter", "str poly(&T _) = \"poly\"; str main() = poly(h);");
+test bool functionValueOkInferredVariable() = functionValueOk("FunctionValueOkInferredVariable", "str main() { g = h; return g(1) + g(1, 2); }");
+test bool functionValueOkClosure() = functionValueOk("FunctionValueOkClosure", "str main() = use(str(int n) { return h(n); });");
+test bool functionValueOkCallResult() = functionValueOk("FunctionValueOkCallResult", "str(int) mk(int _) = p; str(int,int) mk(str _) = str(int _, int _) { return \"q\"; }; str main() = use(mk(1));");

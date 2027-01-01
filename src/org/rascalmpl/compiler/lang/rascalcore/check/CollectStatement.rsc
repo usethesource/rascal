@@ -770,8 +770,10 @@ private void checkAssignment(Statement current, (Assignable) `<QualifiedName nam
                             s.report(error(current, "Cannot instantiate rhs type `<prettyAType(asgType)>` of assignment: " + msg));
                         }
                    }
-                   if(operator == "=")
+                   if(operator == "="){
+                     checkOverloadedFunctionValue(statement, asgType, nameType, s);
                      s.requireComparable(asgType, nameType, error(current, "Incompatible type %t in assignment to %t variable %q", asgType, nameType, "<name>"));
+                   }
                    return asgType;
                  });
 }

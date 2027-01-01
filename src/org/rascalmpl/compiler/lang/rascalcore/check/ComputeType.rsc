@@ -81,6 +81,25 @@ private bool hasVoidAlternative(overloadedAType(overloads))
 
 private default bool hasVoidAlternative(AType t) = isVoidAType(t);
 
+// The alternatives of an overloaded function can have different numbers of parameters. Such a function has no common
+// function type and can only be used as a function value where a non-function type (e.g. `value`) is expected.
+void checkOverloadedFunctionValue(Tree e, AType t, AType expected, Solver s){
+    if(!isFunctionAType(expected)) return;
+
+    if((Expression) `<Expression _> ? <Expression e1> : <Expression e2>` := e){
+        checkOverloadedFunctionValue(e1, s.getType(e1), expected, s);
+        checkOverloadedFunctionValue(e2, s.getType(e2), expected, s);
+    } else if(overloadedAType(overloads) := t, !containsCall(e)){
+        arities = { getArity(tp) | tp <- overloads<2>, afunc(_,_,_) := tp || acons(_,_,_) := tp };
+        if(size(arities) > 1){
+            s.report(error(e, "Overloaded function %q cannot be used as value of type %t, since its alternatives have different numbers of parameters", "<e>", expected));
+        }
+    }
+}
+
+// The value of a call is the result of one alternative, also when the type of that call is overloaded
+private bool containsCall(Tree e) = /Expression sub := e && sub is callOrTree;
+
 AType(Solver) makeGetSyntaxType(Type varType)
     = AType(Solver s) { Tree t = varType; return getSyntaxType(t, s); };
 
@@ -129,6 +148,7 @@ void(Solver) makeVarInitRequirement(Variable var)
 
             initialTypeU = instantiateRascalTypeParameters(var, initialTypeU, bindings, s);
             if(s.isFullyInstantiated(initialTypeU)){
+                checkOverloadedFunctionValue(var.initial, initialType, varType, s);
                 if(overloadedAType(overloads) := initialTypeU){
                     types = checkAndFilterOverloadTypes(var.initial, overloads, varTypeU, s);
                     for(tp <- types){
@@ -265,8 +285,10 @@ AType computeADTType(Tree current, str adtName, loc scope, AType retType, list[A
     list[AType] actualTypes = [];
     list[bool] dontCare = [];
     bool isExpression = true;
+    list[Expression] actualExps = [];
     switch(actuals){
         case list[Expression] expList: {
+                actualExps = expList;
                 dontCare = [ false | _ <- index(expList) ];
                 actualTypes = [ s.getType(expList[i]) | i <- index(expList) ];
                 //print("expList: [ "); for(i <- index(expList)) print("<expList[i]> "); println(" ]");
@@ -282,6 +304,7 @@ AType computeADTType(Tree current, str adtName, loc scope, AType retType, list[A
     }
 
     for(int i <- index_formals){
+        if(isExpression) checkOverloadedFunctionValue(actualExps[i], actualTypes[i], formalTypes[i], s);
         if(overloadedAType(rel[loc, IdRole, AType] overloads) := actualTypes[i]){   // TODO only handles a single overloaded actual
             //println("computeADTType: <current>");
             //iprintln(overloads);
@@ -405,6 +428,7 @@ void checkExpressionKwArgs(list[Keyword] kwFormals, (KeywordArguments[Expression
                         s.report(error(kwa, msg));
               }
               kwType = s.getType(kwa.expression);
+              checkOverloadedFunctionValue(kwa.expression, kwType, ft, s);
               s.requireComparable(kwType, deUnique(ift), error(kwa, "Keyword argument %q has type %t, expected %t", kwName, kwType, deUnique(ift)));
               continue next_arg;
            }

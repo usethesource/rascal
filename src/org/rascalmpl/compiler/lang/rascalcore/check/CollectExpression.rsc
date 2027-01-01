@@ -804,6 +804,7 @@ private AType checkArgsAndComputeReturnType(Expression current, loc scope, AType
 
     int noverloaded = 0;
     for(int i <- index_formals){
+        if(i < size(actuals)) checkOverloadedFunctionValue(actuals[i], actualTypes[i], formalTypes[i], s);
         if(overloadedAType(rel[loc def, IdRole role, AType atype] overloads) := actualTypes[i]){   // TODO only handles a single overloaded actual
             noverloaded += 1;
             if(noverloaded > 1){
