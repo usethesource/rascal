@@ -491,6 +491,7 @@ default bool isLayoutAType(AType _) = false;
 .Synopsis
 Check if two types are comparable, i.e., have a common supertype.
 }
+@memo={expireAfter(minutes=5)}
 bool comparable(AType s, AType t){
     return s == t || asubtype(s,t) || asubtype(t,s);
 }

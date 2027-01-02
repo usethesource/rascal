@@ -432,11 +432,11 @@ void checkOverloading(map[str,Tree] namedTrees, Solver s){
     for(id <- funIds){
         set[Define] defs = funDefs[id];
         if(size(defs) > 1){
-            for(d1 <- defs, d2 <- defs, d1.defined != d2.defined,
-                   d1.defined in facts, AType t1 := facts[d1.defined],
-                   d2.defined in facts, AType t2 := facts[d2.defined],
-                   size(t1.formals) == size(t2.formals),
-                   definedInReachableModule(d1.scope), definedInReachableModule(d2.scope)
+            set[Define] defsInReachableModule = {d | Define d <- funDefs[id], d.defined in facts, definedInReachableModule(d.scope)};
+            for(d1 <- defsInReachableModule, d2 <- defsInReachableModule, d1.defined != d2.defined,
+                   AType t1 := facts[d1.defined],
+                   AType t2 := facts[d2.defined],
+                   size(t1.formals) == size(t2.formals)
                    ){
                 if(isEmpty(t1.formals)){
                    msgs = [ error("Nullary function `<id>` should not be overloaded", d1.defined),
@@ -458,19 +458,15 @@ void checkOverloading(map[str,Tree] namedTrees, Solver s){
                         s.addMessages(msgs);
                     }
 
-                    list[str] getKwNames(list[Keyword] l) =  [k.fieldType.alabel | Keyword k <- l];
-
-                    if(comparableList(t1.formals, t2.formals)) {
-                         t1_kwNames = getKwNames(t1.kwFormals);
-                         t2_kwNames = getKwNames(t2.kwFormals);
-
-                         if(t1_kwNames != t2_kwNames){
-                            diffkws = t2_kwNames - t1_kwNames;
-                            plural = size(diffkws) > 1 ? "s" : "";
-                            msgs = [ error("Other declaration of function `<id>` has different keyword parameter<plural> <intercalate(",", [ "`<k>`" | k <- diffkws])> at <d2.defined>", d1.defined) ];
-                            s.addMessages(msgs);
-                          }
-                     }
+                    list[str] getKwNames(list[Keyword] l) = [k.fieldType.alabel | Keyword k <- l];
+                    t1_kwNames = getKwNames(t1.kwFormals);
+                    t2_kwNames = getKwNames(t2.kwFormals);
+                    if(t1_kwNames != t2_kwNames){
+                        diffkws = t2_kwNames - t1_kwNames;
+                        plural = size(diffkws) > 1 ? "s" : "";
+                        msgs = [ error("Other declaration of function `<id>` has different keyword parameter<plural> <intercalate(",", [ "`<k>`" | k <- diffkws])> at <d2.defined>", d1.defined) ];
+                        s.addMessages(msgs);
+                    }
                  }
 
                  if((t1 has isTest && t1.isTest) || (t2 has isTest && t2.isTest)){
