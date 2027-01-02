@@ -422,9 +422,14 @@ public abstract class $RascalModule {
     protected static Map<String, IValue> $parseCommandlineParameters(String module, String[] commandline, Type kwTypes) {
 		// reusing the same commandline parameter parser that the interpreter uses, based on the keyword parameter types
 		// of the function type of the `main` function.
-		try (PrintWriter writer = new PrintWriter(System.out)) {
-			// TODO: rather get this writer from the RascalExecutionContext, but the surrounding method is static still. FIXME.
-        	return new CommandlineParser(writer).parseKeywordCommandLineArgs(module, commandline, kwTypes);
+		// TODO: rather get this writer from the RascalExecutionContext, but the surrounding method is static still. FIXME.
+		PrintWriter writer = new PrintWriter(System.out);
+		try {
+			return new CommandlineParser(writer).parseKeywordCommandLineArgs(module, commandline, kwTypes);
+		}
+		finally {
+			// Only flush: closing the writer would also close System.out
+			writer.flush();
 		}
     }    
     
