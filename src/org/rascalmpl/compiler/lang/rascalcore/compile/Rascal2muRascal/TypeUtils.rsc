@@ -34,6 +34,7 @@ import Node;
 import Relation;
 import Set;
 import String;
+import List;
 import ListRelation;
 import util::Math;
 
@@ -133,8 +134,6 @@ bool isDefaultFunction(UID uid) = uid in defaultFunctions;
 
 set[UID] constructors = {};                            // Declared constructors
 map[AType, set[AType]] adt_constructors = ();          // Map from ADT to its constructors
-rel[str consName, AType adt, AType argType] adt_uses_type = {} ;  // Constructor of ADT has argument of given type
-rel[AType, AType] reachableTypes = {};                 // Transitive closure of type usage
 map[AType, list[Keyword]] adt_common_keyword_fields = (); // all common keyword fields that may have been declared in separate data declarations
 map[AType, map[str,AType]] adt_common_keyword_fields_name_and_type = ();
 
@@ -177,6 +176,7 @@ public void resetScopeExtraction() {
     useDef = {};
     defUses = {};
     definitions = ();
+    alternativeDefinitions = ();
     physical2logical = ();
     position_in_container = ();
     vars_per_scope = ();
@@ -184,15 +184,40 @@ public void resetScopeExtraction() {
     functions = {};
     constructors = {};
     adt_constructors = ();
-    adt_uses_type = {};
-    reachableTypes = {};
     reachableConcreteTypes = {};
     adt_common_keyword_fields = ();
     adt_common_keyword_fields_name_and_type = ();
 }
 
 bool isDefinition(UID d){
-    return definitions[d]?;
+    return definitions[d]? || alternativeDefinitions[d]?;
+}
+
+// A variable that is bound in several alternatives of an || has its definition in one of them, and is only used in the others
+// (according to the type checker). Since each alternative binds the variable itself, its first occurrence in each of
+// the other alternatives is a definition as well.
+
+private map[UID, UID] alternativeDefinitions = ();      // Additional defining occurrence of a variable -> its definition
+
+void addAlternativeDefinitions(list[loc] alternatives, list[list[UID]] names){
+    for(int i <- index(alternatives)){
+        set[UID] bound = {};
+        for(UID name <- names[i]){
+            if(alternativeDefinitions[name]?){
+                bound += alternativeDefinitions[name];
+            } else if(definitions[name]?){
+                bound += name;
+            } else {
+                for(UID def <- useDef[name], def notin bound){
+                    bound += def;
+                    occurrences = def + [ occ | occ <- alternativeDefinitions, alternativeDefinitions[occ] == def ];
+                    if(any(occ <- occurrences, int j <- index(alternatives), j != i, isContainedIn(occ, alternatives[j]))){
+                        alternativeDefinitions[name] = def;
+                    }
+                }
+            }
+        }
+    }
 }
 
 void addDefineAndType(Define def, AType tp){
@@ -355,8 +380,6 @@ void extractScopes(TModel tm){
                  consName = consType.alabel;
                  consAdtType = consType.adt;
                  requireClosedTypeParams(consAdtType);
-                 adt_uses_type +=   { <consName, consAdtType, unsetRec(fieldType)> | /AType fieldType := consType.fields }
-                                  + { <consName, consAdtType, unsetRec(kwFieldType)> | /AType kwFieldType := consType.kwFields };
                  if(adt_constructors[consAdtType]?){
                     adt_constructors[consAdtType] = adt_constructors[consAdtType] + consType;
                  } else {
@@ -388,8 +411,6 @@ void extractScopes(TModel tm){
            adt_constructors[adt] = {consType};
         }
     }
-
-    reachableTypes = (adt_uses_type<1,2>)+;
 
     // Determine position of module variables
     for(loc m <- modules){
@@ -627,12 +648,44 @@ tuple[str moduleName, AType atype, bool isKwp] getConstructorInfo(AType adtType,
     //throw "getConstructorInfo, no constructor found for <adtType1>, <fieldType>, <fieldName>";
 }
 
+// Find the module that declares keyword field fieldName of adtType ("" if not found).
+// The getter $getkw_<adt>_<fieldName> is only generated in that module and only handles the constructors declared there.
+// Several modules may declare a constructor with the same keyword field: prefer constructor consType, when known.
+str getKeywordFieldDefiningModule(AType adtType, AType consType, str fieldName){
+    if(acons(_, _, list[Keyword] kwFields) := consType){
+        for(Keyword kw <- kwFields, unescape(kw.fieldName) == fieldName){
+            return kw.definingModule;
+        }
+    }
+    if(!isADTAType(adtType)) return "";
+    adtType1 = unsetRec(adtType);
+    int arity = size(adtType1.parameters ? []);
+    for(AType adt <- adt_constructors, aadt(_,_,_) := adt, adt.adtName == adtType1.adtName, size(adt.parameters ? []) == arity){
+        for(AType cons <- adt_constructors[adt], Keyword kw <- cons.kwFields, unescape(kw.fieldName) == fieldName){
+            return kw.definingModule;
+        }
+    }
+    for(AType adt <- adt_common_keyword_fields, aadt(_,_,_) := adt, adt.adtName == adtType1.adtName, size(adt.parameters ? []) == arity){
+        for(Keyword kw <- adt_common_keyword_fields[adt], unescape(kw.fieldName) == fieldName){
+            return kw.definingModule;
+        }
+    }
+    if(asubtype(adtType1, treeType)){
+        for(Keyword kw <- adt_common_keyword_fields[treeType] ? [], unescape(kw.fieldName) == fieldName){
+            return kw.definingModule;
+        }
+    }
+    return "";
+}
+
 alias KeywordParamMap = map[str kwName, AType kwType];
 
 KeywordParamMap getKeywords(Parameters parameters){
     KeywordFormals kwfs = parameters.keywordFormals;
     return ("<kwf.name>" : kwtp | kwf <- kwfs.keywordFormalList, kwtp := getType(kwf));
 }
+
+bool hasExtendedFunctionFormals(loc funsrc) = vars_per_fun[funsrc]?;
 
 list[MuExp] getExtendedFunctionFormals(loc funsrc, loc scopeId){
     vars = vars_per_fun[funsrc];
@@ -717,6 +770,11 @@ set[AType] getAccessibleADTs(AType root){
     return res;
 }
 
+AType addCommonKeywordFields(AType consType, list[Keyword] common){
+    own = { kw.fieldName | kw <- consType.kwFields };
+    return consType[kwFields = consType.kwFields + [ kw | kw <- common, kw.fieldName notin own ]];
+}
+
 // Collect all types that are reachable from a given type
 
 map[AType,set[AType]] collectNeededDefs(AType t){
@@ -724,7 +782,6 @@ map[AType,set[AType]] collectNeededDefs(AType t){
     my_grammar_rules = current_grammar.rules;
 
     list[AType] tparams = [];
-    is_start = false;
     syntax_type = false;
     base_t = t;
 
@@ -763,16 +820,31 @@ map[AType,set[AType]] collectNeededDefs(AType t){
         return t;
     }
 
-    adt_constructors1 = uncloseTypeParams(adt_constructors);
+    // Add the common keyword fields of each ADT to its constructors
+    adt_constructors1 = uncloseTypeParams(
+        ( adt : { addCommonKeywordFields(consType, adt_common_keyword_fields[adt] ? []) | consType <- adt_constructors[adt] }
+        | adt <- adt_constructors
+        ));
     my_definitions =
         ( adt1 : syntaxRole == dataSyntax() ? adt_constructors1[adt1] : (my_grammar_rules[adt1]? ? {aprod(my_grammar_rules[adt1])} : {})
         | /adt:aadt(str _, list[AType] _, SyntaxRole syntaxRole) := base_t,
           adt1 := unset(uninstantiate(adt), "alabel")
+        );
 
-        )
-        +
-        (adt1 : adt_constructors1[adt1] | adt1 <- parameterized_uninstantiated_ADTs, adt1 in adt_constructors1)
-        ;
+    // Add the definitions of all ADTs and nonterminals that are reachable from the definitions so far,
+    // e.g. via the (keyword) fields of constructors
+    solve(my_definitions){
+        my_definitions =
+            my_definitions +
+            ( adt1 : syntaxRole == dataSyntax() ? (adt_constructors1[adt1] ? {})
+                                                : {aprod(my_grammar_rules[adt1])}
+            | /adt:aadt(str _, list[AType] _, SyntaxRole syntaxRole) := my_definitions,
+              adt1 := uninstantiate(unsetRec(adt)),
+              syntax_type ? syntaxRole != dataSyntax() : true,
+              !my_definitions[adt1]?,
+              syntaxRole == dataSyntax() || my_grammar_rules[adt1]?
+            );
+    }
 
     if(syntax_type){
      // Auxiliary rules for uses of instantiated parameterized nonterminals are never used, add them explicitly
@@ -780,22 +852,12 @@ map[AType,set[AType]] collectNeededDefs(AType t){
         definedLayouts = getLayouts(base_t, allADTs);
         my_definitions += ( adt : {aprod(my_grammar_rules[adt])} | adt <- allADTs, my_grammar_rules[adt]? );
 
+        // The rules for start nonterminals are not found via the ADTs above, add them explicitly
+        my_definitions += ( st : {aprod(my_grammar_rules[st])} | st:\start(AType _, SyntaxRole _) <- my_grammar_rules );
+
         if(!isEmpty(parameterized_uninstantiated_ADTs)){ // add generic parameter type Tree
             my_definitions += (treeType : {});
         }
-    }
-
-    solve(my_definitions){
-        my_definitions =
-            my_definitions +
-            ( adt1 : syntax_type ? {aprod(my_grammar_rules[adt1])}
-                                 : (adt_constructors1[adt1] ? {aprod(my_grammar_rules[adt1])})
-            | /adt:aadt(str _, list[AType] _, SyntaxRole syntaxRole) := my_definitions,
-              adt1 := uninstantiate(unsetRec(adt)),
-              syntax_type ? syntaxRole != dataSyntax() : true,
-              my_definitions[adt1]?,
-              my_grammar_rules[adt1]?
-            );
     }
 
     return my_definitions;
@@ -958,78 +1020,23 @@ public map[AType,AProduction] getReifiedDefinitions() {
 }
 
 
-public tuple[set[AType], set[AProduction]] getReachableTypes(AType subjectType, set[str] consNames, set[AType] patternTypes, bool concreteMatch){
-    //println("getReachableTypes: <subjectType>, <consNames>, <patternTypes>, <concreteMatch>");
+// Determine what should be visited in a value of subjectType, given the types of the patterns:
+// - abstract match: the types of interest; value() means that everything has to be visited
+// - concrete match: the productions of the trees that have to be visited
 
-    consNames = {unescape(name) | name <- consNames};
-    if(concreteMatch){
-        return getReachableConcreteTypes(subjectType, consNames, patternTypes);
-    } else {
-        return getReachableAbstractTypes(subjectType, consNames, patternTypes);
+public tuple[set[AType], set[AProduction]] getReachableTypes(AType subjectType, set[AType] patternTypes, bool concreteMatch)
+    = concreteMatch ? getReachableConcreteTypes(subjectType, patternTypes)
+                    : <getReachableAbstractTypes(subjectType, patternTypes), {}>;
+
+// At runtime, all nodes and constructors are visited, and all lists, sets, maps and tuples that may contain a value of one of
+// the resulting types (see DescendantDescriptor.java). Therefore the types of the patterns are sufficient.
+
+private set[AType] getReachableAbstractTypes(AType subjectType, set[AType] patternTypes){
+    if(any(/AType t := patternTypes + subjectType, isSyntaxType(t) || asubtype(t, treeType) || aparameter(_, _) := t)){
+        // We just give up when abstract and concrete symbols occur together, or when a type is not yet known
+        return { avalue() };
     }
-}
-
-// PM: take (common) key word parameters into account!
-
-private  tuple[set[AType], set[AProduction]] getReachableAbstractTypes(AType subjectType, set[str] consNames, set[AType] patternTypes){
-    desiredPatternTypes = { unset(s, "alabel") | /AType s := patternTypes};
-    desiredSubjectTypes = { unset(s, "alabel") | /AType s := subjectType};
-    desiredTypes = desiredSubjectTypes + desiredPatternTypes;
-
-    //println("desiredTypes:"); iprintln(desiredTypes);
-
-    if(any(t <- desiredTypes, isSyntaxType(t) || /*isLexicalAType(t) ||*/ asubtype(t, treeType))){
-      // We just give up when abstract and concrete symbols occur together
-      //println("descend_into (abstract) [1]: {value()}");
-       return <{avalue()}, {}>;
-    }
-
-    prunedReachableTypes = reachableTypes ;
-    if(avalue() notin desiredSubjectTypes){
-        // if specific subject types are given, the reachability relation can be further pruned
-        //println("reachableTypes[desiredSubjectTypes]:");
-        //iprintln(reachableTypes[desiredSubjectTypes]);
-        //prunedReachableTypes = reachableTypes[desiredSubjectTypes];
-        prunedReachableTypes = rangeR(reachableTypes,reachableTypes[desiredSubjectTypes]);
-        //println("removed from reachableTypes:"); //[<size(reachableTypes - prunedReachableTypes)>]");
-        //for(x <- reachableTypes - prunedReachableTypes){println("\t<x>");}
-    }
-
-    //println("prunedReachableTypes: "); /*[<size(prunedReachableTypes)>]"); */for(x <- prunedReachableTypes){println("\t<x>");}
-    descend_into = desiredTypes;
-
-    domPrunedReachableTypes = domain(prunedReachableTypes);
-    for(<AType from, AType to> <- prunedReachableTypes){
-    //println("\<<from>, <to>\>");
-        if(to in domPrunedReachableTypes){     // TODO || here was the cause
-            descend_into += {from, to};
-        } else if(any(AType t <- domPrunedReachableTypes, asubtype(t, to))){
-            descend_into += {from, to};
-        } else if(c:acons(AType \adtsym, list[AType] _, list[Keyword] _) := from  && // TODO: check
-                            (\adtsym in patternTypes || c.alabel in consNames)){
-                  descend_into += {from, to};
-        } else if(c:acons(AType \adtsym, list[AType] _, list[Keyword] _) := to  &&
-                            (\adtsym in patternTypes || c.alabel in consNames)){
-                  descend_into += {from, to};
-        } else if(/AType s := to && s in domPrunedReachableTypes){
-                descend_into += {from, to};
-        }
-
-    }
-    if(avalue() in descend_into || size(descend_into) > 50){
-        //println("replace by value, descend_into [<size(descend_into)>]:"); for(elm <- descend_into){println("\t<elm>");};
-      descend_into = {avalue()};
-    }
-    tuples = { atuple(symbols) | arel(symbols) <- descend_into } + { atuple(symbols) | alrel(symbols) <- descend_into };
-    // TODO: the above replaces the code below due to compiler issue:
-    //tuples = { atuple(symbols) | sym <- descend_into, arel(symbols) := sym || alrel(symbols) := sym };
-
-    descend_into += tuples;
-    descend_into = {sym | sym <- descend_into/*, alabel(_,_) !:= sym*/ };
-    //println("descend_into (abstract):"); // [<size(descend_into)>]:");
-    //for(elm <- descend_into){println("\t<elm>");};
-
-    return <descend_into, {}>;
+    return { unset(t, "alabel") | t <- patternTypes };
 }
 
 set [AProduction] addAlts(AProduction alts){
@@ -1057,7 +1064,7 @@ AProduction instantiate(list[AType] formals, list[AType] actuals, AProduction p)
 
 // Extract the reachable concrete types
 
-tuple[set[AType], set[AProduction]] getReachableConcreteTypes(AType subjectType, set[str] _consNames, set[AType] patternTypes){
+tuple[set[AType], set[AProduction]] getReachableConcreteTypes(AType subjectType, set[AType] patternTypes){
     set[AType] desiredPatternTypes = { unset(s, "alabel")  | /AType s := patternTypes};
     set[AType] desiredSubjectTypes = { unset(s, "alabel")  | /AType s := subjectType};
     set[AType] desiredTypes = desiredPatternTypes + desiredSubjectTypes;

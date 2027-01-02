@@ -1,5 +1,7 @@
 module lang::rascal::tests::functionality::PatternDescendant
 
+import List;
+
 data F = f(F left, F right) | g(int N);
 
 // descendant1
@@ -29,6 +31,34 @@ test bool descendant7b() = /!4 := [1,2,3,2];
 test bool descendant7c() = /!4 !:= [1,2,3,4];
 @ignoreInterpreter{TBD}
 test bool descendant7d() = !/!4 := [1,2,3,4];
+
+// `/!P := e` holds when no descendant of e matches P, i.e., it is equivalent to `!(/P := e)`.
+// (The interpreter uses a different semantics: some descendant of e, including e itself, does not match P.)
+
+test bool descendantAnti1() = /!4 := [1,2,3,2];
+@ignoreInterpreter{TBD}
+test bool descendantAnti2() = !(/!4 := [1,2,3,4]);
+@ignoreInterpreter{TBD}
+test bool descendantAnti3() = /!4 !:= [1,2,3,4];
+@ignoreInterpreter{TBD}
+test bool descendantAnti4() = !/!4 := [1,2,3,4];
+@ignoreInterpreter{TBD}
+test bool descendantAnti5() = !(/!4 := [4,1]);
+@ignoreInterpreter{TBD}
+test bool descendantAnti6() = !(/!4 := [1,4]);
+@ignoreInterpreter{TBD}
+test bool descendantAnti7() = !(/!4 := [4]);
+test bool descendantAnti8() = /!4 := [];
+@ignoreInterpreter{TBD}
+test bool descendantAnti9() = !(/!g(4) := f(g(1), f(g(2), g(4))));
+test bool descendantAnti10() = /!g(4) := f(g(1), f(g(2), g(3)));
+test bool descendantAnti11() { n = 0; if(/!4 := [1,2,3]) n += 1; return n == 1; }
+@ignoreInterpreter{TBD}
+test bool descendantAnti12() { n = 0; if(/!4 := [1,4,3]) n += 1; else n += 10; return n == 10; }
+@ignoreInterpreter{TBD}
+test bool descendantAnti13() = [ l | l <- [[1],[4],[2,3],[3,4]], /!4 := l ] == [[1],[2,3]];
+test bool descendantAnti14() = /!4 := [1,2] && /int x := [5] && x == 5;
+test bool descendantAnti15() = /[*_, !4] := [[4], [1]];
 
 test bool descendant10() = /int N := (1 : 10) && (N == 1 || N == 10);
     
@@ -157,3 +187,9 @@ test bool descendant66() {
 	return [ v | /v:<value _, int _> <- <<<1,2>,<3,4>>,0> ] == [<1,2>, <3,4>];
 }
 
+// All matches of a pattern inside a descendant pattern are tried
+
+test bool descendantAllMatches1() = [size(x) | /[*int x, *int _] := [1,2], size(x) > 0] == [1,2];
+test bool descendantAllMatches2() = (0 | it + 1 | /[*int x, *int _] := [1,2], size(x) > 0) == 2;
+test bool descendantAllMatches3() { int n = 0; if(/[*int _, *int _] := [1,2]) { n += 1; fail; } return n == 3; }
+test bool descendantAllMatches4() { int n = 0; for(/[*int x, *int _] := [1,2]) { if(size(x) == 0) continue; n += 1; } return n == 2; }

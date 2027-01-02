@@ -468,8 +468,9 @@ private str atype2IValue1(AType::\seq(list[AType] symbols) , map[AType, set[ATyp
 private str atype2IValue1(AType::\start(AType symbol, _), map[AType, set[AType]] defs)
     = "$RVF.constructor(RascalValueFactory.Symbol_Start, <atype2IValue(symbol, defs)>)";   
 
-//private str atype2IValue1(AType::\conditional(AType symbol, set[ACondition] conditions), map[AType, set[AType]] defs)
-//    = "$conditional(<atype2IValue(symbol, defs)>, <cond2IValue(conditions, defs)>)";   
+// Conditions restrict parsing, but play no role when comparing types
+private str atype2IValue1(AType::\conditional(AType symbol, set[ACondition] _), map[AType, set[AType]] defs)
+    = atype2IValue(symbol, defs);
     
 // ---- Condition ------------------------------------------------------------
 

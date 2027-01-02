@@ -199,7 +199,9 @@ set[str] javaKeywords = {
     
 
 str asJavaName(str fname, bool completeId = true){
-    res = completeId && fname in javaKeywords ? "$<fname>" : replaceAll(replaceAll(fname, "-", "_"), "\\", "");
+    // Remove Rascal escapes first, so that `\module` and `module` get the same Java name
+    fname = replaceAll(fname, "\\", "");
+    res = completeId && fname in javaKeywords ? "$<fname>" : replaceAll(fname, "-", "_");
     return res == "_" ? "$_" : res; //single _ not allowed since Java9
 }
 

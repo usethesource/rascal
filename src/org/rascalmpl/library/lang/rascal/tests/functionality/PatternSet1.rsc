@@ -638,11 +638,9 @@ test bool matchSetSpliceVars2() = {1, * int S, 4, 5}:= {1, 2, 3, 4, 5} && S == {
 test bool matchSetSpliceVars3() = {1, *_, 4, 5} := {1, 2, 3, 4, 5};
 test bool matchSetSpliceVars4() = {1, * int _, 4, 5} := {1, 2, 3, 4, 5};
 
-@ignoreCompiler{To be investigated}
 test bool matchSetSpliceVarInOr() 
         = {1,2,3} == (({*int x} := {1,2,3} || {*int x} := {10,20,30}) ? x : {});
 
-@ignoreCompiler{To be investigated}
 test bool matchTypedSetVarInOr() =
     1 == (({int x: 1} := {1} || {int x: 10} := {10}) ? x : -1);
     
@@ -674,7 +672,6 @@ test bool matchSetLists5() = {[a, a], *c} := {[1, 2], [3, 3]};
 test bool matchSetLists6() = {[int a, a], *c} := {[1, 2], [3, 3]};
 test bool matchSetLists7() = {[int a, int b], [b, b], *c} := {[1, 2], [2, 2], [3, 4]};
 
-@ignoreCompiler{To be investigated}
 test bool matchSetLists8() {
     if({[1, int n, 3]} := {[1, 2, 3]} && n == -2){
         return false;
@@ -730,3 +727,22 @@ test bool setNamedElem3() = {_n:d(2)} !:= {d(1)};
 test bool setTypeNamedElem1() = {D n:d(1)} := {d(1)} && n == d(1);
 test bool setTypeNamedElem2() = {D _:d(1)} := {d(1)};
 test bool setTypetNamedElem3() = {D _n:d(2)} !:= {d(1)};
+
+// Subjects of type value that are not a set
+
+data ValueInSet = valueInSet(value v);
+
+value valueInt() = 3;
+value valueList() = [1,2,3];
+value valueSet() = {1,2,3};
+value valueStr() = "a";
+
+test bool matchSetValue1() = !({*_} := valueInt());
+test bool matchSetValue2() = !({*int _, 3} := valueStr());
+test bool matchSetValue3() = !({int _, *_} := valueList());
+test bool matchSetValue4() = {*int x, 3} := valueSet() && x == {1,2};
+test bool matchSetValue5() = !({{*_}, _} := {valueInt(), valueList()});
+test bool matchSetValue6() = {{1, *_}, _} := {valueSet(), valueInt()};
+test bool matchSetValue7() = { x | {int x} <- [1, [2], {3}, {4}] } == {3,4};
+test bool matchSetValue8() { set[int] x = {1}; return !({*x, 2} := valueInt()) && {*x, 2, 3} := valueSet(); }
+test bool matchSetValue9() = !(valueInSet({int _}) := valueInSet(3)) && valueInSet({int _}) := valueInSet({3});

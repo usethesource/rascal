@@ -236,3 +236,19 @@ test bool testListIfUndefinedKeyIssue1713() {
   return tableSet == ("testkey":[1]);
 }
 
+// testChained: the value of an assignment is assigned again
+
+data Chained = chained(int n, list[int] elems = []);
+
+test bool testChained1() { x = y = 3; return x == 3 && y == 3; }
+test bool testChained2() { x = 1; x = y = 3; return x == 3 && y == 3; }
+test bool testChained3() { y = 1; x = y = 3; return x == 3 && y == 3; }
+test bool testChained4() { c = chained(1); c.n = x = 3; return c == chained(3) && x == 3; }
+test bool testChained5() { c = chained(1); x = 1; c.n = x = 3; return c == chained(3) && x == 3; }
+test bool testChained6() { c = chained(1); c.elems = x = [1, 2]; return c.elems == [1, 2] && x == [1, 2]; }
+test bool testChained7() { L = [0, 1, 2]; L[1] = x = 10; return L == [0, 10, 2] && x == 10; }
+test bool testChained8() { M = (1 : 10); M[2] = x = 20; return M == (1 : 10, 2 : 20) && x == 20; }
+test bool testChained9() { T = <1, "a">; T[0] = x = 2; return T == <2, "a"> && x == 2; }
+test bool testChained10() { n = 1; n += x = 3; return n == 4 && x == 3; }
+test bool testChained11() { c = chained(1); c.n = x = y = 3; return c == chained(3) && x == 3 && y == 3; }
+test bool testChained12() { c = chained(1); c.n = x = (any(int i <- [1, 2], i > 1) ? 5 : 6); return c.n == 5 && x == 5; }

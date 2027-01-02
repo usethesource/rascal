@@ -278,3 +278,9 @@ test bool testToString8() = toString(3.14) == "3.14";
 test bool testToString9() = toString(4r8) == "1r2";
   
   
+
+
+// primes
+
+test bool primes1() = primes(30) == [2,3,5,7,11,13,17,19,23,29];
+test bool primes2() = primes(2) == [] && primes(5) == [2,3];

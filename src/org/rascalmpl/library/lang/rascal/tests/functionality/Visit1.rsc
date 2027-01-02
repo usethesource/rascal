@@ -858,3 +858,275 @@ test bool nestedEmptyStringVisit2() {
 
   return result == ["", "1", "2", ["", "1", "2"]];
 }
+
+// Visit the elements of containers in constructors, tuples and other containers
+
+data Cont = contInts(list[int] l, int i)
+          | contStrs(set[str] s, Cont c)
+          | contNums(list[num] ns, node nd, map[num,set[num]] m)
+          | contTups(list[tuple[num,num]] ts)
+          | contKw(int i, list[int] kl = []);
+data ContPar[&P] = contPar(list[&P] ps, &P p);
+data ContCommon(list[int] common = []) = contCommon(int i);
+
+test bool visitContainer1() { n = 0; visit(contInts([1,2],1)) { case int _: n += 1; } return n == 3; }
+test bool visitContainer2() { n = 0; visit(contInts([1,2],1)) { case contInts([*int _,*int _],_): n += 100; case int _: n += 1; } return n == 103; }
+test bool visitContainer3() { n = 0; visit(contInts([1,2],1)) { case contInts(_,_): n += 100; case 1: n += 1; } return n == 102; }
+test bool visitContainer4() { n = 0; visit(contStrs({"a","b"}, contInts([1],2))) { case str _: n += 1; case int _: n += 10; } return n == 22; }
+test bool visitContainer5() { n = 0; visit(contNums([2,3.5],"f"(4,[5]),(6:{7,8}))) { case int _: n += 1; } return n == 6; }
+test bool visitContainer6() { n = 0; visit(contNums([2,3.5],"f"(4,[5]),(6:{7,8}))) { case num _: n += 1; } return n == 7; }
+test bool visitContainer7() { n = 0; visit(contTups([<1,2>,<3,4>])) { case num _: n += 1; } return n == 4; }
+test bool visitContainer8() { n = 0; visit(contKw(1,kl=[2,3])) { case int _: n += 1; } return n == 3; }
+test bool visitContainer9() { n = 0; visit(contPar([contInts([1],2)], contInts([],3))) { case int _: n += 1; } return n == 3; }
+test bool visitContainer10() { n = 0; visit(contCommon(1,common=[2,3])) { case int _: n += 1; } return n == 3; }
+test bool visitContainer11() { n = 0; visit([[1],[2,3]]) { case int _: n += 1; } return n == 3; }
+test bool visitContainer12() { n = 0; visit([[1],[2,3]]) { case list[int] _: n += 1; } return n == 2; }
+test bool visitContainer13() { list[num] l = [1,2]; n = 0; visit(l) { case num _: n += 1; } return n == 2; }
+test bool visitContainer14() = visit(contInts([1,2],1)) { case int x => x + 1 } == contInts([2,3],2);
+test bool visitContainer15() = innermost visit(contInts([1,2],3)) { case int x => x + 1 when x < 5 } == contInts([5,5],5);
+test bool visitContainer16() { n = 0; visit(contInts([1,2],1)) { case str _: n += 1; } return n == 0; }
+
+test bool descendantInContainer1() = { x | /int x := contInts([1,2],3) } == {1,2,3};
+test bool descendantInContainer2() = { x | /int x := <[1],{2},(3:4)> } == {1,2,3,4};
+test bool descendantInContainer3() = /2 := contInts([1,2],1) && !(/3 := contInts([1,2],1));
+test bool descendantInContainer4() = [ x | /list[str] x := [[1],[]] ] == [[]];
+
+test bool visitContainer17() { n = 0; visit([[1],[]]) { case list[str] _: n += 1; } return n == 1; } // [] is also a list[str]
+test bool visitContainer18() { n = 0; visit(contTups([<1,1>,<2.5,2>])) { case tuple[int,num] _: n += 1; } return n == 1; }
+test bool visitContainer19() { n = 0; visit([1,contInts([],2)]) { case contInts(_,_): n += 1; } return n == 1; }
+
+// The code after a visit is executed, also when a case or the default always exits
+
+test bool afterVisitDefaultThrow1() {
+    n = 0;
+    visit(1) { case 1: n += 1; default: throw "unexpected"; }
+    n += 10;
+    return n == 11;
+}
+
+test bool afterVisitDefaultThrow2() {
+    n = 0;
+    void f() { visit([1,1]) { case 1: n += 1; case [*_]: n += 5; default: throw "unexpected"; } n += 10; }
+    f();
+    return n == 17;
+}
+
+test bool afterVisitDefaultThrow3() {
+    n = 0;
+    for(int i <- [1,2,3]) { visit(i) { case int _: n += 1; default: throw "unexpected"; } n += 10; }
+    return n == 33;
+}
+
+test bool afterVisitDefaultThrow4() {
+    n = 0;
+    try { throw 1; } catch int i: { visit(i) { case 1: ; default: throw "unexpected"; } n += 1; }
+    return n == 1;
+}
+
+int afterVisitReturn(int x) { visit(x) { case 1: ; default: return 7; } return 3; }
+
+test bool afterVisitDefaultReturn1() = afterVisitReturn(1) == 3;
+test bool afterVisitDefaultReturn2() = afterVisitReturn(2) == 7;
+
+test bool afterVisitInsert() {
+    n = 0;
+    visit(5) { case int _: insert 3; }
+    n += 10;
+    return n == 10;
+}
+
+// A visit at the end of a then part does not try the next match of the conditions
+
+test bool visitAtEndOfThen1() {
+    n = 0;
+    if([*_, int i, *_] := [1,2,3], i > 0) { visit(i) { case int j: n += j; } }
+    return n == 1;
+}
+
+test bool visitAtEndOfThen2() {
+    n = 0;
+    if([*_, int i, *_] := [1,2,3], i > 0) { visit(i) { case 1: n += 1; default: throw "unexpected"; } }
+    return n == 1;
+}
+
+// Functions that end in a visit that always returns or throws
+
+int visitReturns1(value v) { visit(v) { case int _: return 1; default: return 2; } }
+test bool visitAlwaysReturns1() = visitReturns1(1) == 1 && visitReturns1("a") == 2 && visitReturns1([1]) == 1 && visitReturns1([]) == 2;
+
+int visitReturns2(value v) { top-down visit(v) { case [int x]: return x; case int _: throw "expected"; default: return 2; } }
+test bool visitAlwaysReturns2() = visitReturns2([5]) == 5 && visitReturns2([]) == 2;
+
+int visitReturns3(value v) { visit(v) { default: throw "expected"; } }
+test bool visitAlwaysReturns3() { try { visitReturns3(1); } catch "expected": return true; return false; }
+
+int visitReturns4(value v) { visit(v) { case 1: fail; default: return 2; } }
+test bool visitAlwaysReturns4() = visitReturns4(1) == 2 && visitReturns4(3) == 2;
+
+int visitReturns5(str s) { visit(s) { case /b/: return 1; default: return 2; } }
+test bool visitAlwaysReturns5() = visitReturns5("b") == 1 && visitReturns5("a") == 2;
+
+int visitReturns6([*_, int i, *_]) { visit(i) { case 1: return 1; default: return 2; } }
+default int visitReturns6(value _) = 9;
+test bool visitAlwaysReturns6() = visitReturns6([1]) == 1 && visitReturns6([3]) == 2 && visitReturns6([]) == 9;
+
+int visitReturnsInThen(bool b, value v) { if(b) { visit(v) { case int _: return 1; default: return 2; } } else { return 3; } }
+test bool visitAlwaysReturnsInThen() = visitReturnsInThen(true, 1) == 1 && visitReturnsInThen(true, "a") == 2 && visitReturnsInThen(false, 1) == 3;
+
+int visitReturnsInElse(bool b, value v) { if(b) { return 3; } else visit(v) { case int _: return 1; default: return 2; } }
+test bool visitAlwaysReturnsInElse() = visitReturnsInElse(false, 1) == 1 && visitReturnsInElse(false, "a") == 2 && visitReturnsInElse(true, 1) == 3;
+
+int visitReturnsInIf(list[int] l) { if([*_, int i, *_] := l, i > 1) { visit(i) { case 2: return 20; default: return i; } } return 0; }
+test bool visitAlwaysReturnsInIf() = visitReturnsInIf([1,2,3]) == 20 && visitReturnsInIf([1,3,2]) == 3 && visitReturnsInIf([1]) == 0;
+
+int visitReturnsInSwitch(value v) { switch(v) { case int i: visit(v) { default: return i; } default: return 0; } }
+test bool visitAlwaysReturnsInSwitch() = visitReturnsInSwitch(4) == 4 && visitReturnsInSwitch("a") == 0;
+
+int visitReturnsInLoop(value v) { for(_ <- [1,2]) { visit(v) { case int _: return 1; default: return 2; } } return 0; }
+test bool visitAlwaysReturnsInLoop() = visitReturnsInLoop(1) == 1 && visitReturnsInLoop("a") == 2;
+
+int visitReturnsInTry(value v) { try { visit(v) { case int _: return 1; default: throw "expected"; } } catch "expected": return 8; }
+test bool visitAlwaysReturnsInTry() = visitReturnsInTry(1) == 1 && visitReturnsInTry("a") == 8;
+
+int visitReturnsInClosure(value v) { int() f = int() { visit(v) { case int _: return 1; default: return 2; } }; return f() + 10; }
+test bool visitAlwaysReturnsInClosure() = visitReturnsInClosure(1) == 11 && visitReturnsInClosure("a") == 12;
+
+@memo int visitReturnsWithMemo(value v) { visit(v) { case int _: return 1; default: return 2; } }
+test bool visitAlwaysReturnsWithMemo() = visitReturnsWithMemo(1) == 1 && visitReturnsWithMemo("a") == 2 && visitReturnsWithMemo(1) == 1;
+
+// Return without value from a visit
+
+test bool visitVoidReturn1() {
+    n = 0;
+    void f(value v) { visit(v) { case 1: { n += 1; return; } } n += 10; }
+    f([1,1]);
+    f([2]);
+    return n == 11;
+}
+
+test bool visitVoidReturn2() {
+    n = 0;
+    void f() { visit([1,1]) { case int _: { n += 1; return; } default: return; } }
+    f();
+    return n == 1;
+}
+
+// Nested visits
+
+int nestedVisit1(value v) { visit(v) { case int i: visit(i) { case 1: return 1; default: return 5; } default: return 2; } }
+test bool nestedVisitReturn1() = nestedVisit1(1) == 1 && nestedVisit1(3) == 5 && nestedVisit1("a") == 2;
+
+int nestedVisit2(value v) { visit(v) { case list[int] l: visit(l) { case 3: return 3; } } return 0; }
+test bool nestedVisitReturn2() = nestedVisit2([[1,2],[3]]) == 3 && nestedVisit2([[1]]) == 0;
+
+test bool nestedVisitCount() { n = 0; visit([[1,2],[3]]) { case list[int] l: visit(l) { case int i: n += i; } case int _: n += 100; } return n == 306; }
+
+test bool nestedVisitReplace1() = visit([1,2]) { case list[int] l => visit(l) { case int i => i + 1 } } == [2,3];
+
+test bool nestedVisitReplace2() = visit([1,2]) { case int i => i * 2 case list[int] l => visit(l) { case int i => i + 1 } } == [3,5];
+
+test bool nestedVisitInsert() = visit(<1,"a">) { case int i: { x = visit(<i,i>) { case int j: insert j + 1; }; insert x[0] + x[1]; } } == <4,"a">;
+
+test bool nestedVisitInsertAfter() = visit([1]) { case int i: { visit([i]) { case int j => j + 1 } insert 7; } } == [7];
+
+test bool nestedVisitInsertInner() = visit([1]) { case int i: { visit([i]) { case int j => j + 1 } } } == [1];
+
+test bool nestedVisitInSubject() = visit(visit([1,2]) { case int i => i + 1 }) { case int i => i * 2 } == [4,6];
+
+test bool nestedVisitThree() = visit([[[1]]]) { case list[list[int]] a => visit(a) { case list[int] b => visit(b) { case int i => i + 1 } } } == [[[2]]];
+
+test bool nestedVisitSiblings() { n = 0; visit([1]) { case int i: { visit([i]) { case 1: n += 1; } visit([i,i]) { case 1: n += 10; } } } return n == 21; }
+
+test bool nestedVisitInDefault() { n = 0; visit("a") { case int _: ; default: visit([1,2]) { case int i: n += i; } } return n == 3; }
+
+test bool nestedVisitString1() = visit("abc") { case /b/ => visit("x") { case /x/ => "yy" } } == "ayyc";
+
+test bool nestedVisitString2() = visit(["abc"]) { case str s => visit(s) { case /b/ => "<visit("q") { case "q" => "r" }>" } } == ["arc"];
+
+test bool nestedVisitCondition() = visit([1,2]) { case int i => i + 1 when [2] := visit([i]) { case 1 => 2 } } == [2,3];
+
+test bool nestedVisitFail() { n = 0; visit([1]) { case int i: { visit([i]) { case 1: n += 1; } fail; } case value _: n += 10; } return n == 21; }
+
+test bool nestedVisitBreak() = top-down-break visit([[1],[2]]) { case [1] => visit([1]) { case 1 => 5 } case int i => i + 1 } == [[5],[3]];
+
+void nestedVisitVoid(value v) { visit(v) { case int i: visit([i]) { case 1: return; } } throw "no"; }
+test bool nestedVisitVoidReturn() { nestedVisitVoid([2,1]); try { nestedVisitVoid([2]); } catch "no": return true; return false; }
+
+int nestedVisitLabel(value v) { r = 0; visit(v) { case int i: { inner: visit([i]) { case int j: r += j; } } } return r; }
+test bool nestedVisitLabels() = nestedVisitLabel([1,2]) == 3;
+
+test bool nestedVisitInComprehension() = visit([1,2]) { case int i => (0 | it + j | j <- visit([i,i]) { case int k => k + 1 }) } == [4,6];
+
+// Code after a visit that contains both insert and return
+
+int visitInsertThenReturn1(value v) { visit(v) { case int _: insert 3; default: return 2; } return 4; }
+test bool afterVisitInsertOrReturn1() = visitInsertThenReturn1(1) == 4 && visitInsertThenReturn1("a") == 2;
+
+int visitInsertThenReturn2(value v) { visit(v) { case int i: if(i > 1) insert 3; else return 1; default: return 2; } return 4; }
+test bool afterVisitInsertOrReturn2() = visitInsertThenReturn2(1) == 1 && visitInsertThenReturn2(2) == 4 && visitInsertThenReturn2("a") == 2;
+
+int visitInsertThenReturn3(value v) { visit(v) { case int i: { visit([i]) { case int j: insert j + 1; } return 3; } default: return 2; } }
+test bool nestedVisitInsertThenReturn() = visitInsertThenReturn3(1) == 3 && visitInsertThenReturn3("a") == 2;
+
+int visitInsertThenReturn4(value v) { visit(v) { case int i: visit([i]) { case int j: insert j + 1; default: return 5; } default: return 2; } return 4; }
+test bool nestedVisitInsertOrReturn() = visitInsertThenReturn4(1) == 5 && visitInsertThenReturn4("a") == 2;
+
+int visitInsertThenReturn5(value v) { int() closure = int() { visit(v) { case int _: insert 3; default: return 2; } return 4; }; return closure(); }
+test bool afterVisitInsertInClosure() = visitInsertThenReturn5(1) == 4 && visitInsertThenReturn5("a") == 2;
+
+int visitInsertThenReturn6(value v) { int() closure = int() { visit(v) { case int i: { visit([i]) { case int j: insert j + 1; } return 3; } default: return 2; } }; return closure(); }
+test bool nestedVisitInsertInClosure() = visitInsertThenReturn6(1) == 3 && visitInsertThenReturn6("a") == 2;
+
+// A fail in the default of a visit only leaves the default
+
+int visitDefaultFails1(value v) { n = 0; visit(v) { case 1: n += 1; default: fail; } return n; }
+test bool visitDefaultFail1() = visitDefaultFails1(1) == 1;
+
+test bool visitDefaultFail2() = visitDefaultFails1(2) == 0;
+
+test bool visitDefaultFail3() = visitDefaultFails1([1,2,1]) == 2;
+
+test bool visitDefaultFail4() { n = 0; void f(value v) { visit(v) { case 1: n += 1; default: fail; } n += 10; } f([2,1]); return n == 11; }
+
+test bool visitDefaultFail5() = visit([1,2,<3,1>]) { case 1 => 7 default: fail; } == [7,2,<3,7>];
+
+test bool visitDefaultFail6() { n = 0; if([*_, int i, *_] := [1,2,3], i > 1) { visit([i]) { case 1: ; default: fail; } n += i; } return n == 2; }
+
+test bool visitDefaultFail7() { n = 0; visit([1,2,3]) { case 9: ; default: { n += 1; fail; } } return n == 4; }
+
+int visitDefaultFails8(value v) { visit(v) { case 1: ; case int i: { if(i > 5) fail; else return 3; } default: fail; } return 4; }
+test bool visitDefaultFail8() = visitDefaultFails8(2) == 3 && visitDefaultFails8(7) == 3 && visitDefaultFails8([1]) == 4;
+
+int visitDefaultFails9(value v) { visit(v) { case 1: ; default: if(int i := v) fail; else return 8; } return 4; }
+test bool visitDefaultFail9() = visitDefaultFails9(2) == 8;
+test bool visitDefaultFail9b() = visitDefaultFails9("a") == 8;
+
+test bool visitDefaultFail10() { n = 0; visit(3) { case 1: ; default: switch(1) { case 2: ; default: fail; } } n += 1; return n == 1; }
+
+test bool visitDefaultFail11() { n = 0; for(int i <- [1,2]) { visit(i) { case 1: ; default: fail; } n += i; } return n == 3; }
+
+test bool visitDefaultFail12() = top-down-break visit([[1],2]) { case [1] => [5] case 2 => 6 default: fail; } == [[5],6];
+
+int visitDefaultFailsOrReturns1(value v) { visit(v) { case int _: return 1; default: fail; } return 3; }
+test bool visitDefaultFailOrReturn1() = visitDefaultFailsOrReturns1(1) == 1 && visitDefaultFailsOrReturns1("a") == 3 && visitDefaultFailsOrReturns1(["a",1]) == 1;
+
+int visitDefaultFailsOrReturns2(value v) { visit(v) { case int _: return 1; default: if(str _ := v) return 2; else fail; } return 3; }
+test bool visitDefaultFailOrReturn2() = visitDefaultFailsOrReturns2(1) == 1 && visitDefaultFailsOrReturns2("a") == 2 && visitDefaultFailsOrReturns2(1.5) == 3;
+
+int visitDefaultFailsOrReturns3(value v) { visit(v) { case int _: return 1; default: { if(str _ := v) fail; return 2; } } }
+test bool visitDefaultFailOrReturn3() = visitDefaultFailsOrReturns3(1) == 1 && visitDefaultFailsOrReturns3("a") == 2;
+
+int visitDefaultFailsOrReturns4(value v) { visit(v) { case int _: return 1; default: { n = 1; fail; } } return 3; }
+test bool visitDefaultFailOrReturn4() = visitDefaultFailsOrReturns4(1) == 1 && visitDefaultFailsOrReturns4("a") == 3;
+
+int visitDefaultFailsOrReturns5(value v) { visit(v) { case int _: return 1; default: try { throw 5; } catch: fail; } return 3; }
+test bool visitDefaultFailOrReturn5() = visitDefaultFailsOrReturns5(1) == 1 && visitDefaultFailsOrReturns5("a") == 3;
+
+int visitDefaultFailsOrReturns6(value v) { visit(v) { case int _: return 1; default: switch(v) { case str _: return 2; default: fail; } } return 3; }
+test bool visitDefaultFailOrReturn6() = visitDefaultFailsOrReturns6(1) == 1 && visitDefaultFailsOrReturns6("a") == 2 && visitDefaultFailsOrReturns6(1.5) == 3;
+
+int visitDefaultFailsOrReturns7(value v) { visit(v) { case list[int] l: { visit(l) { case int i: return i; default: fail; } return 5; } default: return 2; } }
+test bool visitDefaultFailOrReturn7() = visitDefaultFailsOrReturns7([]) == 5 && visitDefaultFailsOrReturns7([4]) == 2 && visitDefaultFailsOrReturns7("a") == 2;
+
+int visitDefaultFailsOrReturns8(value v) { int() g = int() { visit(v) { case int _: return 1; default: fail; } return 3; }; return g(); }
+test bool visitDefaultFailOrReturn8() = visitDefaultFailsOrReturns8(1) == 1 && visitDefaultFailsOrReturns8("a") == 3;

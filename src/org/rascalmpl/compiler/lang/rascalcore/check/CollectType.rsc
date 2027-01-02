@@ -881,7 +881,13 @@ void collect(current: (TypeVar) `& <Name n> \<: <Type tp>`, Collector c){
         } else {
             c.calculate("type parameter with bound, 2", n, [tp], AType(Solver s){ return  aparameter(prettyPrintName(n), s.getType(tp), closed=true); });
         }
-        c.fact(current, tp);
+        // The value of a reified type expression is the type itself, so there the type parameter should be preserved.
+        // In other cases a bounded type parameter in a function body is treated as its bound.
+        if(insideReifiedType(c)){
+            c.fact(current, n);
+        } else {
+            c.fact(current, tp);
+        }
      }
 
     collect(tp, c);

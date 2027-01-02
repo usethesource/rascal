@@ -157,6 +157,9 @@ tuple[JCode, JCode, JCode, list[value]] muRascal2Java(MuModule m, TModel tm, map
                         'final <asQualifiedClassName(class)> <asBaseClassName(class)>; // TODO: asBaseClassName will generate name collisions if there are more of the same name in different packages
                         '<}>";
     
+    // The constructor of a library class may look up types and constructors of this module in $TS,
+    // therefore library_inits should come after constant_inits (that declares them) and before
+    // module_var_inits (that may call library functions).
     library_inits     = "<for(class <- jg.getImportedLibraries()){>
                         '<asBaseClassName(class)> = $initLibrary(\"<asQualifiedClassName(class)>\"); 
                         '<}>";
@@ -197,10 +200,10 @@ tuple[JCode, JCode, JCode, list[value]] muRascal2Java(MuModule m, TModel tm, map
                       
                         '   <for(imp <- imports+extends){>
                         '   $TS.importStore(<module2field(imp)>.$TS);<}>
-                        '   <library_inits>
                         '   <if(isEmpty(constants)){>expectNoConstantsFile(this.getClass(), \"<constantsFile>\");<} else {>
                         '   $constants = readBinaryConstantsFile(this.getClass(), \"<constantsFile>\", <size(constants)>, \"<md5Hash(constants)>\");<}>
                         '   <constant_inits>
+                        '   <library_inits>
                         '   <module_var_inits>
                         '   <constantKwpDefaultsInit>
                         '}";
@@ -218,6 +221,7 @@ tuple[JCode, JCode, JCode, list[value]] muRascal2Java(MuModule m, TModel tm, map
       mainIsVoid     = mainFunction.ftype.ret == avoid();
       hasListStrArgs = [alist(astr())] := mainFunction.ftype.formals;
       hasDefaultArgs = mainFunction.ftype.kwFormals != [];
+      kwTypesAndNames = intercalate(", ", [ "instance.<refType(tp, jg, false)>, \"<unescape(tp.alabel)>\"" | Keyword kw <- mainFunction.ftype.kwFormals, tp := kw.fieldType ]);
     
       main_method = "public static void main(String[] args) {
                     '  long start_time = System.currentTimeMillis();
@@ -229,7 +233,7 @@ tuple[JCode, JCode, JCode, list[value]] muRascal2Java(MuModule m, TModel tm, map
                     '  <}><if (hasListStrArgs) {>
                     '  <if (!mainIsVoid) {>IValue res = <}>instance.<mainName>(java.util.Arrays.stream(args).map(a -\> instance.$RVF.string(a)).collect(instance.$RVF.listWriter()));
                     '  <}><if (hasDefaultArgs) {>
-                    '  <if (!mainIsVoid) {>IValue res = <}>instance.<mainName>($parseCommandlineParameters(\"<baseClassName>\", args, <atype2vtype(atuple(atypeList([kw.fieldType | Keyword kw <- mainFunction.ftype.kwFormals])), jg)>));
+                    '  <if (!mainIsVoid) {>IValue res = <}>instance.<mainName>($parseCommandlineParameters(\"<baseClassName>\", args, instance.$TF.tupleType(<kwTypesAndNames>)));
                     '  <}>
                     '  long end_time = System.currentTimeMillis();
                     '  <if (!mainIsVoid) {>if (res == null) {
@@ -285,7 +289,7 @@ tuple[JCode, JCode, JCode, list[value]] muRascal2Java(MuModule m, TModel tm, map
                         '
                         '<module_imports>
                         '
-                        '@SuppressWarnings({\"unused\",\"unchecked\",\"deprecation\"})
+                        '@SuppressWarnings(\"all\")
                         'public class <baseClassName> 
                         '    extends
                         '        org.rascalmpl.runtime.$RascalModule
@@ -325,7 +329,7 @@ default str newValueRef(str name, AType atype, MuExp exp, JGenie jg)
     = "new ValueRef\<<atype2javatype(atype)>\>(\"<asJavaName(name)>\", <transWithCast(atype,exp,jg)>)";
     
 set[MuExp] filteredExternalRefs(MuFunction fun)
-    = { ev | ev <- fun.externalRefs, !isVarDeclaredInFun(ev, fun) } - toSet(fun.extendedFormalVars);
+    = { ev | ev <- fun.externalRefs, !isVarDeclaredInFun(ev, fun), !isExtendedFormal(ev, fun) };
     
 MuFunction addTransitiveRefs(MuFunction fun){
     usedFunDefs = {};
@@ -383,12 +387,13 @@ tuple[str argTypes, str constantKwpDefaults, str constantKwpDefaultsInit, str no
 
     argTypeList = [];
     refInits = "";
-    formalsUsedAsRef =  {ev | ev <- fun.externalRefs + fun.localRefs, ev in fun.extendedFormalVars};
+    formalsUsedAsRef =  {ev | ev <- fun.externalRefs + fun.localRefs, isExtendedFormal(ev, fun)};
     for(i <- index(fun.formals)){
         formal = fun.formals[i];
         jtype = atype2javatype(fun.ftype.formals[i]);
         vname = varName(fun.formals[i], jg);
-        if(formal in formalsUsedAsRef){
+        if(muVar(str fname, loc ffuid, int fpos, _, _) := formal,
+           any(muVar(fname, ffuid, fpos, _, _) <- formalsUsedAsRef)){
             aux = "$aux_<vname>";
             argTypeList += "<jtype> <aux>";
             refInits += "ValueRef\<<jtype>\> <vname> = <newValueRef(vname, jtype, aux, jg)>;\n";
@@ -407,6 +412,7 @@ tuple[str argTypes, str constantKwpDefaults, str constantKwpDefaultsInit, str no
     externals = "";
   
     if(!isEmpty(kwpDefaults)){
+        translatingKwpDefaults = true;
         kwpActuals = "java.util.Map\<java.lang.String,IValue\> $kwpActuals";
         if(constantDefaults(kwpDefaults)){
             
@@ -422,22 +428,19 @@ tuple[str argTypes, str constantKwpDefaults, str constantKwpDefaultsInit, str no
                 escapedName = asJavaName(name);
                 nonConstantKwpDefaults += "<trans(muConInit(muVar("$kwpDefault_<escapedName>",|global-scope:///|, 10, tp,  keywordFieldId()), defaultExp),jg)>$kwpDefaults.put(\"<escapedName>\", $kwpDefault_<escapedName>);";
             }
-         }   
+         }
+         translatingKwpDefaults = false;
+         // Keyword parameters that are referred to by inner functions are shared with them via a ValueRef
+         for(muVarKwp(str name, loc _, AType tp) <- sort(capturedKwps(fun))){
+            jtype = atype2javatype(tp);
+            nonConstantKwpDefaults += "final ValueRef\<<jtype>\> <asJavaName(name)> = <newValueRef(name, jtype, kwpLookup(name, tp), jg)>;\n";
+         }
     } else if(!isGlobalScope(fun.scopeIn) /*&& !isClosureName(fun.name)*/){
         ;
     }
     
     if(isClosureName(shortName)){
-        ;// usesKwParams = !isEmpty({mvk | / mvk:muVarKwp(_,_,_) := fun.body} - fun.keywordParameterRefs);
-    //     // for(er <-fun.externalRefs){
-    //     //         kwpActuals += ", new ValueRef\<<atype2javatype(atype)>\>( ($kwpActuals.containsKey(\"<unescape(name)>\") ? $kwpActuals.get(\"<unescape(name)>\") : $kwpDefaults.get(\"<unescape(name)>\")))";
-    //     //     }
-    //     // if(!isEmpty(fun.keywordParameterRefs)){
-    //     //     for(kwp <-fun.keywordParameterRefs){
-    //     //         kwpActuals += ", new ValueRef\<<atype2javatype(atype)>\>( ($kwpActuals.containsKey(\"<unescape(name)>\") ? $kwpActuals.get(\"<unescape(name)>\") : $kwpDefaults.get(\"<unescape(name)>\")))";
-    //     //     }
-    //     //     //kwpActuals = "java.util.Map\<java.lang.String,IValue\> $kwpActuals, java.util.Map\<java.lang.String,IValue\> $kwpDefaults";
-    //     }
+        ;
     } else {
         if(!isEmpty(fun.kwpDefaults) && /*!isEmpty(fun.keywordParameterRefs) &&*/ !contains(argTypes, "$kwpActuals")){
             kwpActuals = "java.util.Map\<java.lang.String,IValue\> $kwpActuals";
@@ -447,7 +450,7 @@ tuple[str argTypes, str constantKwpDefaults, str constantKwpDefaultsInit, str no
         externals = intercalate(", ", [ "ValueRef\<<atype2javatype(var.atype)>\> <varName(var, jg)>" 
                                        | var <- sort(fun.externalRefs)
                                        , var.pos? ? var.pos >= 0 : true
-                                       , var notin fun.extendedFormalVars
+                                       , !isExtendedFormal(var, fun)
                                        , !isVarDeclaredInFun(var, fun)
                                       ]);
     }
@@ -484,7 +487,6 @@ str getMemoCache(MuFunction fun)
     = "$memo_<asJavaName(fun.funId)>";
     
 tuple[str constantKwpDefaults, str constantKwpDefaultsInit, JCode jcode] trans(MuFunction fun, JGenie jg){
-    //iprintln(fun); // print function
     
     if(!jg.isContainedIn(fun.src, jg.getModuleLoc())) return <"", "", "">;
     
@@ -551,6 +553,9 @@ JCode trans(muATypeCon(AType t, map[AType, set[AType]] definitions), JGenie jg) 
     return jg.shareReifiedConstant(atype2symbol(t), adefinitions2definitions(definitions));
 } 
                       
+// Keyword parameter defaults are computed before $typeBindings is declared (and before any type parameter is bound)
+bool translatingKwpDefaults = false;
+
 JCode trans(muFun(FUNID uid, AType ftype), JGenie jg){
     nformals = size(ftype.formals);
     sep = nformals > 0 ? "," : "";
@@ -566,17 +571,6 @@ JCode trans(muFun(FUNID uid, AType ftype), JGenie jg){
         // actuals = isEmpty(actuals) ?  "$kwpActuals" : "<actuals>, $kwpActuals";
         actuals = isEmpty(actuals) ?  " Util.kwpMap()" : "<actuals>,  Util.kwpMap()";
     } 
-    // else if(muFunctions[uid]?){
-    //     fun = muFunctions[uid];
-    //     if(isClosureName(fun.name)){
-    //         if(!isEmpty({mvk | mvk:muVarKwp(_,_,_) := fun.body} - fun.externalRefs)){
-    //             actuals = isEmpty(actuals) ?  "$kwpActuals, $kwpDefaults" : "<actuals>, $kwpActuals, $kwpDefaults";
-    //         }
-    //     } else
-    //     if(!isGlobalScope(fun.scopeIn)){
-    //         actuals = isEmpty(actuals) ?  "$kwpActuals" : "<actuals>, $kwpActuals";
-    //     }
-    // }
     
     externalRefs = jg.getExternalRefs(uid);
     ext_actuals = actuals;
@@ -595,7 +589,13 @@ JCode trans(muFun(FUNID uid, AType ftype), JGenie jg){
     
     reta = isVoidAType(ftype.ret) ? "" : "return ";
     retb = isVoidAType(ftype.ret) ? "return null;" : "";
-    res = "<funInstance>((<formals>) -\> { <reta><jg.getAccessor([uid])>(<ext_actuals>);<retb> }, <jg.accessType(ftype)>)";
+    // The type of a closure may contain type parameters of the enclosing function:
+    // instantiate them with the current type bindings (if the enclosing function has them)
+    ftypeCode = jg.accessType(ftype);
+    if(!needs_no_cast && !translatingKwpDefaults && !isEmpty(getTypeParameters(ftype)) && /muTypeParameterMap(_) := jg.getFunction().body){
+        ftypeCode = "<ftypeCode>.instantiate($typeBindings)";
+    }
+    res = "<funInstance>((<formals>) -\> { <reta><jg.getAccessor([uid])>(<ext_actuals>);<retb> }, <ftypeCode>)";
     return res;
 }          
 // ---- muOFun ----------------------------------------------------------------
@@ -612,19 +612,24 @@ JCode trans(muOFun(list[FUNID] funIds, AType ftype), JGenie jg){
     actualsWithCast = ["(<atype2javatype(getFormals(ftype)[i])>)<formals[i]>" | int i <- index(formals)];
     
     fun_kwFormals = [];
-    ext_actuals = [];
+    set[MuExp] allExternalRefs = {};
     for(funId <- funIds){
         if(muFunctions[funId]?){
             fun = muFunctions[funId];
             fun_kwFormals += fun.ftype.kwFormals;
-            if(!isEmpty(fun.externalRefs)){
-                //ext_actuals += [varName(v, jg) | v <- fun.externalRefs]; 
-                ext_actuals += [newValueRef(varName(v, jg), getType(v), v, jg) | v <- fun.externalRefs];
-            }
+            allExternalRefs += { ev | ev <- fun.externalRefs, ev.pos? ? ev.pos >= 0 : true, ev notin fun.formals };
         }
     }
+    // Pass the shared ValueRef itself (not a copy), so that assignments by the inner function are visible
+    // in the enclosing function, as for direct calls (see muOCall)
+    ext_actuals = [];
+    if(!isEmpty(allExternalRefs)){
+        loc scopeIn = muFunctions[[funId | funId <- funIds, muFunctions[funId]?][0]].scopeIn;
+        ext_actuals = [getExternalAsArg(v, scopeIn, jg) | v <- sort(allExternalRefs)];
+    }
     
-    if(!isEmpty(fun_kwFormals)){
+    // The functions may also have been defined in another module
+    if(!isEmpty(fun_kwFormals) || hasKeywordParameters(ftype)){
         // actualsWithCast += ["$kwpActuals"];
         actualsWithCast += ["Util.kwpMap()"];
     }
@@ -680,7 +685,8 @@ str trans(muConstr(AType ctype), JGenie jg){
     funInstance = "new TypedFunctionInstance<nformals>\<<"IValue"><sep><intercalate(",", ["IValue" | _ <- ctype.fields])>\>";
     
     pos_formals = ["$P<i>" | i <- [0..nformals]];
-    return "<funInstance>((<intercalate(", ", pos_formals)>) -\> { return <makeConstructorCall(ctype,  pos_formals, [], jg)>;}, <jg.accessType(ctype)> )";
+   ftype = afunc(ctype.adt, ctype.fields, ctype.kwFields);
+    return "<funInstance>((<intercalate(", ", pos_formals)>) -\> { return <makeConstructorCall(ctype,  pos_formals, [], jg)>;}, <jg.accessType(ftype)> )";
 }
 
 // ---- Tree operations -------------------------------------------------------
@@ -739,13 +745,14 @@ str varName(muVarKwp(str name, loc _, AType _), JGenie _jg){
     return asJavaName(name);
 }
         
-JCode trans(var:muVar(str name, loc fuid, int pos, AType atype, IdRole idRole), JGenie jg){
-    //println("muVar: fuid=<fuid>, functionName: <jg.getFunctionName()>, moduleName: <jg.getModuleName()>");
-    return jg.isRef(var) ? "<varName(var, jg)>.getValue()" 
-                         : ( pos >= 0 ? varName(var, jg)
-                                      : "<fuid == jg.getFunction().funId ? "" : (fuid == jg.getModuleLoc()) ? "" : "<module2field(fuid)>."><varName(var, jg)>"
-                         );
+// The name of a variable, preceded by the field of its module when it is a variable of another module
+str qualifiedVarName(var:muVar(str name, loc fuid, int pos, AType _, IdRole _), JGenie jg){
+    isLocal = pos >= 0 || isWildCard(name) || fuid == jg.getFunction().funId || fuid == jg.getModuleLoc();
+    return isLocal ? varName(var, jg) : "<module2field(fuid)>.<varName(var, jg)>";
 }
+
+JCode trans(var:muVar(str name, loc fuid, int pos, AType atype, IdRole idRole), JGenie jg)
+    = jg.isRef(var) ? "<varName(var, jg)>.getValue()" : qualifiedVarName(var, jg);
 
 // ---- muTmpIValue -----------------------------------------------------------------
 
@@ -836,9 +843,10 @@ JCode trans(muVarInit(var: muTmpNative(str name, loc fuid, NativeKind nkind), Mu
     if(isSameVarModuloRole(v, exp)){
         return "";
     }
-    jtype = atype2javatype(alub(atype, getType(exp)));
+    lubType = alub(atype, getType(exp));
+    jtype = atype2javatype(lubType);
     if(jg.isRef(v)){  
-        return "final ValueRef\<<jtype>\> <varName(v, jg)> = <newValueRef(name, atype, exp, jg)>;\n"; //new ValueRef\<<jtype>\>(<transWithCast(atype,exp,jg)>);\n";
+        return "final ValueRef\<<jtype>\> <varName(v, jg)> = <newValueRef(name, lubType, exp, jg)>;\n"; //new ValueRef\<<jtype>\>(<transWithCast(atype,exp,jg)>);\n";
     }
     return "<jtype> <varName(v, jg)> = (<jtype>)<transWithCast(atype, exp, jg)>;\n";
 }
@@ -907,7 +915,7 @@ JCode trans(muAssign(v:muVar(str name, loc fuid, int pos, AType atype, IdRole id
         }
         return "<varName(v, jg)>.setValue(<transWithCast(atype, exp, jg)>);\n";
     } else {
-        return "<varName(v, jg)> = <transWithCast(atype, exp, jg)>;\n";
+        return "<qualifiedVarName(v, jg)> = <transWithCast(atype, exp, jg)>;\n";
     }
 }
     
@@ -979,10 +987,33 @@ tuple[list[JCode], list[JCode]] getPositionalAndKeywordActuals(consType:acons(AT
     }
 }
 
+// Actuals for a call to a resolver. Variable arguments are passed as a list, except when an alternative without
+// variable arguments may also be called: then the resolver makes that list (see getVarArgsAlternatives in Resolvers).
+list[JCode] getOverloadedActuals(AType ftype, list[MuExp] actuals, JGenie jg){
+    set[AType] types = overloadedAType(rel[loc, IdRole, AType] overloads) := ftype ? overloads<2> : {};
+    nformals = [ size(tp.formals) | tp <- types, isVarArgsFunction(tp) ];
+
+    if(isEmpty(nformals)) return getActuals(getFunctionOrConstructorArgumentTypes(ftype), actuals, jg);
+    if(size(nformals) < size(types)) return getActuals([], actuals, jg);
+
+    formals = [ avalue() | _ <- [1 .. max(nformals)] ] + alist(avalue());
+    return getPositionalAndKeywordActuals(afunc(avalue(), formals, [], varArgs=true), actuals, [], jg)<0>;
+}
+
+// An overloaded type: the function is called via its resolver, therefore handle the actuals in the same way as for a muOFun
+tuple[list[JCode], list[JCode]] getPositionalAndKeywordActuals(ovlType:overloadedAType(rel[loc, IdRole, AType] _), list[MuExp] actuals, lrel[str name, MuExp exp] kwpActuals, JGenie jg){
+    resulting_actuals = getOverloadedActuals(ovlType, actuals, jg);
+
+    if(hasKeywordParameters(ovlType)){
+        return <resulting_actuals, [getKwpActuals(getFunctionOrConstructorKeywords(ovlType), kwpActuals, jg)]>;
+    } else {
+        return <resulting_actuals, []>;
+    }
+}
+
 JCode trans(muOCall(MuExp fun, AType ftype, list[MuExp] largs, lrel[str kwpName, MuExp exp] kwargs, src), JGenie jg){
     // println("muOCall((<fun>, <ftype>, ..., <src>");
-    argTypes =    getFunctionOrConstructorArgumentTypes(ftype);
-    actuals = getActuals(argTypes, largs, jg);
+    actuals = getOverloadedActuals(ftype, largs, jg);
     cst = (getResult(ftype) == avoid()) ? "" : "(<atype2javatype(getResult(ftype))>)";
     if(muOFun(list[FUNID] funIds, AType _) := fun){   
         kwactuals = hasKeywordParameters(ftype) ? getKwpActuals(ftype has kwFields ? ftype.kwFields : getFunctionOrConstructorKeywords(ftype), kwargs, jg) : [];
@@ -1009,7 +1040,7 @@ JCode trans(muOCall(MuExp fun, AType ftype, list[MuExp] largs, lrel[str kwpName,
                             ? (isMainName(fn.name) ? fn.name : "$me.<asJavaName(getFunctionName(fn))>")
                             : (isClosureName(fn.name) 
                                     ? fn.name 
-                                    : jg.getFunctionNameInContext(fn.scopeIn, fn.name)
+                                    : jg.getFunctionNameInContext(fn.scopeIn, fn.name) + jg.getInnerFunctionSuffix(uid)
                               );           
 
             result = "<asJavaName(fun_name)><arg_list>";
@@ -1057,6 +1088,7 @@ str prefix(str moduleName, JGenie jg){
     res = (isEmpty(moduleName) || moduleName == jg.getModuleName()) ? "" : (module2field(moduleName) + ".");
     return res;
 }
+
 JCode trans(muGetKwField(AType resultType,  adtType:aadt(_,_,_), MuExp cons, str fieldName, str moduleName), JGenie jg){
     adtName = isEmpty(adtType.parameters) ? adtType.adtName : "<adtType.adtName>_<size(adtType.parameters)>";
     if(asubtype(adtType, treeType)){
@@ -1078,6 +1110,10 @@ JCode trans(muGetKwField(AType resultType,  consType:acons(AType adt, list[AType
 JCode trans(muGetKwField(AType resultType,  aparameter(_, atp), MuExp cons, str fieldName, str moduleName), JGenie jg){
     return trans(muGetKwField(resultType,  atp, cons, fieldName, moduleName), jg);
 }
+
+// For a start[X] value use the keyword field getter of Tree
+JCode trans(muGetKwField(AType resultType,  startType:\start(_, _), MuExp cons, str fieldName, str moduleName), JGenie jg)
+    = "<prefix(moduleName,jg)>$getkw_Tree_<asJavaName(fieldName,completeId=false)>(<transWithCast(startType, cons, jg)>)";
 
 // ---- muGetField ---------------------------------------------------------
 
@@ -1142,17 +1178,17 @@ JCode transMuGuardedGetField(AType resultType, ad:adatetime(), MuExp exp, str fi
     = "$guarded_adatetime_get_field(<transWithCast(ad, exp,jg)>, \"<fieldName>\")";
     
 JCode transMuGuardedGetField(AType resultType, an:anode(_), MuExp exp, str fieldName, JGenie jg)
-    = "$guarded_anode_get_field(<transWithCast(an, exp, jg)>, \"<asJavaName(fieldName)>\")";
+    = "$guarded_anode_get_field(<transWithCast(an, exp, jg)>, \"<unescape(fieldName)>\")";
     
 JCode transMuGuardedGetField(AType resultType, at:atuple(_), MuExp exp, str fieldName, JGenie jg)
-    = "$guarded_atuple_get_field(<transWithCast(at, exp,jg)>, \"<asJavaName(fieldName)>\")";
+    = "$guarded_atuple_get_field(<transWithCast(at, exp,jg)>, \"<unescape(fieldName)>\")";
 
 JCode transMuGuardedGetField(AType resultType, adtType: aadt(str adtName, list[AType] parameters, SyntaxRole syntaxRole), MuExp exp, str fieldName, JGenie jg)
-    = "$guarded_aadt_get_field(<transWithCast(adtType, exp,jg)>,  \"<asJavaName(fieldName)>\")";
+    = "$guarded_aadt_get_field(<transWithCast(adtType, exp,jg)>,  \"<unescape(fieldName)>\")";
  
 default JCode transMuGuardedGetField(AType resultType, consType:acons(AType adt, list[AType] fields, list[Keyword] kwFields), MuExp cons, str fieldName, JGenie jg){
     base = transWithCast(consType, cons, jg);
-    qFieldName = "\"<asJavaName(fieldName)>\"";
+    qFieldName = "\"<unescape(fieldName)>\"";
     for(field <- fields){
         if(fieldName == field.alabel){
         
@@ -1164,8 +1200,12 @@ default JCode transMuGuardedGetField(AType resultType, consType:acons(AType adt,
 // ---- muGuardedGetKwField -------------------------------------------------
 
 JCode trans(muGuardedGetKwField(AType resultType, aadt(str adtName, list[AType] parameters, SyntaxRole syntaxRole), MuExp exp, str fieldName, str moduleName), JGenie jg)
-    = "$guarded_aadt_get_field(<trans(exp,jg)>,  \"<asJavaName(fieldName)>\")";
- 
+    = "$guarded_aadt_get_field(<trans(exp,jg)>,  \"<unescape(fieldName)>\")";
+
+// Handle start[X]
+JCode trans(muGuardedGetKwField(AType resultType, \start(_, _), MuExp exp, str fieldName, str moduleName), JGenie jg)
+    = "$guarded_aadt_get_field(<trans(exp,jg)>,  \"<unescape(fieldName)>\")";
+
 // ---- muSetField ------------------------------------------------------------
 
 JCode trans(muSetField(AType resultType, AType baseType, MuExp baseExp, value fieldName, MuExp repl), JGenie jg){
@@ -1178,17 +1218,17 @@ JCode transMuSetField(AType resultType, adatetime(), MuExp baseExp, str fieldNam
     = "$adatetime_field_update(\"<fieldName>\", <trans(repl, jg)>, <transWithCast(adatetime(), baseExp, jg)>)";
     
 JCode transMuSetField(AType resultType, anode(_), MuExp baseExp, str fieldName, MuExp repl, JGenie jg)
-    = "$anode_field_update(\"<asJavaName(fieldName)>\", <trans(repl, jg)>, <transWithCast(anode([]), baseExp, jg)>)";    
+    = "$anode_field_update(\"<unescape(fieldName)>\", <trans(repl, jg)>, <transWithCast(anode([]), baseExp, jg)>)";    
 
 JCode transMuSetField(AType resultType, AType baseType, MuExp baseExp, int fieldIdentity, MuExp repl, JGenie jg)
     = "$atuple_update(<fieldIdentity>,  <trans(repl, jg)>, <trans(baseExp, jg)>)" when isTupleAType(baseType);
  
 JCode transMuSetField(AType resultType, a:aadt(str adtName, list[AType] parameters, SyntaxRole syntaxRole), MuExp baseExp, str fieldName, MuExp repl, JGenie jg)
-    = castArg(a, "$aadt_field_update(\"<asJavaName(fieldName)>\", <trans(repl, jg)>, <transWithCast(a, baseExp,jg)>)");
+    = castArg(a, "$aadt_field_update(\"<unescape(fieldName)>\", <trans(repl, jg)>, <transWithCast(a, baseExp,jg)>)");
 
 default JCode transMuSetField(AType resultType, AType baseType, MuExp baseExp, str fieldName, MuExp repl, JGenie jg){
-    return asubtype(baseType, treeType) ? castArg(baseType, "$aadt_field_update(\"<asJavaName(fieldName)>\", <trans(repl, jg)>, (IConstructor)<trans(baseExp,jg)>)")
-                                        : "<transWithCast(baseType, baseExp, jg)>.set(\"<asJavaName(fieldName)>\", <trans(repl, jg)>)"; /* order? */
+    return asubtype(baseType, treeType) ? castArg(baseType, "$aadt_field_update(\"<unescape(fieldName)>\", <trans(repl, jg)>, (IConstructor)<trans(baseExp,jg)>)")
+                                        : "<transWithCast(baseType, baseExp, jg)>.set(\"<unescape(fieldName)>\", <trans(repl, jg)>)"; /* order? */
 }      
 
 // ---- muPrim -----------------------------------------------------------
@@ -1227,19 +1267,14 @@ JCode trans(muReturn0(), JGenie jg){
 }
 
 JCode trans(muReturn0FromVisit(), JGenie jg)
-    = "$traversalState.setLeavingVisit(true);
-      'return;\n";
+    = "<jg.getTraversalState()>.setLeavingVisit(true);
+      'return null;\n";
 
 str semi(str code){
     if(/\)$/ := code) return "<code>;" ;
     if(/[;}][\ \t]*(\/\/.*$)?[\ \t \n]*/ := code) return code;
     if(/\/\*.*\*\// := code) return code;
-    return "<code>;";
-    
-    
-    //return /\)$/ := code ? "<code>;" 
-    //                     : /[;}][\ \t]*(\/\/.*$)?[\ \t \n]*/ := code ? code 
-    //                                                                 : "<code>;";
+    return "<code>;";                                                        
 }
 
 str semi_nl(str code)
@@ -1253,16 +1288,19 @@ JCode trans2Void(MuExp exp, JGenie jg)
    =  semi_nl(trans(exp, jg))
    when getName(exp) in {"muOCall", "muCallJava", "muReturn0", "muReturn1"};
    
+// Expressions that only produce a value (and may throw, e.g., NoSuchField) but whose translation is
+// not a valid Java statement (e.g., it is wrapped in a cast).
+JCode trans2Void(MuExp exp, JGenie jg)
+   = "{ final Object $discarded = <trans(exp, jg)>; }\n"
+   when getName(exp) in {"muGetField", "muGuardedGetField", "muGetKwField", "muGuardedGetKwField",
+                         "muGetFieldFromConstructor", "muGetKwFieldFromConstructor", "muGetKwp",
+                         "muGetAnno", "muSetField", "muSubscript"};
+
 JCode trans2Void(muBlock(list[MuExp] exps), JGenie jg)
     = "<for(exp <- exps){><trans2Void(exp, jg)><}>";
     
 JCode trans2Void(muValueBlock(AType t, list[MuExp] exps), JGenie jg)
     = "<for(exp <- exps){><trans2Void(exp, jg)><}>";
-
-//JCode trans2Void(muIfExp(MuExp cond, muBlock([]), MuExp elsePart), JGenie jg)
-//   = "if(!<trans2NativeBool(cond, jg)>){
-//     '  <trans2Void(elsePart, jg)>
-//     '}\n";
 
 JCode trans2Void(muIfExp(MuExp cond, MuExp thenPart, MuExp elsePart), JGenie jg)
    = (thenPart == muBlock([])) 
@@ -1283,12 +1321,6 @@ default JCode trans2Void(MuExp exp, JGenie jg){
     return semi(trans(exp, jg));
 }  
 
-// ---- muNot -----------------------------------------------------------------
-
-JCode trans(muNot(MuExp exp), JGenie jg){
-    actuals = transPrimArgs("not", abool(), [abool()], [exp], jg);
-    return transPrim("not", abool(), [abool()], actuals, jg);
-} 
 // ---- muReturn1 -------------------------------------------------------------
 
 JCode trans2IValue(MuExp exp, JGenie jg){
@@ -1319,7 +1351,7 @@ default JCode transMuReturn1(AType result, MuExp exp, JGenie jg){
 }
 
 JCode trans(muReturn1FromVisit(AType result, MuExp exp), JGenie jg)
-    = "$traversalState.setLeavingVisit(true);
+    = "<jg.getTraversalState()>.setLeavingVisit(true);
       'return <transWithCast(result, exp, jg)>;\n";
 
 JCode trans(muFilterReturn(), JGenie jg)    // Return for filter statement
@@ -1351,22 +1383,39 @@ JCode trans(var:muVarKwp(str name, loc fuid, AType atype),  JGenie jg){
     }
 }
 
+// The keyword parameters of fun that are referred to by inner functions of fun (one per name)
+set[MuExp] capturedKwps(MuFunction fun){
+    captured = { var | MuFunction inner <- range(muFunctions), inner.funId != fun.funId, var:muVarKwp(_, fuid, _) <- inner.externalRefs, fuid == fun.funId };
+    return { getOneFrom({ v | v <- captured, v.name == name }) | str name <- { v.name | v <- captured } };
+}
+
+// Is keyword parameter var (declared in fun) referred to by an inner function of fun?
+bool isCapturedKwp(MuExp var, MuFunction fun)
+    = var.fuid == fun.funId && any(v <- capturedKwps(fun), v.name == var.name);
+
+// Lookup of a keyword parameter in the function that declares it
+str kwpLookup(str name, AType atype)
+    = "((<atype2javatype(atype)>) ($kwpActuals.containsKey(\"<unescape(name)>\") ? $kwpActuals.get(\"<unescape(name)>\") : $kwpDefaults.get(\"<unescape(name)>\")))";
+
 JCode getVarKwp(var:muVarKwp(str name, loc fuid, AType atype),  JGenie jg){
     fun = jg.getFunction();
     if(var in fun.externalRefs){
         return varName(var);
+    } else if(isCapturedKwp(var, fun) && !translatingKwpDefaults){
+        // Note: the default of one keyword parameter may refer to another one; these defaults are computed
+        // before the ValueRefs for captured keyword parameters are declared (and nothing can have assigned them yet)
+        return "((<atype2javatype(atype)>) <varName(var, jg)>.getValue())";
     } else {
-        return "((<atype2javatype(atype)>) ($kwpActuals.containsKey(\"<unescape(name)>\") ? $kwpActuals.get(\"<unescape(name)>\") : $kwpDefaults.get(\"<unescape(name)>\")))";
+        return kwpLookup(name, atype);
     }
 }
 
 JCode getExternalAsArg(var:muVarKwp(str name, loc fuid, AType atype), loc scopeIn, JGenie jg){
     fun = jg.getFunction();
-    if(var in fun.externalRefs){
+    if(var in fun.externalRefs || isCapturedKwp(var, fun)){
         return varName(var);
     } else {
-        return 
-            newValueRef(name, atype2javatype(atype), "((<atype2javatype(atype)>) ($kwpActuals.containsKey(\"<unescape(name)>\") ? $kwpActuals.get(\"<unescape(name)>\") : $kwpDefaults.get(\"<unescape(name)>\")))", jg);
+        return newValueRef(name, atype2javatype(atype), kwpLookup(name, atype), jg);
     }
 }
 
@@ -1380,9 +1429,20 @@ JCode getExternalAsArg(var:muVar(str name, loc fuid, int pos, AType atype, IdRol
 JCode trans(muIsVarKwpDefined(muVarKwp(str name, loc fuid, AType atype)),  JGenie jg)
     = "$kwpActuals.containsKey(\"<unescape(name)>\")";
     
-JCode trans(muAssign(muVarKwp(str name, loc fuid, AType atype), MuExp exp), JGenie jg)
-    = jg.getFunction().funId == fuid ? "$kwpActuals.put(\"<unescape(name)>\", <trans(exp, jg)>);\n"
-                               : "<unescape(name)>.setValue(<trans(exp, jg)>);\n";
+JCode trans(muAssign(var:muVarKwp(str name, loc fuid, AType atype), MuExp exp), JGenie jg){
+    fun = jg.getFunction();
+    if(fun.funId != fuid){
+        return "<unescape(name)>.setValue(<trans(exp, jg)>);\n";
+    }
+    if(isCapturedKwp(var, fun)){
+        // Shared with inner functions: update the ValueRef (and the actuals, for muIsVarKwpDefined)
+        tmp = jg.newTmp("kwp");
+        return "<atype2javatype(atype)> <tmp> = (<atype2javatype(atype)>)(<trans(exp, jg)>);
+               '$kwpActuals.put(\"<unescape(name)>\", <tmp>);
+               '<varName(var, jg)>.setValue(<tmp>);\n";
+    }
+    return "$kwpActuals.put(\"<unescape(name)>\", <trans(exp, jg)>);\n";
+}
 
 JCode trans(muIsKwpConstructorDefined(MuExp exp, str kwpName), JGenie jg)
     = "<trans(exp, jg)>.asWithKeywordParameters().hasParameter(\"<unescape(kwpName)>\")";
@@ -1390,19 +1450,19 @@ JCode trans(muIsKwpConstructorDefined(MuExp exp, str kwpName), JGenie jg)
 JCode trans(muHasKwp(MuExp exp, str kwName), JGenie jg)
     = "<trans(exp, jg)>.asWithKeywordParameters().hasParameter(\"<unescape(kwName)>\")";
 
-JCode trans(muGetKwp(MuExp exp, AType atype, str kwpName), JGenie jg){
+JCode trans(muGetKwp(MuExp exp, AType atype, str kwpName, str moduleName), JGenie jg){
+   getterAccessor = isEmpty(moduleName) ? jg.getATypeAccessor(atype) : prefix(moduleName, jg);
    if(acons(AType adtType, list[AType] _, list[Keyword] _) := atype){
         adtName = getUniqueADTName(adtType);
-        return "<jg.getATypeAccessor(atype)>$getkw_<adtName>_<asJavaName(kwpName,completeId=false)>(<transWithCast(adtType, exp, jg)>)";
+        return "<getterAccessor>$getkw_<adtName>_<asJavaName(kwpName,completeId=false)>(<transWithCast(adtType, exp, jg)>)";
    } else if(anode(_) := atype){
        return "<trans(exp, jg)>.asWithKeywordParameters().getParameter(\"<unescape(kwpName)>\")";
    } else if(a: aadt(str _, list[AType] _, SyntaxRole _) := atype){
        adtName = getUniqueADTName(a);
-       return "<jg.getATypeAccessor(atype)>$getkw_<adtName>_<asJavaName(kwpName,completeId=false)>(<transWithCast(a, exp, jg)>)";
+       return "<getterAccessor>$getkw_<adtName>_<asJavaName(kwpName,completeId=false)>(<transWithCast(a, exp, jg)>)";
    } else {
         return "((<atype2javatype(atype)>)<trans(exp, jg)>.asWithKeywordParameters().getParameter(\"<unescape(kwpName)>\"))";
    }
-   //throw "muGetKwp: <atype>, <kwpName>";
 }
 // ---- muGetKwFieldFromConstructor
 
@@ -1421,7 +1481,7 @@ JCode trans(muGetFieldFromConstructor(AType resultType, AType consType, MuExp ex
  }
 
 JCode trans(muInsert(AType atype, MuExp exp), JGenie jg)
-    = "$traversalState.setMatchedAndChanged(true, true);
+    = "<jg.getTraversalState()>.setMatchedAndChanged(true, true);
       'return <trans(exp, jg)>;\n";
 
 // Assignment, If and While
@@ -1518,30 +1578,6 @@ JCode trans(muForAll(str btscope, MuExp var, AType iterType, MuExp iterable, MuE
             ");
 }
 
-// JCode trans(muForAny(str btscope, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont), JGenie jg){
-//     iterCode = (muPrim("subsets", _, _, _, _) := iterable ||  muDescendantMatchIterator(_,_) := iterable) ? trans(iterable, jg) : transWithCast(iterType, iterable, jg);
-
-//     if(isIterType(iterType)){
-//         iterCode = "org.rascalmpl.values.parsetrees.TreeAdapter.getArgs(<iterCode>)";
-//     }
-//     return
-//         (muDescendantMatchIterator(_,_) := iterable) ? 
-//             ("<isEmpty(btscope) ? "" : "<btscope>:">
-//              'for(IValue <var.name> : <iterCode>){
-//              '    <trans2Void(body, jg)>
-//              '}
-//              '<trans2Void(falseCont, jg)>
-//              ")
-//         :
-//             ("<isEmpty(btscope) ? "" : "<btscope>:">
-//             'for(IValue <var.name>_for : <iterCode>){
-//             '    <atype2javatype(var.atype)> <var.name> = (<atype2javatype(var.atype)>) <var.name>_for;
-//             '    <trans2Void(body, jg)>
-//             '}
-//             '<trans2Void(falseCont, jg)>
-//             ");
-// }
-
 // muExists
 
 JCode trans(muExists(btscope, MuExp exp), JGenie jg)
@@ -1559,28 +1595,6 @@ JCode transMuExists(btscope,ret: muReturn1(_,_), JGenie jg)
 default JCode transMuExists(btscope, MuExp exp, JGenie jg){
     return
       "/*muExists*/<isEmpty(btscope) ? "" : "<asJavaName(btscope)>:"> 
-      '    do {
-      '        <trans2Void(exp, jg)>
-      '    } while(false);\n";
-}
-
-// muAll
-
-JCode trans(muAll(btscope, MuExp exp), JGenie jg)
-    = transMuAll(btscope, exp, jg);
-    
-JCode transMuAll(btscope, muFail(btscope), JGenie jg)
-    = "/*muAll <muAll(btscope, muFail(btscope))>*/";
-    
-JCode transMuAll(btscope, asg:muAssign(_,_), JGenie jg)
-    = trans(asg, jg);
-    
-JCode transMuAll(btscope,ret: muReturn1(_,_), JGenie jg)
-    = trans(ret, jg);
-
-default JCode transMuAll(btscope, MuExp exp, JGenie jg){
-    return
-      "/*muAll*/<isEmpty(btscope) ? "" : "<asJavaName(btscope)>:"> 
       '    do {
       '        <trans2Void(exp, jg)>
       '    } while(false);\n";
@@ -1611,7 +1625,10 @@ JCode trans(muContinue(str label), JGenie jg)
 
 JCode trans(muForRange(str label, MuExp var, MuExp first, MuExp second, MuExp last, MuExp body, MuExp falseCont), JGenie jg){
     //TODO: cover all combinations int/real
-    base = getName(var.atype);
+    // The loop has its own counter and each iteration gets a fresh copy of it (as in muForAll),
+    // since Java does not allow the use of a modified variable in a visit or closure in the body
+    loopVar = "<var.name>_for";
+    jtype = atype2javatype(var.atype);
     fst = jg.newTmp("fst"); fstContrib = "";
     scd = jg.newTmp("scd"); scdContrib = "";
     lst = jg.newTmp("lst"); lstContrib = "";
@@ -1631,12 +1648,12 @@ JCode trans(muForRange(str label, MuExp var, MuExp first, MuExp second, MuExp la
         dirKnown = true;
         dirUp = f < l;
         dirContrib = "final boolean <dir> = <f < l>;\n";
-        testCode = dirUp ? "<transPrim("less", abool(), [var.atype, var.atype], [trans(var,jg), lst], jg)>.getValue()"
-                         : "<transPrim("greater", abool(), [var.atype, var.atype], [trans(var,jg), lst], jg)>.getValue()";
+        testCode = dirUp ? "<transPrim("less", abool(), [var.atype, var.atype], [loopVar, lst], jg)>.getValue()"
+                         : "<transPrim("greater", abool(), [var.atype, var.atype], [loopVar, lst], jg)>.getValue()";
     } else {
         dirContrib = "final boolean <dir> = <fst>.less(<lst>).getValue();\n";
-        testCode = "<dir> ? <transPrim("less", abool(), [var.atype, var.atype], [trans(var,jg), lst], jg)>.getValue() 
-                          : <transPrim("greater",abool(), [var.atype, var.atype], [trans(var,jg), lst], jg)>.getValue()";
+        testCode = "<dir> ? <transPrim("less", abool(), [var.atype, var.atype], [loopVar, lst], jg)>.getValue() 
+                          : <transPrim("greater",abool(), [var.atype, var.atype], [loopVar, lst], jg)>.getValue()";
     }
     
     if(muCon(int _) := first && muCon(int s) := second){
@@ -1659,7 +1676,8 @@ JCode trans(muForRange(str label, MuExp var, MuExp first, MuExp second, MuExp la
         deltaContrib = "final <atype2javatype(var.atype)> <delta> = <deltaCode>;\n";
     }
     
-    loop = "<isEmpty(label) ? "" : "<asJavaName(label)>:\n">for(<atype2javatype(var.atype)> <var.name> = <fst>; <testCode>; <var.name> = <transPrim("add", var.atype, [var.atype, var.atype], [trans(var,jg), deltaVal], jg)>){
+    loop = "<isEmpty(label) ? "" : "<asJavaName(label)>:\n">for(<jtype> <loopVar> = <fst>; <testCode>; <loopVar> = <transPrim("add", var.atype, [var.atype, var.atype], [loopVar, deltaVal], jg)>){
+           '    <jtype> <var.name> = <loopVar>;
            '    <trans2Void(body, jg)>}";
            
     if(!isEmpty(deltaContrib)){
@@ -1717,21 +1735,24 @@ JCode genDescendantDescriptor(DescendantDescriptor descendant, JGenie jg){
            '                         <useConcreteFingerprint>)";
 }
 
-JCode trans(muVisit(str visitName, MuExp exp, list[MuCase] cases, MuExp defaultExp, VisitDescriptor vdescriptor), JGenie jg){
+JCode trans(v:muVisit(str visitName, MuExp exp, list[MuCase] cases, MuExp defaultExp, VisitDescriptor vdescriptor), JGenie jg){
     direction  = vdescriptor.direction  ? "BottomUp"   : "TopDown";
     progress   = vdescriptor.progress   ? "Continuing" : "Breaking";
     fixedpoint = vdescriptor.fixedpoint ? "Yes"        : "No";
     rebuild    = vdescriptor.rebuild    ? "Yes"        : "No";
     
+    subjectCode = trans(exp.exp, jg);   // outside the visit function
+    
+    jg.enterVisit();
     defaultCode = defaultExp == muBlock([]) ? "" : 
                   "    default: 
                   '        <trans(defaultExp, jg)>";
     fp = "Fingerprint.get<vdescriptor.descendant.useConcreteFingerprint ? "Concrete" : "">Fingerprint(<exp.var.name>)";
-    return
+    visitCode =
       "$TRAVERSE.traverse(DIRECTION.<direction>, PROGRESS.<progress>, FIXEDPOINT.<fixedpoint>, REBUILD.<rebuild>, 
       '     <genDescendantDescriptor(vdescriptor.descendant, jg)>,
-      '     <trans(exp.exp,jg)>,
-      '     (IVisitFunction) (IValue <exp.var.name>, TraversalState $traversalState) -\> {
+      '     <subjectCode>,
+      '     (IVisitFunction) (IValue <exp.var.name>, TraversalState <jg.getTraversalState()>) -\> {
       '         <visitName>:switch(<fp>){
       '         <for(muCase(int fingerprint, MuExp exp) <- cases){>
       '             case <fingerprint>:
@@ -1739,8 +1760,10 @@ JCode trans(muVisit(str visitName, MuExp exp, list[MuCase] cases, MuExp defaultE
       '         <}>
       '         <defaultCode>
       '         }
-      '         return <exp.var.name>;
+      '         <casesAlwaysExit(v) ? "" : "return <exp.var.name>;">
       '     })";
+    jg.leaveVisit();
+    return visitCode;
 }  
 
 JCode trans(muDescendantMatchIterator(MuExp subject, DescendantDescriptor ddescriptor), JGenie jg)
@@ -1754,7 +1777,7 @@ JCode trans(muSucceedSwitchCase(str switchName), JGenie jg)
     = "break <switchName>;// succeedSwitch";
     
 JCode trans(muSucceedVisitCase(str visitName), JGenie jg)
-    = "$traversalState.setMatched(true); 
+    = "<jg.getTraversalState()>.setMatched(true); 
       'break <visitName>;";
 
 // ---- muFailReturn ----------------------------------------------------------
@@ -1825,20 +1848,24 @@ JCode trans(muThrow(MuExp exp, loc src), JGenie jg)
       : "throw new Throw(<trans(exp, jg)>);";
 
 JCode trans(muTry(MuExp exp, MuCatch \catch, MuExp \finally), JGenie jg){
-    finallyCode = semi(trans(\finally, jg));
+    finallyCode = trans2Void(\finally, jg);
     return "try {
-           '     <semi(trans(exp, jg))>
+           '     <trans2Void(exp, jg)>
            '}<trans(\catch, jg)>
            '<if(!isEmpty(finallyCode)){>finally { 
            '    <finallyCode>} <}>
            ";
 }  
 
+// A Java StackOverflowError is turned into the Rascal exception StackOverflow() (as in the interpreter),
+// so that it can be caught by a Rascal catch clause (and is rethrown as Rascal exception otherwise).
 JCode trans(muCatch(MuExp thrown_as_exception, MuExp thrown, MuExp body), JGenie jg){
-    return " catch (Throw <thrown_as_exception.name>) {
+    caught = "<thrown_as_exception.name>_caught";
+    return " catch (Throw | StackOverflowError <caught>) {
+           '    final Throw <thrown_as_exception.name> = <caught> instanceof Throw ? (Throw) <caught> : RuntimeExceptionFactory.stackOverflow();
            '    IValue <thrown.name> = <thrown_as_exception.name>.getException();
            '   
-           '    <semi(trans(body, jg))>
+           '    <trans2Void(body, jg)>
            '}";
 }
 
@@ -1911,7 +1938,8 @@ JCode trans(muMatch(MuExp exp1, MuExp exp2), JGenie jg)
     
     
 JCode trans(muMatchAndBind(MuExp exp1, AType tp), JGenie jg){
-   return "<jg.accessType(tp)>.match(<trans(exp1, jg)>.getType(), $typeBindings)";
+   // Rename the type parameters of the actual type to keep the bindings hygienic (e.g., for curry(curry, f))
+   return "<jg.accessType(tp)>.match($renameTypeParameters(<trans(exp1, jg)>.getType()), $typeBindings)";
 }
       
 JCode trans(muEqualNativeInt(MuExp exp1, MuExp exp2), JGenie jg)
@@ -1960,7 +1988,6 @@ JCode trans(muHasTypeAndArity(AType atype, int arity, MuExp exp), JGenie jg){
 }
 
 JCode trans(muHasNameAndArity(AType atype, AType consType, MuExp name, int arity, MuExp exp), JGenie jg){
-    expType = getType(exp);
     t = atype2javatype(atype);
     v = trans(exp, jg);
     switch(consType){
@@ -1969,7 +1996,9 @@ JCode trans(muHasNameAndArity(AType atype, AType consType, MuExp name, int arity
             return "<v> instanceof IConstructor && (((IConstructor)<v>).arity() == <arity> && ((IConstructor)<v>).getType().equivalent(<full_adt_name>))";
             }
         case acons(AType adt, list[AType] fields, list[Keyword] _):
-            if(isNonTerminalAType(consType) || isNonTerminalAType(expType) ){
+            // Only the constructor in the pattern counts: a subject with a nonterminal type can also be matched
+            // against the constructors of Tree itself, as in appl(prod, args) := subject
+            if(isNonTerminalAType(consType)){
                   return "$nonterminal_has_name_and_arity(<v>, \"<asUnqualifiedName(consType.alabel)>\", <size(fields)>)";
             } else {
             return "$has_type_and_arity(<v>, <jg.getATypeAccessor(consType)><atype2idpart(consType)>, <arity>)";
@@ -2039,6 +2068,11 @@ JCode trans(muSubscript(MuExp exp, AType atype, MuExp idx), JGenie jg){
     if(overloadedAType(rel[loc, IdRole, AType] overloads) := atype){
         atype = lubList(toList(overloads<2>));
     }
+    if(isNonTerminalAType(atype) && (!isIterType(atype) || \opt(_) := atype)){
+        // Patterns such as appl(prod, args) need the children of the tree constructor itself,
+        // while the primitive "subscript" selects from the AST arguments of a nonterminal
+        return "$subscript_int(<transWithCast(atype, exp, jg)>, <trans2NativeInt(idx, jg)>)";
+    }
     return trans(muPrim("subscript", avalue(), [atype, aint()], [exp, idx], |unknown:///|), jg);
     //return "$subject_subscript(<trans(exp, jg)>, <trans2NativeInt(idx, jg)>)";
 }
@@ -2090,6 +2124,9 @@ JCode trans(muSubList(MuExp lst, MuExp from, MuExp len), JGenie jg)
 
 JCode trans(muConcreteSubList(MuExp lst, MuExp from, MuExp len, MuExp delta), JGenie jg)
     = "$concreteSubList(<trans(lst, jg)>, <trans2NativeInt(from, jg)>, <trans2NativeInt(len, jg)>, <trans2NativeInt(delta, jg)>)";
+
+JCode trans(muConcreteListMatch(MuExp lst1, MuExp lst2, MuExp delta), JGenie jg)
+    = "$concreteListMatch((ITree)<trans(lst1, jg)>, (ITree)<trans(lst2, jg)>, <trans2NativeInt(delta, jg)>)";
     
 // Regular expressions
 
@@ -2112,14 +2149,14 @@ JCode trans(muRegExpGroup(MuExp matcher, int n), JGenie jg)
     = "$RVF.string(<trans(matcher, jg)>.group(<n>))";
  
  JCode trans(muRegExpSetRegionInVisit(MuExp matcher), JGenie jg)
-    = "<trans(matcher, jg)>.region($traversalState.getBegin(),$traversalState.getEnd());\n";
+    = "<trans(matcher, jg)>.region(<jg.getTraversalState()>.getBegin(),<jg.getTraversalState()>.getEnd());\n";
     
  JCode trans(muRegExpSetMatchedInVisit(MuExp matcher), JGenie jg)
-    = "$traversalState.setBegin(<trans(matcher, jg)>.start());
-      '$traversalState.setEnd(<trans(matcher, jg)>.end());\n";
+    = "<jg.getTraversalState()>.setBegin(<trans(matcher, jg)>.start());
+      '<jg.getTraversalState()>.setEnd(<trans(matcher, jg)>.end());\n";
 
 JCode trans(muStringSetMatchedInVisit(int len), JGenie jg)
-    = "$traversalState.setEnd($traversalState.getBegin() + <len>);\n";
+    = "<jg.getTraversalState()>.setEnd(<jg.getTraversalState()>.getBegin() + <len>);\n";
     
 // String templates
 

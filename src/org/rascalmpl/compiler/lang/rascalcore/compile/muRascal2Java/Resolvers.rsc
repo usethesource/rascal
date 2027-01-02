@@ -156,6 +156,34 @@ public set[set[Define]] mygroup(set[Define] input, bool (Define a, Define b) sim
       return result;
     }
 
+bool isVarArgsFunction(AType tp) = isFunctionAType(tp) && tp.varArgs;
+
+// Index of the first variable argument, when the resolver has to make the list of variable arguments
+data DefInfo(int firstVarArg = -1);
+
+// A resolver has a fixed arity, but a function tp with variable arguments can be called with other arities as well.
+// Get the types of tp as alternative in the resolver for the given arity and types:
+// - next to functions without variable arguments, all actuals are passed separately;
+// - next to functions with variable arguments, the last actual is a list (see getOverloadedActuals in CodeGen).
+
+set[AType] getVarArgsAlternatives(AType tp, set[AType] types, int arity){
+    if(!isVarArgsFunction(tp) || size(tp.formals) - 1 > arity) return {};
+    if(any(t <- types, isFunctionAType(t), isVoidAType(t.ret) != isVoidAType(tp.ret))) return {}; // not possible in Java
+
+    fixedFormals = tp.formals[..-1];
+    listType = tp.formals[-1];
+    elemTypes = [ getElementType(listType) | _ <- [size(fixedFormals) .. arity] ];
+
+    set[AType] alternatives = {};
+    if(any(t <- types, !isVarArgsFunction(t))){
+        alternatives += tp[formals = fixedFormals + elemTypes][varArgs = false];
+    }
+    if(size(elemTypes) > 1 && any(t <- types, isVarArgsFunction(t))){
+        alternatives += tp[formals = fixedFormals + elemTypes[1..] + listType];
+    }
+    return alternatives;
+}
+
 // Generate all resolvers for a given module
 
 str generateResolvers(MODID moduleId, map[FUNID, MuFunction] fid2muFunction, set[MODID] imports, set[MODID] extends, map[MODID,TModel] tmodels, map[MODID,loc] module2loc, PathConfig pcfg, JGenie jg){
@@ -176,6 +204,10 @@ str generateResolvers(MODID moduleId, map[FUNID, MuFunction] fid2muFunction, set
     for(<fname, farity> <- domain(functions_and_constructors), !isClosureName(fname)){
         // Group all functions of same name and arity by scope
         set[Define] defs = functions_and_constructors[<fname, farity>];
+        set[AType] types = { tp | def <- defs, defType(AType tp) := def.defInfo };
+        defs += { def[defInfo = defType(alt, firstVarArg = size(tp.formals) - 1)]
+                | <<fname, _>, Define def> <- functions_and_constructors, defType(AType tp) := def.defInfo,
+                  alt <- getVarArgsAlternatives(tp, types, farity) };
 
         defs_in_disjoint_scopes = mygroup(defs, bool(Define a, Define b) {
                                                     return a.scope notin module_scopes && b.scope notin module_scopes && a.scope == b.scope
@@ -197,12 +229,25 @@ str generateResolvers(MODID moduleId, map[FUNID, MuFunction] fid2muFunction, set
                 }
                 with_kwp = {d | <d, kwps> <- kwpFormals, !isEmpty(kwps)};
                 without_kwp = sdefs - with_kwp;
+                if(mustBeCombined(with_kwp, without_kwp)){
+                    with_kwp = sdefs;
+                    without_kwp = {};
+                }
                 resolvers += generateResolver(moduleId, fname, with_kwp, fid2muFunction, module_scope, import_scopes, extend_scopes, tmodels[moduleId].paths, tmodels[moduleId], loc2module, pcfg, jg);
                 resolvers += generateResolver(moduleId, fname, without_kwp, fid2muFunction, module_scope, import_scopes, extend_scopes, tmodels[moduleId].paths, tmodels[moduleId], loc2module, pcfg, jg);
             }
         }
     }
     return resolvers;
+}
+
+// Overloaded functions with and without keyword parameters are alternatives of each other and need a common resolver.
+// Java cannot express this when only some of them return void.
+
+bool mustBeCombined(set[Define] with_kwp, set[Define] without_kwp){
+    returns_with = { isVoidAType(tp.ret) | d <- with_kwp, defType(AType tp) := d.defInfo, isFunctionAType(tp) };
+    returns_without = { isVoidAType(tp.ret) | d <- without_kwp, defType(AType tp) := d.defInfo, isFunctionAType(tp) };
+    return !isEmpty(returns_with) && !isEmpty(returns_without) && size(returns_with + returns_without) == 1;
 }
 
 list[MuExp] getExternalRefs(Define fun_def, map[loc, MuFunction] fid2muFunction){
@@ -245,6 +290,8 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
         };
     nonlocal_fun_defs = toSet(nonlocal_fun_defs0);
     set[Define] relevant_fun_defs = local_fun_defs + nonlocal_fun_defs;
+    // Labeled alternatives of syntax definitions cannot be called as constructors
+    relevant_fun_defs = { def | def <- relevant_fun_defs, !(defType(AType tp) := def.defInfo && isConstructorAType(tp) && isSyntaxType(tp.adt)) };
     cons_defs = { cdef | cdef <- relevant_fun_defs, defType(AType tp) := cdef.defInfo, isConstructorAType(tp) };
 
     implementing_module = "";
@@ -295,6 +342,12 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
         }
     }
     resolver_name = "<inner_scope><asJavaName(functionName)>";
+    if(!isEmpty(inner_scope)){
+        // Distinguish same-named nested functions in different scopes of the same enclosing function
+        if(Define def <- relevant_fun_defs, def in local_fun_defs){
+            resolver_name += jg.getInnerFunctionSuffix(def.defined);
+        }
+    }
 
     fun_kwFormals = acons_kwfields;
     for(def <- relevant_fun_defs, isModuleId(def.scope), def notin cons_defs, defType(AType tp) := def.defInfo){
@@ -313,7 +366,8 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
     resolver_arity_formal_types = size(resolver_formals_types);
     resolver_return_type = resolver_fun_type has ret ? resolver_fun_type.ret : resolver_fun_type.adt;
 
-    if(resolver_arity_formal_types == 0 && size(relevant_fun_defs + cons_defs) > 1
+    // Without arguments, only multiple constructors are ambiguous; functions are tried before a constructor (e.g., function NULL() and constructor NULL())
+    if(resolver_arity_formal_types == 0 && size(cons_defs) > 1
        || size(relevant_fun_defs) == 0
           && size(cons_defs) > 1
           && (  size(acons_fields) == 1
@@ -345,6 +399,20 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
     }
 
     onlyGlobalFuns = all(fd <- relevant_fun_defs, fd.scope in module_scopes); // Only toplevel functions
+
+    // When (some of) the functions have no keyword parameters, but the resolver has:
+    // also generate a variant without keyword parameters that delegates to the resolver.
+    resolver_without_kwp = "";
+    if(onlyGlobalFuns,
+       contains(argTypes, kwpActuals),
+       any(def <- relevant_fun_defs, defType(AType tp) := def.defInfo, isFunctionAType(tp), isEmpty(tp.kwFormals))){
+        formalsNoKwp = intercalate(", ", ["IValue $P<i>" | i <- index(resolver_formals_types)]);
+        actualsWithKwp = isEmpty(actuals) ? "Util.kwpMap()" : "<actuals>, Util.kwpMap()";
+        resolver_without_kwp = "public <atype2javatype(resolver_return_type)> <resolver_name>(<formalsNoKwp>){ // Generated by Resolver
+                               '   <resolver_returns_void ? "" : "return "><resolver_name>(<actualsWithKwp>);
+                               '}
+                               '";
+    }
     if(!onlyGlobalFuns){
         externalRefs = getExternalRefs(relevant_fun_defs, fid2muFunction);
 
@@ -370,7 +438,7 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
                     '   <body>
                     '}
                     '";
-        return resolvers;
+        return resolvers + resolver_without_kwp;
     }
 
     arg_types = sort(arg_types, bool (list[AType] a, list[AType] b){ return a != b && asubtypeList(a, b); }); // Most specifc types first
@@ -378,17 +446,24 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
     bool isBeforeLP(loc a, loc b)
         = isBefore(a in logical2physical ? logical2physical[a] : a, b in logical2physical ? logical2physical[b] : b);
 
+    // Order in which alternatives are tried:
+    // functions before constructors, non-default before default functions, and within these groups:
+    // functions in the current module before imported/extended ones, functions in an extending module
+    // before those in the extended module, and functions in the same module in textual order.
     bool funBeforeExtendedBeforeDefaultBeforeConstructor(Define a, Define b){
-        return    a != b
-               && defType(AType ta) := a.defInfo
-               && defType(AType tb) := b.defInfo
-               && isFunctionAType(ta)
-               && (isConstructorAType(tb)
-                  || !ta.isDefault && tb.isDefault
-                  || <a.scope, b.scope> in extends
-                  || isBeforeLP(a.defined, b.defined)
-                  )
-               ;
+        if(a == b) return false;
+        if(defType(AType ta) := a.defInfo, defType(AType tb) := b.defInfo){
+            if(isConstructorAType(ta) != isConstructorAType(tb)) return isConstructorAType(tb);
+            if(ta.isDefault != tb.isDefault) return tb.isDefault;
+        }
+        aLocal = a in local_fun_defs;
+        bLocal = b in local_fun_defs;
+        if(aLocal != bLocal) return aLocal;
+
+        if(<a.scope, b.scope> in extends) return true;
+        if(<b.scope, a.scope> in extends) return false;
+
+        return isBeforeLP(a.defined, b.defined);
     }
 
     sorted_relevant_fun_defs = sort(relevant_fun_defs, funBeforeExtendedBeforeDefaultBeforeConstructor);
@@ -400,6 +475,12 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
     map[int, lrel[str,str]] overload_table = ();
     lrel[str,str] defaults_and_constructors = [];
 
+    int getKey(Define def){
+        def_type = def.defInfo.atype;
+        if(isConstructorAType(def_type) || def.defInfo.firstVarArg == 0) return 0; // the latter has the fingerprint of a list
+        return def_type.isConcreteArg ? def_type.concreteFingerprint : def_type.abstractFingerprint;
+    }
+
     // Handle a function or constructor defintion
 
     void handleDef(Define def){
@@ -409,7 +490,7 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
         def_type = def.defInfo.atype;
 
         conds = [];
-        call_actuals = [];
+        list[str] call_actuals = [];
         def_type_formals = getFunctionOrConstructorArgumentTypes(def_type);
         for(int i <- index(resolver_formals_types)){
             if(   i < resolver_arity_formal_types 
@@ -423,6 +504,12 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
                 ;//call_actuals += "$P<i>";
             }
             call_actuals += "(<atype2javatype(def_type_formals[i])>) $P<i>";
+        }
+
+        first = def.defInfo.firstVarArg;
+        if(first >= 0){ // make the list of variable arguments
+            <elems, rest> = def_type.varArgs ? <call_actuals[first..-1], ".concat(<call_actuals[-1]>)"> : <call_actuals[first..], "">;
+            call_actuals = call_actuals[..first] + "$RVF.list(<intercalate(", ", elems)>)<rest>";
         }
 
        actuals_base = intercalate(", ", call_actuals);
@@ -448,7 +535,7 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
                 actuals_with_kwp += (isEmpty(actuals_with_kwp) ? "" : ", ") +  intercalate(", ", [ varName(var) | var <- externalRefs ]);
             }
        }
-       key = isConstructorAType(def_type) ? 0 : (def_type.isConcreteArg ? def_type.concreteFingerprint : def_type.abstractFingerprint);
+       key = getKey(def);
         //key = /*def_type.isDefault ? 0 :*/ (def_type.isConcreteArg ? def_type.concreteFingerprint : def_type.abstractFingerprint);
 
         call_code = base_call = "";
@@ -476,15 +563,19 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
                              'if($result != null) return $result;";
             }
         } else {
+            // The resolver may return a more specific Java type than IConstructor
+            ccst = resolver_returns_void ? "" : "(<atype2javatype(resolver_return_type)>)";
+            if(ccst == "(IConstructor)" || ccst == "(IValue)") ccst = "";
             if(hasKeywordParameters(def_type)){
-                base_call = "return $RVF.constructor(<jg.getATypeAccessor(def_type)><atype2idpart(def_type)>, new IValue[]{<actuals_base>}, $kwpActuals);";
+                base_call = "return <ccst>$RVF.constructor(<jg.getATypeAccessor(def_type)><atype2idpart(def_type)>, new IValue[]{<actuals_base>}, $kwpActuals);";
             } else {
-                base_call = "return $RVF.constructor(<jg.getATypeAccessor(def_type)><atype2idpart(def_type)>, new IValue[]{<actuals_base>});";
+                base_call = "return <ccst>$RVF.constructor(<jg.getATypeAccessor(def_type)><atype2idpart(def_type)>, new IValue[]{<actuals_base>});";
             }
         }
 
         all_conds = intercalate(" && ", conds);
-        if(key == 0){
+        // Default functions come after all non-default ones, also after those that cannot be selected by fingerprint
+        if(key == 0 || (def in sorted_default_fun_defs && !isEmpty(defaults_and_constructors))){
             defaults_and_constructors += <all_conds, base_call>;
         } else {
             if(overload_table[key]?){
@@ -508,9 +599,12 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
                     handleDef(def);
             }
         }
-        for(def <- sorted_default_fun_defs){
-            handleDef(def);
-        }
+    }
+    // Default functions are tried after all non-default ones (also for functions without arguments),
+    // the ones with a specific first argument first
+    specific_default_fun_defs = [ def | def <- sorted_default_fun_defs, getKey(def) != 0 ];
+    for(def <- specific_default_fun_defs + (sorted_default_fun_defs - specific_default_fun_defs)){
+        handleDef(def);
     }
 
     // Process all constructors
@@ -600,5 +694,5 @@ str generateResolver(MODID moduleId, str functionName, set[Define] fun_defs, map
                 '}
                 '";
 
-    return resolvers;
+    return resolvers + resolver_without_kwp;
 }

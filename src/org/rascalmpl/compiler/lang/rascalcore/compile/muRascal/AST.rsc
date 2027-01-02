@@ -38,7 +38,6 @@ import lang::rascalcore::check::ATypeBase;
 
 extend lang::rascalcore::check::ATypeUtils;
 import lang::rascalcore::check::LogicalLocations;
-//extend lang::rascalcore::compile::muRascal::Primitives;
 
 /*
  * Abstract syntax for muRascal.
@@ -142,7 +141,6 @@ public data MuExp =
           | muConstr(AType ctype) 					        	// Constructor
           
           | muComposedFun(MuExp left, MuExp right, AType leftType, AType rightType, AType resultType)
-          | muAddedFun(MuExp left, MuExp right, AType leftType, AType rightType, AType resultType)
           
           	// Variables and temporaries
           | muVar(str name, loc fuid, int pos, AType atype, IdRole idRole) // Variable: retrieve its value
@@ -187,7 +185,7 @@ public data MuExp =
           | muTreeGetProduction(MuExp tree)
           | muTreeIsProductionEqual(MuExp tree, MuExp production)
           | muTreeGetArgs(MuExp tree)
-          | muGetKwp(MuExp var, AType atype, str kwpName)
+          | muGetKwp(MuExp var, AType atype, str kwpName, str moduleName)   // moduleName: module that declares the keyword field ("" if unknown)
           | muHasKwp(MuExp var, str kwpName)
           
           | muInsert(AType atype, MuExp exp)				    // Insert statement
@@ -221,18 +219,14 @@ public data MuExp =
           | muDoWhile(str label, MuExp body, MuExp cond)
           | muBreak(str label)                                  // Break statement
           | muContinue(str label)                               // Continue statement
-          
-          | muNot(MuExp exp)                                    // Boolean not
-        
+                  
           | muForAll(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont)
-        //   | muForAny(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont)
           | muForRange(str label, MuExp var, MuExp first, MuExp second, MuExp last, MuExp body, MuExp falseCont)
           | muForRangeInt(str label, MuExp var, int ifirst, int istep, MuExp last, MuExp body, MuExp falseCont)
          
           // Backtracking
                                                                 // Enter a backtracking scope
           | muExists(str btscope, MuExp exp)                    // One execution of exp succeeds
-          | muAll(str btscope, MuExp exp)                       // All executions of exp succeed
  
           | muSucceed(str btscope, str comment="")              // Succeed in current backtracking scope
           | muFail(str label, str comment="")                   // Fail in current backtracking scope                      
@@ -300,6 +294,7 @@ public data MuExp =
           | muIterSubscript(MuExp exp, AType atype, MuExp idx)  /* use the "physical" index that takes potential whitespace, separators, etc. into account */
           | muSubList(MuExp lst, MuExp from, MuExp len) /* order */
           | muConcreteSubList(MuExp lst, MuExp from, MuExp len, MuExp delta) /* order */
+          | muConcreteListMatch(MuExp lst1, MuExp lst2, MuExp delta) // equal elements, ignores separators, layout and keyword parameters
           
           // Regular expressions
           | muRegExpCompile(MuExp regExp, MuExp subject)
@@ -343,7 +338,6 @@ data MuCatch = muCatch(MuExp thrown_as_exception, MuExp thrown, MuExp body);
 
 data MuCase = muCase(int fingerprint, MuExp exp);
 
-
 // ==== Checks ================================================================
 
 MuExp muVar(str name, loc fuid, int pos, AType atype, IdRole idRole){
@@ -356,16 +350,6 @@ MuExp muVar(str name, loc fuid, int pos, AType atype, IdRole idRole){
     fail;
 }
 
-MuExp muTmpIValue(str name, str _fuid, AType _atype){
-    assert !isEmpty(name);
-    fail;
-}
-
-MuExp muTmpNative(str name, str _fuid, NativeKind _nkind) {
-    assert !isEmpty(name);
-    fail;
-}
-             
 MuExp muVarKwp(str name, loc _fuid, AType _atype) {
     assert !isEmpty(name);
     fail;
@@ -373,16 +357,16 @@ MuExp muVarKwp(str name, loc _fuid, AType _atype) {
 
 // ==== Utilities =============================================================
 
-
 bool isSameVar(MuExp x, MuExp y)
     = x is muVar && y is muVar && x.name == y.name && x.fuid == y.fuid && x.pos == y.pos;
 
-bool isVarDeclaredInFun(MuExp var, MuFunction fun){
+// Is var one of the (extended) formals of fun?
+bool isExtendedFormal(MuExp var, MuFunction fun)
+    = muVar(str name, loc fuid, int pos, _, _) := var
+      && any(muVar(str fname, loc ffuid, int fpos, _, _) <- fun.extendedFormalVars, fname == name, ffuid == fuid, fpos == pos);
 
-    res = endsWith(var.fuid.path, fun.funId.path);
-    // println("isVarDeclaredInFun <var>, <fun.funId> =\> <res>");
-    return res;
-}
+bool isVarDeclaredInFun(MuExp var, MuFunction fun)
+    = endsWith(var.fuid.path, fun.funId.path);
      
 bool isSyntheticFunctionName(str name)
     = contains(name, "$");
@@ -399,13 +383,9 @@ bool isGlobalScope(loc l)
 bool isOuterScopeName(loc scope)
     = isGlobalScope(scope);
    
-bool isModuleScope(loc scope, loc moduleScope)
-    = scope == moduleScope;
-
 str getFunctionName(MuFunction fun){
     if(isOuterScopeName(fun.scopeIn)) return fun.name;
-    if(isClosureName(fun.name)) return fun.name; // "<fun.scopeIn>_<fun.uniqueName>";
-    //return "<fun.scopeIn>_<fun.uniqueName>";
+    if(isClosureName(fun.name)) return fun.name;
     return fun.funId.path;
 }
 
@@ -426,10 +406,10 @@ bool producesNativeBool(muIfExp(MuExp cond, MuExp thenExp, MuExp elseExp))
     = producesNativeBool(thenExp) && producesNativeBool(elseExp);
     
 default bool producesNativeBool(MuExp exp)
-    = getName(exp) in {"muEqual", "muMatch", "muMatchAndBind", "muEqualNativeInt", "muIsVarKwpDefined", "muIsKwpConstructorDefined", "muHasKwp", "muHasKwpWithValue", "muHasTypeAndArity",
+    = getName(exp) in {"muEqual", "muMatch", "muMatchAndBind", "muEqualNativeInt", "muIsVarKwpDefined", "muIsKwpConstructorDefined", "muHasKwp", "muHasTypeAndArity",
                   "muHasNameAndArity", "muValueIsSubtypeOf", "muValueIsComparable", "muValueIsComparableWithInstantiatedType", 
                   "muValueIsSubtypeOfInstantiatedType", "muValueIsNonVoidSubtypeOf", "muValueIsSubtypeOfValue", "muLessNativeInt", "muGreaterEqNativeInt", "muAndNativeBool", "muNotNativeBool",
-                  "muRegExpFind",  "muIsDefinedValue", "muIsInitialized", "muHasField", "muTreeIsProductionEqual"};
+                  "muRegExpFind",  "muIsDefinedValue", "muIsInitialized", "muHasField", "muTreeIsProductionEqual", "muConcreteListMatch"};
 
 // Produces NativeInt
 
@@ -443,7 +423,6 @@ default bool producesNativeInt(MuExp exp)
 
 default bool producesNativeStr(MuExp exp)
     = getName(exp) in {"muTreeUnparse"};
-
 
 // Produces NativeGuardedIValue
 
@@ -508,300 +487,167 @@ default AType getType(MuExp exp) =
 // ---- exitViaReturn --------------------------------------------------------
 // All control path end with a return
 
-bool exitViaReturn(MuExp exp){
-    res = exitViaReturn1(exp);
-    //if(!res)
-    //    println("exitViaReturn <exp> ==\> <res>");
-    
-    return res;
-}
+bool exitViaReturn(muReturn0()) 
+    = true;
+bool exitViaReturn(muReturn1(_, _)) 
+    = true;
+bool exitViaReturn(muFailReturn(_)) 
+    = true;
+bool exitViaReturn(muCheckMemo(_,_,_)) 
+    = true;
+bool exitViaReturn(muMemoReturn0(_,_)) 
+    = true;
+bool exitViaReturn(muMemoReturn1(_,_,_)) 
+    = true;
+ 
+bool exitViaReturn(me: muExists(str enter, MuExp exp))
+    = noSequentialExit(me) && exitViaReturn(exp);  
 
-bool exitViaReturn1(muReturn0()) 
-    = true;
-bool exitViaReturn1(muReturn1(_, _)) 
-    = true;
-bool exitViaReturn1(muFailReturn(_)) 
-    = true;
-bool exitViaReturn1(muCheckMemo(_,_,_)) 
-    = true;
-bool exitViaReturn1(muMemoReturn0(_,_)) 
-    = true;
-bool exitViaReturn1(muMemoReturn1(_,_,_)) 
-    = true;
-//bool exitViaReturn1(muThrow(_,_)) 
-//    = true;
-
-//bool exitViaReturn1(muFail(str label)) 
-//    = false;
-//
-//bool exitViaReturn1(muSucceed(str label)) 
-//    = false; 
-//    
-//bool exitViaReturn1(muBreak(str label)) {
-//    return false;  
-//}    
-//bool exitViaReturn1(muContinue(str label)) {
-//    return false;    
-//}   
-bool exitViaReturn1(me: muExists(str enter, MuExp exp)){
-    return noSequentialExit(me) && exitViaReturn(exp);  
-}
-
-bool exitViaReturn1(me: muAll(str enter, MuExp exp)){
-    return noSequentialExit(me) && exitViaReturn(exp);  
-}
-
-bool exitViaReturn1(muBlock([*exps1, exp2])) 
+bool exitViaReturn(muBlock([*exps1, exp2])) 
     = exitViaReturn(exp2);
     
-bool exitViaReturn1(muValueBlock(AType t, [*exps1, exp2])) 
+bool exitViaReturn(muValueBlock(AType t, [*exps1, exp2])) 
     = exitViaReturn(exp2);
     
-bool exitViaReturn1(muIfElse(MuExp cond, MuExp thenPart, MuExp elsePart))
+bool exitViaReturn(muIfElse(MuExp cond, MuExp thenPart, MuExp elsePart))
     = exitViaReturn(thenPart) && exitViaReturn(elsePart);
 
-bool exitViaReturn1(muIf(MuExp cond, MuExp thenPart))
+bool exitViaReturn(muIf(MuExp cond, MuExp thenPart))
     = false;
         
-bool exitViaReturn1(muWhileDo(str label, muCon(true), MuExp body)){
+bool exitViaReturn(muWhileDo(str label, muCon(true), MuExp body)){
     return exitViaReturn(body);
 }    
-bool exitViaReturn1(muDoWhile(str label,  MuExp body, muCon(false)))
+bool exitViaReturn(muDoWhile(str label,  MuExp body, muCon(false)))
     = exitViaReturn(body);  
 
-bool exitViaReturn1(muForAll(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont))
+bool exitViaReturn(muForAll(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont))
     =  exitViaReturn(body) && exitViaReturn(falseCont);
 
-// bool exitViaReturn1(muForAny(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont))
-//     =  exitViaReturn(body) && exitViaReturn(falseCont);
-
-bool exitViaReturn1(muForRange(str label, MuExp var, MuExp first, MuExp second, MuExp last, MuExp body, MuExp falseCont))
+bool exitViaReturn(muForRange(str label, MuExp var, MuExp first, MuExp second, MuExp last, MuExp body, MuExp falseCont))
     =  exitViaReturn(body) && exitViaReturn(falseCont);
 
-bool exitViaReturn1(muForRangeInt(str label, MuExp var, int ifirst, int istep, MuExp last, MuExp body, MuExp falseCont))
+bool exitViaReturn(muForRangeInt(str label, MuExp var, int ifirst, int istep, MuExp last, MuExp body, MuExp falseCont))
     =  exitViaReturn(body) && exitViaReturn(falseCont);
             
-bool exitViaReturn1( muSwitch(str label, MuExp exp, list[MuCase] cases, MuExp defaultExp, bool useConcreteFingerprint)) {
-    returnViaDefault = exitViaReturn(defaultExp);
-    return all(c <- cases, exitViaReturn(c.exp) || returnViaDefault);
-}
+// A case that does not match continues with the default
+bool exitViaReturn(muSwitch(str label, _, list[MuCase] cases, MuExp defaultExp, _))
+    = exitViaReturn(defaultExp) && !leavesSwitch(label, cases, defaultExp);
 
-bool exitViaReturn1( muVisit(str visitName, MuExp subject, list[MuCase] cases, MuExp defaultExp, VisitDescriptor vdescriptor)) {
-    returnViaDefault = exitViaReturn(defaultExp);
-    return all(c <- cases, exitViaReturn(c.exp) || returnViaDefault);
-}
+bool exitViaReturn(muVisit(_, _, _, _, _))    // see noSequentialExit
+    = false;
 
-bool exitViaReturn1(muTry(MuExp exp, MuCatch \catch, MuExp \finally))
-
+bool exitViaReturn(muTry(MuExp exp, MuCatch \catch, MuExp \finally))
     = (exitViaReturn(exp) && exitViaReturn(\catch.body)) || exitViaReturn(\finally);
-   // = /*exitViaReturn(exp) && */exitViaReturn(\catch.body) || exitViaReturn(\finally);
 
-bool exitViaReturn1(muCatch(MuExp _thrown_as_exception, MuExp _, MuExp body)) 
-    = exitViaReturn(body);
-    
-bool exitViaReturn1(muThrow(MuExp exp, loc src))
+bool exitViaReturn(muThrow(MuExp exp, loc src))
     = true;
     
-default bool exitViaReturn1(MuExp exp) {
-   //println("default exitViaReturn1: <exp>");
-   return false;
-}
+default bool exitViaReturn(MuExp exp)
+    = false;
+   
 // ---- noSequentialExit ------------------------------------------------------
 //
-// Determine that an expression does not execute beyond its own code, i.e. falls through
+// An expression without sequential exit never continues with the code that follows it
 
 bool hasSequentialExit(MuExp exp) = !noSequentialExit(exp);
 
-// There is no sequential exit from this expression
+bool noSequentialExit(muFail(_)) = true;
+bool noSequentialExit(muSucceed(_)) = true;
+bool noSequentialExit(muBreak(_)) = true;
+bool noSequentialExit(muContinue(_)) = true;
+bool noSequentialExit(muReturn0()) = true;
+bool noSequentialExit(muReturn1(_, _)) = true;
+bool noSequentialExit(muReturn0FromVisit()) = true;
+bool noSequentialExit(muReturn1FromVisit(_, _)) = true;
+bool noSequentialExit(muInsert(_, _)) = true;
+bool noSequentialExit(muFailReturn(_)) = true;
+bool noSequentialExit(muFilterReturn()) = true;     // filter statement always throws Filtered
+bool noSequentialExit(muCheckMemo(_, _, _)) = true;
+bool noSequentialExit(muMemoReturn0(_, _)) = true;
+bool noSequentialExit(muMemoReturn1(_, _, _)) = true;
+bool noSequentialExit(muThrow(_, _)) = true;
 
-bool trace = false;
+bool noSequentialExit(muExists(str enter, MuExp exp))
+    = noFailOrSucceed(enter, exp) && noSequentialExit(exp);
 
-bool reportResult(MuExp exp, bool res){
-    if(trace) { iprintln(exp); println(" noSequentialExit ===\> <res>"); }
-    return res;
-}
+bool noSequentialExit(muBlock([*_, MuExp exp]))
+    = noSequentialExit(exp);
 
-bool noSequentialExit(MuExp exp){
-    res = noSequentialExit1(exp);
-    if(trace) println("noSequentialExit(<exp> ===\> <res>");
-    return res;
-}
+bool noSequentialExit(muValueBlock(_, [*_, MuExp exp]))
+    = noSequentialExit(exp);
 
-bool noSequentialExit1(m: muFail(str label)) {
-    res =/*false; */ true; //label notin entered;
-    return reportResult(m, res);
-}
-bool noSequentialExit1(m: muFailCase(_)){
-    res = false;
-    return reportResult(m, res);
-}
+bool noSequentialExit(muIfElse(_, MuExp thenPart, MuExp elsePart))
+    = noSequentialExit(thenPart) && noSequentialExit(elsePart);
 
-bool noSequentialExit1(m: muSucceedSwitchCase(str switchName)){
-    res = false;
-    return reportResult(m, res);
- }
-      
-bool noSequentialExit1(m: muSucceed(str label)) {
-    res = /*false; */ true; //label in entered; 
-    return reportResult(m, res);
-}    
-bool noSequentialExit1(m: muBreak(str label)) {
-    res = true; //label in entered; 
-    return reportResult(m, res);
-}    
+bool noSequentialExit(muIfExp(_, MuExp thenPart, MuExp elsePart))
+    = noSequentialExit(thenPart) && noSequentialExit(elsePart);
 
-bool noSequentialExit1(m: muContinue(str label)) {
-    res = true; //label in entered; 
-    return reportResult(m, res);
-}   
+// The condition of a do loop is only reached when the body has a sequential exit or continues the loop
 
-bool noSequentialExit1(m:muReturn0()) {
-    res = true;
-    return reportResult(m, res);
-}
+bool noSequentialExit(muDoWhile(str label, MuExp body, MuExp cond))
+    = !leavesLoop(label, body) && (cond == muCon(true) || (noSequentialExit(body) && noFailOrSucceed(label, body)));
 
-bool noSequentialExit1(m:muReturn1(_, _)){ 
-    res = true;
-    return reportResult(m, res);
-}
+bool noSequentialExit(muWhileDo(str label, muCon(true), MuExp body))
+    = !leavesLoop(label, body);
 
-bool noSequentialExit1(m:muInsert(t, exp1)){
-    res = true;
-    return reportResult(m, res);
-}
+// The body of a for loop may be executed zero times
 
-bool noSequentialExit1(m:muFailReturn(_)){
-    res = true;
-    return reportResult(m, res);
-}
+bool noSequentialExit(muForAll(str label, _, _, _, _, MuExp falseCont))
+    = noFailOrSucceed(label, falseCont) && noSequentialExit(falseCont);
 
-bool noSequentialExit1(m: muCheckMemo(_,_,_)){
-    res = true;
-    return reportResult(m, res);
-}
+bool noSequentialExit(muForRange(str label, _, _, _, _, _, MuExp falseCont))
+    = noFailOrSucceed(label, falseCont) && noSequentialExit(falseCont);
 
-bool noSequentialExit1(m: muMemoReturn0(_,_)){
-    res = true;
-    return reportResult(m, res);
-}
+bool noSequentialExit(muForRangeInt(str label, _, _, _, _, _, MuExp falseCont))
+    = noFailOrSucceed(label, falseCont) && noSequentialExit(falseCont);
 
-bool noSequentialExit1(m:muMemoReturn1(_,_,_)) {
-    res = true;
-    return reportResult(m, res);
-}
+bool noSequentialExit(muSwitch(str label, _, list[MuCase] cases, MuExp defaultExp, _))
+    = all(c <- cases, noSequentialExit(c.exp)) && noSequentialExit(defaultExp) && !leavesSwitch(label, cases, defaultExp);
 
-//bool noSequentialExit1(m: muThrow(_,_)){ 
-//    res = true;
-//    return reportResult(m, res);
-//}
+// A visit always continues with the code that follows it: a jump in one of its cases ends the visit function for
+// one node. When a case returns or throws on behalf of the enclosing function, other nodes may match another case.
+bool noSequentialExit(muVisit(_, _, _, _, _)) = false;
 
-bool noSequentialExit1(m: muExists(str enter, MuExp exp)){
-    res = noFailOrSucceed(enter, exp) && noSequentialExit(exp);// || exitViaReturn(exp);
-    return reportResult(m, res);
-}
+bool noSequentialExit(muTry(MuExp exp, MuCatch \catch, MuExp \finally))
+    = (noSequentialExit(exp) && noSequentialExit(\catch.body)) || noSequentialExit(\finally);
 
-bool noSequentialExit1(m: muAll(str enter, MuExp exp)){
-    res = noFailOrSucceed(enter, exp) && noSequentialExit(exp);// || exitViaReturn(exp);
-    return reportResult(m, res);
-}
-    
-bool noSequentialExit1(m: muBlock([*exps1, exp2])) {
-    res = /*(!isEmpty(exps1) && noSequentialExit(muBlock(exps1))) || */ noSequentialExit(exp2);
-    return reportResult(m, res);
-}
+default bool noSequentialExit(MuExp _) = false;
 
-bool noSequentialExit1(m: muBlock([])) {
-    res = false;
-    return reportResult(m, res);
-}
-    
-bool noSequentialExit1(m: muValueBlock(AType t, [*exps1, exp2])) {
-    res = noSequentialExit(exp2);
-    return reportResult(m, res);
-}
-    
-bool noSequentialExit1(m: muIfElse(MuExp cond, MuExp thenPart, MuExp elsePart)){
-    res = noSequentialExit(thenPart) && noSequentialExit(elsePart);
-    return reportResult(m, res);
-}
+// Is there a jump to the code that follows the loop?
+bool leavesLoop(str label, MuExp body)
+    = /muBreak(label) := body || /muSucceed(label) := body;
 
-bool noSequentialExit1(m: muIfExp(MuExp cond, MuExp thenPart, MuExp elsePart)){
-    res = noSequentialExit(thenPart) && noSequentialExit(elsePart);
-    return reportResult(m, res);
-}
-    
-bool noSequentialExit1(m: muWhileDo(str label, muCon(true), MuExp body)){
-    res = false; //noSequentialExit(body, label + entered);
-    return reportResult(m, res);
-} 
- 
-bool noSequentialExit1(m: muDoWhile(str label,  MuExp body, muCon(false))){
-    res = noSequentialExit(body) && exitViaReturn(body);
-    return reportResult(m, res); 
-}
+// Is there a jump to the code that follows the switch?
+bool leavesSwitch(str label, list[MuCase] cases, MuExp defaultExp)
+    = /muSucceedSwitchCase(label) := cases || /muSucceedSwitchCase(label) := defaultExp
+      || /muFailCase(label) := cases || /muFailCase(label) := defaultExp;
 
-bool noSequentialExit1(m: muForAll(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont)){
-    //res = (noFailOrSucceed(label, body) && noSequentialExit(body)) || (noFailOrSucceed(label, falseCont) && noSequentialExit(falseCont));
-    res = (noFailOrSucceed(label, falseCont) && noSequentialExit(falseCont));
-    return reportResult(m, res);
-}
+// Does the visit function always exit while handling a case, also when no case matches?
+bool casesAlwaysExit(muVisit(str visitName, _, list[MuCase] cases, MuExp defaultExp, _))
+    = noSequentialExit(defaultExp)
+      && /muSucceedVisitCase(visitName) !:= cases && /muSucceedVisitCase(visitName) !:= defaultExp
+      && /muFailCase(visitName) !:= cases && /muFailCase(visitName) !:= defaultExp;
 
-// bool noSequentialExit1(m: muForAny(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont)){
-//     res = /*(noFailOrSucceed(label, body) && noSequentialExit(body)) || */ (noFailOrSucceed(label, falseCont) && noSequentialExit(falseCont));
-//     return reportResult(m, res);
-// }
+// Does the visit always leave the enclosing function? An insert or fail only ends the visit function for one node.
+bool alwaysLeavesFunction(MuExp visitExp)
+    = casesAlwaysExit(visitExp) && !continuesVisit(visitExp.cases) && !continuesVisit(visitExp.defaultExp);
 
-bool noSequentialExit1(m: muForRange(str label, MuExp var, MuExp first, MuExp second, MuExp last, MuExp body, MuExp falseCont)){
-    res = /*(noFailOrSucceed(label, body) && noSequentialExit(body)) ||*/ (noFailOrSucceed(label, falseCont) && noSequentialExit(falseCont));
-    return reportResult(m, res);
-}
-
-bool noSequentialExit1(m: muForRangeInt(str label, MuExp var, int ifirst, int istep, MuExp last, MuExp body, MuExp falseCont)){
-    res = /*(noFailOrSucceed(label, body) && noSequentialExit(body)) ||*/ (noFailOrSucceed(label, falseCont) &&  noSequentialExit(falseCont));
-    return reportResult(m, res);
-}
-
-                
-bool noSequentialExit1(m: muSwitch(str switchName, MuExp exp, list[MuCase] cases, MuExp defaultExp, bool useConcreteFingerprint)) {
-    res = all(c <- cases, noSequentialExit(c.exp)) && noSequentialExit(defaultExp);
-    return reportResult(m, res);
-}
-
-bool noSequentialExit1(m: muVisit(str visitName, MuExp subject, list[MuCase] cases, MuExp defaultExp, VisitDescriptor vdescriptor)) {
-    res = any(c <- cases, noSequentialExit(c.exp)) || noSequentialExit(defaultExp); // TODO: check this
-    return reportResult(m, res);
-}
-
-bool noSequentialExit1(m: muTry(MuExp exp, MuCatch \catch, MuExp \finally)){
-    res = (noSequentialExit(exp) && noSequentialExit(\catch.body)) || noSequentialExit(\finally);
-    //res = noSequentialExit(exp) && noSequentialExit(\catch.body) && noSequentialExit(\finally);
-    return reportResult(m, res);
-}
-
-bool noSequentialExit1(muCatch(MuExp _thrown_as_exception, MuExp _, MuExp body)) {
-    res = noSequentialExit(body);
-    return reportResult(body, res);
-}
-
-bool noSequentialExit1(muThrow(MuExp exp, loc src))
-    = true;
-    
-default bool noSequentialExit1(MuExp exp){
-    res = false;
-    return reportResult(exp, res);
+bool continuesVisit(value code){
+    top-down-break visit(code){
+        case muInsert(_, _): return true;
+        case muFailReturn(_): return true;
+        case muFilterReturn(): return true;
+        case muVisit(_, _, _, _, _): ;    // skip nested visits
+    }
+    return false;
 }
 
 bool noFailOrSucceed(str enter, MuExp exp){
     visit(exp){
         case muFail(enter): return false;
         case muSucceed(enter): return false;
-    }
-    return true;
-}
-
-bool noSucceed(str enter, MuExp exp){
-    visit(exp){
-        case muSucceed(enter): return false;
+        case muContinue(enter): return false;
     }
     return true;
 }
@@ -829,21 +675,6 @@ MuExp muBlock([ *MuExp pre, MuExp mid, *MuExp post]){
     }
     fail;
 }
-
-//MuExp muBlock([ *MuExp exps1, muBlock([*MuExp exps2]), *MuExp exps3 ])
-//    = muBlock([ *exps1, *exps2, *exps3 ]);
-//    
-//MuExp muBlock([ *MuExp exps1, MuExp exp0, *MuExp exps2])
-//    = muBlock([*exps1, exp0])
-//    when !isEmpty(exps2),
-//         muInsert(_, _) := exp0 || noSequentialExit(exp0);
-//         
-//MuExp muBlock([*MuExp pre, muValueBlock(AType t, list[MuExp] elems), *MuExp post])
-//    = muBlock([*pre, *elems, *post]);
-//
-//MuExp muBlock([*MuExp pre, muIfExp(MuExp cond, MuExp thenPart, MuExp elsePart), *MuExp post])
-//    = muBlock([*pre, muIfElse(cond, thenPart, elsePart), *post]);
-    
 // ---- muValueBlock ----------------------------------------------------------
 
 MuExp muValueBlock(AType t, [MuExp exp]) = exp;
@@ -856,9 +687,6 @@ MuExp muValueBlock(AType t1, [*MuExp pre, muValueBlock(AType t2, list[MuExp] ele
 
 MuExp muValueBlock(AType t1, [*MuExp pre, muReturn1(AType t2, MuExp exp)])
     = muBlock([*pre, muReturn1(t2, exp)]);
-    
- //MuExp muValueBlock(AType t, [*MuExp pre, muIfElse(MuExp cond, MuExp thenPart, MuExp elsePart)])
- //   =  pre == [] ?  muIfExp(cond, thenPart, elsePart)  : muValueBlock(t, [*pre, muIfExp(cond, thenPart, elsePart)]);
     
 // ---- muReturn1 -------------------------------------------------------------
 
@@ -874,10 +702,6 @@ MuExp muReturn1(AType t1, muMemoReturn1(AType funtype, list[MuExp] args, MuExp f
     return muMemoReturn1(funtype, args, functionResult);
 }
 
-//MuExp muReturn1(AType t, muBlock([MuExp exp])){
-//    return muReturn1(t, exp);
-//}
-    
 MuExp muReturn1(AType t, muBlock([*MuExp exps, MuExp exp])){
      return muBlock([*exps, muReturn1(t, exp)]);
 }    
@@ -912,10 +736,6 @@ MuExp muReturn1(AType t, muWhileDo(str label, MuExp cond, MuExp body)){
     return  addReturn(t, false, muWhileDo(label, cond, muReturn1(t, body)));
 }
     
-//MuExp muReturn1(AType t, muDoWhile(str label, MuExp body, MuExp cond)){
-//    return  muDoWhile(label, muReturn1(t, body), cond);
-//    }
-         
 MuExp muReturn1(AType t, muForRange(str label, MuExp var, MuExp first, MuExp second, MuExp last, MuExp body, MuExp falseCont))
     = muForRange(label, var, first, second, last, succeed2return(body, label, t), succeedOrFail2return(falseCont, label, t));
 
@@ -923,22 +743,12 @@ MuExp muReturn1(AType t, muForRangeInt(str label, MuExp var, int ifirst, int ist
     return muForRangeInt(label, var, ifirst, istep, last, succeed2return(body, label, t), succeedOrFail2return(falseCont, label, t));
 }
               
-//MuExp muReturn1(AType t, muForRangeInt(str label, MuExp var, int ifirst, int istep, MuExp last, MuExp body, MuExp falseCont)){
-//    return muForRangeInt(label, var, ifirst, istep, last, succeedOrFail2return(body, [label], (t == abool() || t == avalue())), succeedOrFail2return(falseCont, [label], (t == abool() || t == avalue())));
-//}    
 MuExp muReturn1(AType t, fo: muForAll(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont)){
     return muForAll(label, var, iterType, iterable, succeed2return(body, label , t), succeedOrFail2return(falseCont,  label , t));
 } 
 
-// MuExp muReturn1(AType t, fo: muForAny(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont)){
-//     return muForAny(label, var, iterType, iterable, succeed2return(body, label, t), succeedOrFail2return(falseCont,  label, t));
-// } 
- 
 MuExp muReturn1(AType t, muSwitch(str label, MuExp exp, list[MuCase] cases, MuExp defaultExp, bool useConcreteFingerprint)){
     dflt = muReturn1(t, defaultExp);
-    //if(any(c <- cases, !exitWithReturn(c))){
-    //    dflt = muIfthen(execDefault, dflt);
-    //}
     return muSwitch(label, exp, [muCase(c.fingerprint, muReturn1(t, c.exp)) | c <- cases], dflt, useConcreteFingerprint);
 }
     
@@ -963,45 +773,26 @@ MuExp succeed2return(MuExp exp, str entered, AType resultType){
            }
 }
 
-MuExp fail2return(MuExp exp, str entered, AType resultType){
-    return
-          top-down-break visit(exp) {         
-                 case muFail(entered):       insert muBlock([ muComment("fail2return mufail(<entered>)"), (resultType == abool() || resultType == avalue()) ? muReturn1(resultType, muCon(false)) : muFailReturn(resultType)]);                  
-          }
-}
-
 MuExp removeDeadCode(MuExp exp)
     = removeDeadCode(exp, []);
     
 MuExp removeDeadCode(MuExp exp, list[str] entered){
-    res =  top-down-break visit(exp){
+    return top-down-break visit(exp){
         case muBlock([*MuExp pre, MuExp exp2, *MuExp post]) => muBlock([*pre, exp2]) 
              when !isEmpty(post), 
                   noSequentialExit(exp2)
-                  //muSucceedSwitchCase(_) := post[-1] ? noSequentialExit(exp2) : exitViaReturn(exp2), bprintln("muBlock removes: <post> from <mb>")
-        //case muValueBlock(AType t, [*MuExp pre, MuExp exp2, *MuExp post]) => muValueBlock(t, [*pre, exp2]) when !isEmpty(post), noSequentialExit(exp2, entered)
         case muExists(str enter1, MuExp exp1) => muExists(enter1, removeDeadCode(exp1, enter1 + entered))
-        case muAll(str enter1, MuExp exp1) => muAll(enter1, removeDeadCode(exp1, enter1 + entered))
         case muWhileDo(str enter1, MuExp cond, MuExp body) => muWhileDo(enter1, cond, removeDeadCode(body, enter1 + entered))
         case muSwitch(str label, MuExp exp, list[MuCase] cases, MuExp defaultExp, bool useConcreteFingerprint) =>
              muSwitch(label, exp, [muCase(c.fingerprint, removeDeadCode(c.exp, entered)) | c <- cases], removeDeadCode(defaultExp, entered), useConcreteFingerprint)
-        //case muCase(int fingerPrint, muBlock([*MuExp pre, MuExp exp2, muSucceedSwitchCase(_)])) => muCase(fingerPrint, muBlock([*pre, exp2]))
-        //    when noSequentialExit(exp2, entered)
         case muForAll(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont) => 
              muForAll(label, var, iterType, iterable, removeDeadCode(body, entered), removeDeadCode(falseCont, entered)) when label in entered
              
-        // case muForAny(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont) => 
-        //      muForAny(label, var, iterType, iterable, removeDeadCode(body, entered), removeDeadCode(falseCont, entered)) when label in entered
         case muForRange(str label, MuExp var, MuExp first, MuExp second, MuExp last, MuExp body, MuExp falseCont) =>
              muForRange(label, var, first, second, last, removeDeadCode(body, label + entered), falseCont) when label in entered
         case muForRangeInt(str label, MuExp var, int ifirst, int istep, MuExp last, MuExp body, MuExp falseCont) =>
              muForRangeInt(label, var, ifirst, istep, last, removeDeadCode(body, label + entered), falseCont) when label in entered    
-    }
-    //if(res != exp){
-    //    println("Before removeDeadCode:"); iprintln(exp);
-    //    println("After removeDeadCode:"); iprintln(res);
-    //}
-    return res;
+    };
 }
 
 MuExp muReturn1(AType t, me:muExists(str btscope, MuExp exp)){
@@ -1010,19 +801,6 @@ MuExp muReturn1(AType t, me:muExists(str btscope, MuExp exp)){
    return noSequentialExit(res) ? res : muBlock([muComment("muReturn1/muExists"), addReturn(t, t == abool() || t == avalue(), res)]);
 }
 
-//MuExp muReturn1(AType t, me:muExists(str btscope, MuExp exp)){
-////iprintln(exp);
-//    ires = succeedOrFail2return(exp, [btscope], t);
-//    res = muExists(btscope, ires);
-//    return noSequentialExit(res) ? res : muBlock([muComment("muReturn1/muExists"), addReturn(t, t == abool() || t == avalue(), res)]);
-//} 
-
-MuExp muReturn1(AType t, me:muAll(str btscope, MuExp exp)){
-    ires = succeedOrFail2return(exp, btscope, t);
-    res = muAll(btscope, ires);
-    return noSequentialExit(res) ? res : muBlock([muComment("muReturn1/muAll"), addReturn(t, t == abool() || t == avalue(), res)]);
-} 
-    
 MuExp muReturn1(AType t, muSucceed(str btscope))
     = /*muReturn1(abool(), muCon(true)); */ muSucceed(btscope);
     
@@ -1055,18 +833,11 @@ MuExp muReturn1(AType t, muThrow(MuExp exp, loc src)){
     return muThrow(exp, src);
 }    
 
-// ---- muFail ----------------------------------------------------------------
-//MuExp muFail(str label){
-//    fail;
-//}
-    
 // ---- muFailReturn ----------------------------------------------------------
 
 MuExp muFailReturn(AType t) 
     = muReturn1(abool(), muCon(false))
     when t == abool();
-    
-// ---- muThrow ---------------------------------------------------------------
     
 // ---- muConInit/muVarInit/muConInit -----------------------------------------
 
@@ -1105,21 +876,9 @@ MuExp muAssign(MuExp var, muValueBlock(AType t, [*MuExp exps, MuExp exp]))
 
 // ----
 
-MuExp insertAssignBool(MuExp var, MuExp exp, set[str] entered){
-    return top-down-break visit(exp) { 
-                case muIfExp(cond, thenExp, elseExp) => muIfExp(cond, insertAssignBool(var, thenExp, entered), insertAssignBool(var, elseExp, entered))
-                case muSucceed(enter) => muBlock([muAssign(var, muCon(true)), muSucceed(enter)]) when enter in entered
-                case muFail(enter) => muBlock([muAssign(var, muCon(false)), muFail(enter)])
-                case muExists(str enter1, MuExp exp1) => muExists(enter1, insertAssignBool(var, exp1, entered + enter1))
-                case muAll(str enter1, MuExp exp1) => muAll(enter1, insertAssignBool(var, exp1, entered + enter1))
-                case muForAll(str label, MuExp var2, AType iterType, MuExp iterable, MuExp body, MuExp falseCont) =>
-                     muForAll(label, var2, iterType, iterable, insertAssignBool(var, body, entered + label), falseCont)
-                case muForRange(str label, MuExp var2, MuExp first, MuExp second, MuExp last, MuExp body, MuExp falseCont) =>
-                     muForRange(label, var2, first, second, last, insertAssignBool(var, body, entered + label), falseCont)
-                case muForRangeInt(str label, MuExp var2, int ifirst, int istep, MuExp last, MuExp body, MuExp falseCont) =>
-                     muForRangeInt(label, var2, ifirst, istep, last, insertAssignBool(var, body, entered + label), falseCont)
-            };
-}
+// Execute action just before each success of btscope
+MuExp beforeSucceed(MuExp exp, str btscope, MuExp action)
+    = visit(exp) { case muSucceed(btscope) => muBlock([action, muSucceed(btscope)]) };
 
 MuExp muConInit(MuExp var, muForRangeInt(str label, MuExp loopVar, int ifirst, int istep, MuExp last, MuExp exp, MuExp falseCont))
     = muForRangeInt(label, loopVar, ifirst, istep, last, muAssign(var, exp), falseCont);    
@@ -1141,38 +900,17 @@ MuExp muVarInit(MuExp var, muWhileDo(str label, MuExp cond, MuExp body))
 MuExp muAssign(MuExp var, muWhileDo(str label, MuExp cond, MuExp body))
     = muWhileDo(label, cond, muAssign(var, body));
     
-// ---- 
-
-//MuExp muConInit(MuExp var, muForAll(str label, MuExp loopVar, AType iterType, MuExp iterable, MuExp body))
-//    = muBlock([ muVarInit(var, muCon(false)), muForAll(label, loopVar, iterType, iterable, muAssign(var, body)) ]);
-//
-//MuExp muVarInit(MuExp var, muForAll(str label, MuExp loopVar, AType iterType, MuExp iterable, MuExp body))
-//    = muBlock([ muVarInit(var, muCon(false)), muForAll(label, loopVar, iterType, iterable, muAssign(var, body)) ]);   
-//
-//MuExp muAssign(MuExp var, muForAll(str label, MuExp loopVar, AType iterType, MuExp iterable, MuExp body))
-//    = muBlock([ muAssign(var, muCon(false)), muForAll(label, loopVar, iterType, iterable, muAssign(var, body)) ]);
-    
 // ----    
 
 MuExp muConInit(MuExp var, muExists(str btscope, MuExp exp))
-    = muBlock([muVarInit(var, muCon(false)), muExists(btscope, insertAssignBool(var, exp, {btscope}))]);
+    = muBlock([muVarInit(var, muCon(false)), muExists(btscope, beforeSucceed(exp, btscope, muAssign(var, muCon(true))))]);
     
 MuExp muVarInit(MuExp var, muExists(str btscope, MuExp exp))
-    = muBlock([muVarInit(var, muCon(false)), muExists(btscope, insertAssignBool(var, exp, {btscope}))]);     
+    = muBlock([muVarInit(var, muCon(false)), muExists(btscope, beforeSucceed(exp, btscope, muAssign(var, muCon(true))))]);     
  
 MuExp muAssign(MuExp var, me:muExists(str btscope, MuExp exp))
-    = muBlock([muAssign(var, muCon(false)), muExists(btscope, insertAssignBool(var, exp, {btscope}))]); 
-
-// ----
-
-MuExp muConInit(MuExp var, muAll(str btscope, MuExp exp))
-    = muBlock([muVarInit(var, muCon(false)), muAll(btscope, insertAssignBool(var, exp, {btscope}))]);
-    
-MuExp muVarInit(MuExp var, muAll(str btscope, MuExp exp))
-    = muBlock([muVarInit(var, muCon(false)), muAll(btscope, insertAssignBool(var, exp, {btscope}))]);     
- 
-MuExp muAssign(MuExp var, me:muAll(str btscope, MuExp exp))
-    = muBlock([muAssign(var, muCon(false)), muAll(btscope, insertAssignBool(var, exp, {btscope}))]); 
+    = muBlock([muAssign(var, muCon(false)), muExists(btscope, beforeSucceed(exp, btscope, muAssign(var, muCon(true))))])
+      when var is muTmpIValue || var is muTmpNative;  // exp may read any other variable
 
 // ----
 
@@ -1198,28 +936,17 @@ MuExp muAssign(MuExp var, muIfExp(MuExp cond, MuExp thenPart, MuExp elsePart))
 
 // ----
 
-MuExp muVarInit(MuExp var, muIf(MuExp cond, MuExp thenPart))
-    =  muIfElse(cond, muAssign(var, thenPart), muAssign(var,  muNoValue()));  
+// An if without else delivers no value when its condition is false
 
-MuExp muAssign(MuExp var, muIf(MuExp cond, MuExp thenPart))
-    =  muIfElse(cond, muAssign(var, thenPart), muAssign(var,  muNoValue()));          
-    
-// ----
 MuExp muConInit(MuExp var, muIf(MuExp cond, MuExp thenPart))
-    =  muConInit(var, muIfExp(cond, thenPart, muCon(false))) when var.atype == abool();
-    
-MuExp muVarInit(MuExp var, muIf(MuExp cond, MuExp thenPart))
-    =  muVarInit(var, muIfExp(cond, thenPart, muCon(false))) when var.atype == abool();
+    = muBlock([muVarDecl(var), muIfElse(cond, muAssign(var, thenPart), muAssign(var, muNoValue()))]);
 
 MuExp muVarInit(MuExp var, muIf(MuExp cond, MuExp thenPart))
-    =  muVarInit(var, muIfExp(cond, thenPart, var)) when var.atype != abool();
-    
+    = muBlock([muVarDecl(var), muIfElse(cond, muAssign(var, thenPart), muAssign(var, muNoValue()))]);
+
 MuExp muAssign(MuExp var, muIf(MuExp cond, MuExp thenPart))
-    =  muAssign(var, muIfExp(cond, thenPart, muCon(false))) when var.atype == abool();
-    
-MuExp muAssign(MuExp var, muIf(MuExp cond, MuExp thenPart))
-    =  muAssign(var, muIfExp(cond, thenPart, var)) when var.atype != abool();
-         
+    = muIfElse(cond, muAssign(var, thenPart), muAssign(var, muNoValue()));
+
 // ----
 
 MuExp muConInit(MuExp var, muSucceed(str btscope))
@@ -1233,13 +960,6 @@ MuExp muAssign(MuExp var, muSucceed(str btscope))
 
 // ----
 
-MuExp muConInt(MuExp var, muFail(_))
-    = muBlock([muConInit(var, muCon(false))]);
-
-    
-MuExp muVarInt(MuExp var, muFail(_))
-    = muBlock([muVarInit(var, muCon(false))]);   
-     
 MuExp muAssign(MuExp var, muFail(btscope))
     = muBlock([muAssign(var, muCon(false))]);
     
@@ -1248,9 +968,6 @@ MuExp muAssign(MuExp var, muFail(btscope))
 MuExp muIf(muCon(true), MuExp thenPart) = thenPart;
 
 MuExp muIf(muCon(false), MuExp thenPart) = muBlock([]);
-//
-//MuExp muIf(me:muExists(enter, cond), MuExp thenPart)   
-//      = muExists(enter, insertThenPart(cond, thenPart, {enter}));
 
 MuExp muIf(muIfElse(cond, thenPart1, elsePart1), thenPart2)
     = muIfElse(cond, muBlock([thenPart1, thenPart2]), elsePart1);
@@ -1259,7 +976,14 @@ MuExp muIf(muIf(cond, thenPart1), thenPart2)
     = muIf(cond, muBlock([thenPart1, thenPart2]));
 
 MuExp muIf(muIfExp(cond, thenPart1, elsePart1), thenPart2)
-    = muIfElse(cond, muBlock([thenPart1, thenPart2]), elsePart1);
+    = muIfElse(cond, muIf(thenPart1, thenPart2), muIf(elsePart1, thenPart2));
+
+MuExp muIf(muValueBlock(AType t, [*MuExp exps, MuExp exp]), MuExp thenPart)
+    = muBlock([*exps, muIf(exp, thenPart)]);
+
+MuExp muIf(me:muExists(str label, MuExp body), MuExp thenPart)
+    = muBlock(auxVars + pre + muIf(flatArgs[0], thenPart))
+      when <true, auxVars, pre, flatArgs> := flattenArgs([me]);
 
 // ---- muIfExp ---------------------------------------------------------------
 
@@ -1272,164 +996,34 @@ MuExp muIfExp(MuExp cond, MuExp thenPart, muFailReturn(AType t))
     
 MuExp muIfExp(muValueBlock(AType t, [*MuExp exps, MuExp exp]), MuExp thenPart, MuExp elsePart)
     = muValueBlock(t, [*exps, muIfExp(exp, thenPart, elsePart)]);
-    
-//MuExp muIfExp(MuExp cond, muValueBlock([*MuExp exps, MuExp exp]), MuExp elsePart)
-//    = muValueBlock(t, cond, muValueBlock([*exps, muIfExp(cond, exp, elsePart), elsePart);
-//    
-//MuExp muIfExp(MuExp cond, MuExp thenPart, muValueBlock([*MuExp exps, MuExp exp]))
-//    = muValueBlock(t, cond, thenPart, muValueBlock([*exps, muIfExp(cond, thenPart, exp), elsePart));
-    
-// MuExp insertThenPart(str label, MuExp body, MuExp thenPart){
-//    return visit(body){
-//        case ms:muSucceed(label) => muValueBlock(abool(), [thenPart, ms]) when bprintln(ms)
-//    };
-//}
-//
+
+MuExp muIfExp(muBlock([*MuExp exps, MuExp exp]), MuExp thenPart, MuExp elsePart)
+    = muValueBlock(avalue(), [*exps, muIfExp(exp, thenPart, elsePart)]);
+
+
 MuExp muIfExp(me:muExists(str label, MuExp body), MuExp thenPart, MuExp elsePart) 
     = muValueBlock(avalue(), auxVars + pre + muIfExp(flatArgs[0], thenPart, elsePart))
       when <true, auxVars, pre, flatArgs> := flattenArgs([me]);
-
-MuExp muIfExp(ma:muAll(str label, MuExp body), MuExp thenPart, MuExp elsePart) 
-    = muValueBlock(avalue(), auxVars + pre + muIfExp(flatArgs[0], thenPart, elsePart))
-      when <true, auxVars, pre, flatArgs> := flattenArgs([ma]);
-
-//MuExp muIfExp(ma:muForAll(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont), thenPart, elsePart) 
-//    = muValueBlock(avalue(), auxVars + pre + muIfExp(flatArgs[0], thenPart, elsePart))
-//      when <true, auxVars, pre, flatArgs> := flattenArgs([ma]) && !isEmpty(pre);
-
 
 MuExp muIfExp(muCon(c), MuExp thenPart, MuExp elsePart) = c ? thenPart : elsePart;
 
 MuExp muIfExp(muIfExp(MuExp cond, MuExp thenPart1, MuExp elsePart1), MuExp thenPart2, MuExp elsePart2)
     = muIfExp(cond, muIfExp(thenPart1, thenPart2, elsePart2), muIfExp(elsePart1, thenPart2, elsePart2));
-    
-// ---- muNot -----------------------------------------------------------------
-
-MuExp muNot(MuExp e) {
-    res = muNot1(e);
-    //println("muNot: "); iprintln(e); println("===\>"); 
-    //iprintln(res);
-    //println("===");
-    return res;
-}
-
-MuExp muNot1(muExists(str enter, MuExp exp)){
-    return muAll(enter, muNot(exp)); 
-}  
-
-MuExp muNot1(muAll(str enter, MuExp exp)){
-    return muExists(enter, muNot(exp)); 
-} 
-
-MuExp muNot1(muBlock([*exps]))
-    = muBlock([ muNot(e) | e <- exps ]);
-    //= muBlock([*exps, muNot(exp)]);
-    
-MuExp muNot1(muValueBlock(AType t, [*exps]))
-    = muValueBlock(t, [ muNot(e) | e <- exps ]);
-    //= muValueBlock(t, [*exps, muNot(exp)]);
-    
-MuExp muNot1(muIfExp(MuExp cond, MuExp thenPart, MuExp elsePart)){
-    thenPart1 = muNot(thenPart);
-    elsePart1 = muNot(elsePart);
-    return (thenPart1 == thenPart && elsePart1 == elsePart) ? muIfExp(cond, elsePart, thenPart) : muIfExp(cond, thenPart1, elsePart1);
-//  = muIfExp(cond, muNot(thenPart), muNot(elsePart));
-}
-
-MuExp muNot1(muIfElse(MuExp cond, MuExp thenPart, MuExp elsePart)){
-    thenPart1 = muNot(thenPart);
-    elsePart1 = muNot(elsePart);
-    return (thenPart1 == thenPart && elsePart1 == elsePart) ? muIfElse(cond, elsePart, thenPart) : muIfElse(cond, thenPart1, elsePart1);
-//  = muIfElse(cond, muNot(thenPart), muNot(elsePart));
-}
-
-MuExp muNot1(muIf(MuExp cond, MuExp thenPart))
-    = muIf(cond, muNot(thenPart));
-
-MuExp muNot1(muWhileDo(str label, MuExp cond, MuExp body))
-    = muWhileDo(label, cond, muNot(body));
-    
-MuExp muNot1(fo: muForAll(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont))
-    = muForAll/*muForAny*/(label, var, iterType, iterable, muNot(body), muNot(falseCont));
-    
-// MuExp muNot1(fa: muForAny(str label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont))
-//     = muForAll(label, var, iterType, iterable, muNot(body), muNot(falseCont));
-    
-MuExp muNot1(fr: muForRange(str label, MuExp var, MuExp first, MuExp second, MuExp last, MuExp body, MuExp falseCont))
-    = muForRange(label, var, first, second, last, muNot(body), muNot(falseCont));
-    
-MuExp muNot1(fr: muForRangeInt(str label, MuExp var, int ifirst, int istep, MuExp last, MuExp body, MuExp falseCont))
-    = muForRangeInt(label, var, ifirst, istep, last, muNot(body), muNot(falseCont));
-    
-//MuExp muNot1(muAssign(MuExp var, MuExp exp))
-//    = muAssign(var, muNot(exp))
-//    when isBoolAType(getType(var));
-//
-//MuExp muNot1(muVarInit(MuExp var, MuExp exp))
-//    = muVarInit(var, muNot(exp))
-//    when isBoolAType(getType(var));
-//
-//MuExp muNot1(muConInit(MuExp var, MuExp exp))
-//    = muConInit(var, muNot(exp))
-//    when isBoolAType(getType(var));
-    
-MuExp muNot1(muReturn1(AType t, MuExp exp))
-    = muReturn1(t, muNot(exp))
-    when isBoolAType(t);
-
-MuExp muNot1(muFail(str label)) = muSucceed(label);
-MuExp muNot1(muSucceed(str label)) = muFail(label);
-MuExp muNot1(muCon(bool b)) = muCon(!b);
-
-//MuExp muNot1(mc: muOCall(MuExp fun, AType atype, list[MuExp] args, lrel[str kwpName, MuExp exp] kwargs, loc src))
-//    = muNotNativeBool(mc);
-//    
-//MuExp muNot1(mc: muCallJava(str name, str class, AType funType, list[MuExp] args, str enclosingFun))
-//    = muNotNativeBool(mc);
-
-//MuExp muNot1(mp: muPrim(str name, AType result, list[AType] details, list[MuExp] exps, loc src))
-//    = muNotNativeBool(mp)
-//    when name notin { "add_string_writer" };
-
-default MuExp muNot1(MuExp exp) =
-    isBoolAType(getType(exp)) ? (producesNativeBool(exp) ? muNotNativeBool(exp) : muPrim("not", abool(), [abool()], [exp], |unknown:///|))
-                             : exp;
 
 // ---- muIfElse --------------------------------------------------------------
 
-MuExp insertThenPart(MuExp exp, MuExp thenPart, set[str] entered){
-    return top-down-break visit(exp) { 
-                case muSucceed(enter) => muBlock([thenPart, muSucceed(enter)]) when enter in entered
-                //case muFail(enter) => muBlock([muAssign(var, muCon(false)), muFail(enter)])
-                case muExists(str enter1, MuExp exp1) => muExists(enter1, insertThenPart(exp1, thenPart, entered))
-                case muAll(str enter1, MuExp exp1) => muAll(enter1, insertThenPart(exp1, thenPart, entered))
-                case muForAll(str label, MuExp var2, AType iterType, MuExp iterable, MuExp body, MuExp falseCont) =>
-                     muForAll(label, var2, iterType, iterable, insertThenPart(body, thenPart, entered), falseCont)
-                case muForRange(str label, MuExp var2, MuExp first, MuExp second, MuExp last, MuExp body, MuExp falseCont) =>
-                     muForRange(label, var2, first, second, last, insertThenPart(body, thenPart, entered), falseCont)
-                case muForRangeInt(str label, MuExp var2, int ifirst, int istep, MuExp last, MuExp body, MuExp falseCont) =>
-                     muForRangeInt(label, var2, ifirst, istep, last, insertThenPart(body, thenPart, entered), falseCont)
-            };
-}
-
-//MuExp muIfElse(MuExp cond, MuExp thenPart, MuExp elsePart) = thenPart when thenPart == elsePart;
 MuExp muIfElse(muCon(true), MuExp thenPart, MuExp elsePart) = thenPart
     when /muFail(_) !:= thenPart;
-//MuExp muIfElse(muCon(false), MuExp thenPart, MuExp elsePart) = elsePart;
-
-//MuExp muIfElse(MuExp cond, muCon(_), muCon(_)) = muBlock([]);
-
 MuExp muIfElse(muSucceed(str label), MuExp thenPart, MuExp elsePart) = thenPart;
-//MuExp muIfElse(muBlock([*MuExp exps, muSucceed(str label)]), MuExp thenPart, MuExp elsePart) = muBlock([*exps, thenPart]);
 
 MuExp muIfElse(muIfElse(MuExp cond, MuExp thenPart1, MuExp elsePart1), MuExp thenPart2, MuExp elsePart2)
-    = muIfElse(cond, muBlock([thenPart1, thenPart2]), muBlock([elsePart1, elsePart2]));
+    = muIfElse(cond, muIfElse(thenPart1, thenPart2, elsePart2), muIfElse(elsePart1, thenPart2, elsePart2));
 
 MuExp muIfElse(muIfExp(MuExp cond, MuExp thenPart1, MuExp elsePart1), MuExp thenPart2, MuExp elsePart2)
-    = muIfElse(cond, muBlock([thenPart1, thenPart2]), muBlock([elsePart1, elsePart2]));
+    = muIfElse(cond, muIfElse(thenPart1, thenPart2, elsePart2), muIfElse(elsePart1, thenPart2, elsePart2));
     
 MuExp muIfExp(muIfElse(MuExp cond, MuExp thenPart1, MuExp elsePart1), MuExp thenPart2, MuExp elsePart2)
-    = muIfElse(cond, muBlock([thenPart1, thenPart2]), muBlock([elsePart1, elsePart2]));
+    = muIfElse(cond, muIfExp(thenPart1, thenPart2, elsePart2), muIfExp(elsePart1, thenPart2, elsePart2));
     
 MuExp muIfElse(muIf(MuExp cond, MuExp thenPart1), MuExp thenPart2, MuExp elsePart2)
     = muIfElse(cond, muBlock([thenPart1, thenPart2]), elsePart2);
@@ -1450,73 +1044,21 @@ MuExp muIfElse(muValueBlock(AType t, [*MuExp exps, MuExp exp]), MuExp thenPart, 
 MuExp muIfElse(muBlock([*MuExp exps, MuExp exp]), MuExp thenPart, MuExp elsePart)
     = muBlock([*exps, muIfElse(exp, thenPart, elsePart)]); 
 
-MuExp muIfElse(me:muExists(enter, cond), MuExp thenPart, MuExp elsePart)   
-      = muBlock([muExists(enter, insertThenPart(cond, thenPart, {enter})), elsePart]);
-              
-MuExp muIfElse(muForAll(str label, MuExp var2, AType iterType, MuExp iterable, MuExp body, MuExp falseCont), MuExp thenPart, MuExp elsePart)
-    = muBlock([muForAll(label, var2, iterType, iterable, insertThenPart(body, thenPart, {label}), falseCont), elsePart]);  
-    
-MuExp muIfElse(muForRange(str label, MuExp var2, MuExp first, MuExp second, MuExp last, MuExp body, MuExp falseCont), MuExp thenPart, MuExp elsePart)
-        = muBlock([muForRange(label, var2, first, second, last, insertThenPart(body, thenPart, {label}), falseCont), elsePart]);
-    
-MuExp muIfElse(muForRangeInt(str label, MuExp var2, int ifirst, int istep, MuExp last, MuExp body, MuExp falseCont), MuExp thenPart, MuExp elsePart)
-        = muBlock([muForRangeInt(label, var2, ifirst, istep, last, insertThenPart(body, thenPart, {label}), falseCont), elsePart]);
-
-// ---- muWhileDo --------------------------------------------------------------
-
-MuExp muWhileDo(muExists(btscope, exp), body)
-    = muExists(btscope, muBlock([exp, body]));
-
+MuExp muIfElse(me:muExists(str _, MuExp _), MuExp thenPart, MuExp elsePart)
+    = muBlock(auxVars + pre + muIfElse(flatArgs[0], thenPart, elsePart))
+      when <true, auxVars, pre, flatArgs> := flattenArgs([me]);
 
 // ---- muExists ---------------------------------------------------------------
-
-MuExp muExists(str btscope, MuExp exp=muCon(false))
-    = muExists(btscope, exp);
 
 MuExp muExists(str btscope, muIfExp(MuExp cond, MuExp thenPart, MuExp elsePart))
     =  muExists(btscope, muIfElse(cond, thenPart, elsePart));
     
-MuExp muExists(str enter, MuExp exp) = exp when containsEnter(enter, exp);
-
-bool containsEnter(str enter, MuExp exp){
-    visit(exp){
-        case muExists(enter, MuExp _exp1): return true;
-        case muAll(enter, MuExp _exp1): return true;
-        case muForAll(enter, MuExp _var, AType _iterType, MuExp _iterable, MuExp _body, MuExp _falseCont): return true;
-        // case muForAny(enter, MuExp _var, AType _iterType, MuExp _iterable, MuExp _body, MuExp _falseCont): return true;
-        case muForRange(enter, MuExp _var, MuExp _first, MuExp _second, MuExp _last, MuExp _body, MuExp _falseCont): return true;
-        case muForRangeInt(enter, MuExp _var, int _ifirst, int _istep, MuExp _last, MuExp _body, MuExp _falseCont): return true;
-    }
-    return false;
-}
-
-MuExp muExists(str label, ma: muAll(label, MuExp exp)) {
-    return ma;
-}
-    
-MuExp muExists(str label, muForAll(label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont))
-    = muForAll(label, var, iterType, iterable, body, falseCont);
-    
-// MuExp muExists(str label, muForAny(label, MuExp var, AType iterType, MuExp iterable, MuExp body, MuExp falseCont))
-//     = muForAny(label, var, iterType, iterable, body, falseCont);
-    
-//MuExp muExists(str label, muIfElse(MuExp cond, muSucceed(label), muFail(label))) = cond;
-//MuExp muExists(str label, muIfElse(MuExp cond, muFail(label), muSucceed(label))) = muNot1(cond);   
     
 // ---- muForAll --------------------------------------------------------------
 
 MuExp muForAll(str label, MuExp var, AType iterType, muValueBlock(AType _, [*MuExp exps, MuExp iterable]), MuExp body, MuExp falseCont)
     =  muValueBlock(iterType, [*exps, muForAll(label, var, iterType, iterable, body, falseCont)]);
        
-//MuExp muForAll(str label, str varName, str fuid, MuExp iterable, MuExp body)
-//    = muForAll(label, varName, fuid, iterable, body1)
-//    when body1 := visit(body) { case muSucceed(str btscope) => muSucceed(label) } && body1 != body;
-
-// ---- muForAny --------------------------------------------------------------
-
-// MuExp muForAny(str label, MuExp var, AType iterType, muValueBlock(AType _, [*MuExp exps, MuExp iterable]), MuExp body, MuExp falseCont)
-//     =  muValueBlock(iterType, [*exps, muForAny(label, var, iterType, iterable, body, falseCont)]);
-    
 // ---- muRegExpCompile -------------------------------------------------------
  
 MuExp muRegExpCompile(muValueBlock(AType t, [*MuExp exps, MuExp regExp]), MuExp subject)
@@ -1535,15 +1077,12 @@ bool shouldFlatten(MuExp arg) {
        || muVarInit(MuExp _var, MuExp _exp) := arg
        || muConInit(MuExp _var, MuExp _exp) := arg
        || muInsert( AType _tp, MuExp _exp) := arg
-       //|| muSetAnno(MuExp exp, AType resultType, str annoName, MuExp repl) := arg
        || muSetField(AType _resultType, AType _baseType, MuExp _baseExp, value _fieldIdentity, MuExp _repl) := arg
        || muExists(str _btscope, MuExp _exp) := arg 
-       || muAll(str _btscope, MuExp _exp) := arg 
        || muIfElse(_cond, _thenPart, _elsePart) := arg 
        || muWhileDo(str _ab, MuExp _cond, MuExp _body) := arg
        || muBlock(_) := arg 
        || shouldFlattenIfExp(arg)
-       //|| muIfExp(_, MuExp thenPart, MuExp elsePart) := arg && (shouldFlatten(thenPart) || shouldFlatten(elsePart))
        ){
         return true;
    } 
@@ -1578,25 +1117,14 @@ tuple[bool flattened, list[MuExp] auxVars, list[MuExp] pre, list[MuExp] post] fl
                     newArgs += postLst;
                  }
             } 
-            case muAssign(MuExp var, MuExp exp): {
-                 <fl1, aux1, pre1, post1> = flattenArgs([exp]);
-                 if(fl1){
-                    auxVars += aux1;
-                    pre += pre1;
-                    newArgs += muAssign(var, size(post1) == 1? post1[0] : muValueBlock(avalue(), post1));
-                 } else {
-                    newArgs += arg;
-                 }
+            // An assignment or declaration is done before the expression that uses its value
+            case muAssign(MuExp var, MuExp _): {
+                pre += arg;
+                newArgs += var;
             }
-            case muVarInit(MuExp var, MuExp exp): {
-                 <fl1, aux1, pre1, post1> = flattenArgs([exp]);
-                 if(fl1){
-                    auxVars += aux1;
-                    pre += pre1;
-                    newArgs += muVarInit(var, size(post1) == 1 ? post1[0] : muValueBlock(avalue(), post1));
-                 } else {
-                    newArgs += arg;
-                 }
+            case muVarInit(MuExp var, MuExp _): {
+                pre += arg;
+                newArgs += var;
             }
             case muConInit(MuExp var, MuExp exp): {
                  <fl1, aux1, pre1, post1> = flattenArgs([exp]);
@@ -1616,8 +1144,6 @@ tuple[bool flattened, list[MuExp] auxVars, list[MuExp] pre, list[MuExp] post] fl
                 } else {
                     newArgs += arg;
                 }
-            //} else if (muVisit(str visitName, MuExp subject, list[MuCase] cases, MuExp defaultExp, VisitDescriptor vdescriptor) := arg){
-            //   ;  
             }
             case muSetField(AType resultType, AType baseType, MuExp baseExp, value fieldIdentity, MuExp repl): {
                  <fl1, aux1, pre1, post1> = flattenArgs([repl]);
@@ -1636,24 +1162,11 @@ tuple[bool flattened, list[MuExp] auxVars, list[MuExp] pre, list[MuExp] post] fl
                 pre += muAssign(aux, me);
                 newArgs += aux;
             }
-            case me: muAll(_, _): {
-                nauxVars += 1;
-                aux = muTmpIValue("$aux<nauxVars>", |global-state:///|, abool());
-                auxVars += muVarInit(aux, muCon(false));
-                pre += muAssign(aux, me);
-                newArgs += aux;
-            }
             case muIfElse(cond, thenPart, elsePart): {   // Should always be converted into muIfExp
-                <flCond, auxCond, preCond, postCond> = flattenArgs([cond]);
-                <flThen, auxThen, preThen, postThen> = flattenArgs([thenPart]);
-                <flElse, auxElse, preElse, postElse> = flattenArgs([elsePart]);
-                if(preCond != preThen && preCond != preElse) pre += preCond;
-                pre += preCond + preThen + preElse;
-                auxVars += auxCond + auxThen + auxElse;  // <<<<<<<
-                //pre += preCond + preThen + preElse;
-                newArgs += muIfExp(size(postCond) == 1 ? postCond[0] : muValueBlock(avalue(), postCond), 
-                                   size(postThen) == 1 ? postThen[0] : muValueBlock(avalue(), postThen), 
-                                   size(postElse) == 1 ? postElse[0] : muValueBlock(avalue(), postElse));
+                <_, auxIf, preIf, newIf> = flattenConditional(cond, thenPart, elsePart);
+                auxVars += auxIf;
+                pre += preIf;
+                newArgs += newIf;
             }
             case me: muWhileDo(str _, MuExp _, MuExp _): {
                 nauxVars += 1;
@@ -1664,15 +1177,11 @@ tuple[bool flattened, list[MuExp] auxVars, list[MuExp] pre, list[MuExp] post] fl
                
             }
             case muIfExp(cond, thenPart, elsePart): {
-                <flCond, auxCond, preCond, postCond> = flattenArgs([cond]);
-                <flThen, auxThen, preThen, postThen> = flattenArgs([thenPart]);
-                <flElse, auxElse, preElse, postElse> = flattenArgs([elsePart]);
-                if(flCond || flThen || flElse){
-                    pre += preCond + preThen + preElse;
-                    auxVars += auxCond + auxThen + auxElse;  // <<<<<<<
-                    newArgs += muIfExp(size(postCond) == 1 ? postCond[0] : muValueBlock(avalue(), postCond), 
-                                       size(postThen) == 1 ? postThen[0] : muValueBlock(avalue(), postThen), 
-                                       size(postElse) == 1 ? postElse[0] : muValueBlock(avalue(), postElse));
+                <flIf, auxIf, preIf, newIf> = flattenConditional(cond, thenPart, elsePart);
+                if(flIf){
+                    auxVars += auxIf;
+                    pre += preIf;
+                    newArgs += newIf;
                 } else {
                     newArgs += arg;
                 }
@@ -1687,13 +1196,26 @@ tuple[bool flattened, list[MuExp] auxVars, list[MuExp] pre, list[MuExp] post] fl
     }
 }
 
-MuExp ifElse2ifExp(muIfElse(MuExp cond, MuExp thenPart, MuExp elsePart)) = muIfExp(cond, thenPart, elsePart);
-default MuExp ifElse2ifExp(MuExp e) = e;
- 
-//MuExp muCall(MuExp fun, AType t, list[MuExp] args, lrel[str kwpName, MuExp exp] kwargs) 
-//    = muValueBlock(t, auxVars + pre + muCall(fun, t, flatArgs, kwargs))
-//when <true, auxVars, pre, flatArgs> := flattenArgs(args) && !isEmpty(pre);
-     
+// Flatten a conditional expression that occurs as argument.
+// Only the pre-computations of the condition can be hoisted
+tuple[bool flattened, list[MuExp] auxVars, list[MuExp] pre, MuExp post] flattenConditional(MuExp cond, MuExp thenPart, MuExp elsePart){
+    <flCond, auxCond, preCond, postCond> = flattenArgs([cond]);
+    <flThen, auxThen, preThen, postThen> = flattenArgs([thenPart]);
+    <flElse, auxElse, preElse, postElse> = flattenArgs([elsePart]);
+    newCond = size(postCond) == 1 ? postCond[0] : muValueBlock(avalue(), postCond);
+    newThen = size(postThen) == 1 ? postThen[0] : muValueBlock(avalue(), postThen);
+    newElse = size(postElse) == 1 ? postElse[0] : muValueBlock(avalue(), postElse);
+    auxVars = auxCond + auxThen + auxElse;
+    if(isEmpty(preThen) && isEmpty(preElse)){
+        return <flCond || flThen || flElse, auxVars, preCond, muIfExp(newCond, newThen, newElse)>;
+    }
+    nauxVars += 1;
+    aux = muTmpIValue("$aux<nauxVars>", |global-state:///|, alub(getType(newThen), getType(newElse)));
+    auxVars += muVarDecl(aux);
+    ifStat = muIfElse(newCond, muBlock(preThen + muAssign(aux, newThen)), muBlock(preElse + muAssign(aux, newElse)));
+    return <true, auxVars, preCond + ifStat, aux>;
+}
+
 MuExp muOCall(MuExp fun, AType atype, list[MuExp] args, lrel[str kwpName, MuExp exp] kwargs, loc src){
     <b1, auxVars1, pre1, flatArgs1> = flattenArgs(args);
     <b2, auxVars2, pre2, flatArgs2> = flattenArgs(kwargs<1>);
@@ -1706,21 +1228,8 @@ MuExp muOCall(MuExp fun, AType atype, list[MuExp] args, lrel[str kwpName, MuExp 
     }
 }
      
-//TODO: rewritten to the above code for compiler
-//MuExp muOCall(MuExp fun, AType atype, list[MuExp] args, lrel[str kwpName, MuExp exp] kwargs, loc src)
-//    = muValueBlock(getResultType(atype), auxVars1 + auxVars2 + pre1 + pre2 + muOCall(fun, atype, flatArgs1, kwargs2, src))
-//when <b1, auxVars1, pre1, flatArgs1> := flattenArgs(args), 
-//     <b2, auxVars2, pre2, flatArgs2> := flattenArgs(kwargs<1>),
-//     !(isEmpty(pre1) && isEmpty(pre2)),
-//     b1 || b2,
-//     kwargs2 := [<kwargs[i].kwpName, flatArgs2[i]> | i <- index(kwargs)];
-
 MuExp muPrim(str op, AType result, list[AType] details, list[MuExp] args, loc src)
     = muValueBlock(result, auxVars + pre + muPrim(op, result, details, flatArgs, src))
-when <true, auxVars, pre, flatArgs> := flattenArgs(args);
-
-MuExp muCallJava(str name, str class, AType funType, list[MuExp] args, str enclosingFun)
-    = muValueBlock(funType.ret, auxVars + pre + muCallJava(name, class, funType, flatArgs, enclosingFun))
 when <true, auxVars, pre, flatArgs> := flattenArgs(args);
 
 MuExp muKwpActuals(lrel[str kwpName, MuExp exp] kwpActuals)
@@ -1731,8 +1240,6 @@ MuExp muKwpMap(lrel[str kwName, AType atype, MuExp defaultExp] defaults)
     = muValueBlock(avalue(), auxVars + pre + muKwpMap([<dflt.kwName, dflt.atype, flatArgs[i]> | int i <- index(defaults), dflt := defaults[i]])) // TODO: make type more precise
     when <true, auxVars, pre, flatArgs> := flattenArgs(defaults<2>);  
     
-//muHasKwpWithValue?
-
 MuExp muAssign(MuExp var, MuExp exp)
     = muValueBlock(getType(exp), auxVars + pre + muAssign(var, flatArgs[0]))
     when <true, auxVars, pre, flatArgs> := flattenArgs([exp]);
@@ -1745,18 +1252,6 @@ MuExp muConInit(MuExp var, MuExp exp)
     = muValueBlock(getType(exp), auxVars + pre + muConInit(var, flatArgs[0]))
     when <true, auxVars, pre, flatArgs> := flattenArgs([exp]);
        
-//MuExp muSetAnno(MuExp exp, AType resultType, str annoName, MuExp repl)
-//    = muValueBlock(resultType, auxVars + pre + muSetAnno(exp, resultType, annoName, flatArgs[0]))
-//    when <true, auxVars, pre, flatArgs> := flattenArgs([repl]) && !isEmpty(pre);      
-
-
-//MuExp muInsert(AType t, MuExp arg) {
-//    if(<true, auxVars, pre, flatArgs> := flattenArgs([arg])){
-//        return  muValueBlock(t, auxVars + pre + muInsert(t, flatArgs[0]));
-//    }
-//    fail;
-//}
-
 MuExp muInsert(AType t, MuExp arg)
     = muValueBlock(t, auxVars + pre + muInsert(t, flatArgs[0]))
     when <true, auxVars, pre, flatArgs> := flattenArgs([arg]);
@@ -1775,8 +1270,6 @@ MuExp muSwitch(str label, MuExp exp, list[MuCase] cases, MuExp defaultExp, bool 
 
 MuExp muThrow(muValueBlock(AType t, list[MuExp] exps), loc src)
     = muValueBlock(t, exps[0..-1] + muThrow(exps[-1], src));
-
-//muTry
 
 MuExp muTreeAppl(MuExp p, list[MuExp] args, loc src){
     if(muCon(Production pcon) := p && all(arg <- args, muCon(_) := arg)){
@@ -1813,7 +1306,6 @@ MuExp muTreeChar(muCon(int c)) = muCon(char(c));
 MuExp muGetField(AType resultType, AType baseType, muValueBlock(AType _, [*MuExp pre, MuExp last]), str fieldName)
     = muValueBlock(resultType, [*pre, muGetField(resultType, baseType, last, fieldName)]);
 
-
 MuExp muGetKwField(AType resultType, AType baseType, muValueBlock(AType _, [*MuExp pre, MuExp last]), str fieldName, str moduleName)
    = muValueBlock(resultType, [*pre, muGetKwField(resultType, baseType, last, fieldName, moduleName)]);
 
@@ -1824,7 +1316,6 @@ MuExp muSetField(AType resultType, AType baseType,  MuExp base, value fieldIdent
     = muValueBlock(resultType, auxVars + pre + muSetField(resultType, baseType, base, fieldIdentity, flatArgs[0]))
    when <true, auxVars, pre, flatArgs> := flattenArgs([repl]);
    
-
 MuExp muValueIsSubtypeOf(MuExp exp, AType tp) = muCon(true) when !isVarOrTmp(exp) && exp has atype && exp.atype == tp;
 MuExp muValueIsComparable(MuExp exp, AType tp) = muCon(true) when !isVarOrTmp(exp) && exp has atype && exp.atype == tp;
 
@@ -1865,7 +1356,6 @@ MuExp muPrim("negative", areal(), [areal()], [muCon(real r)], loc src2)  = muCon
 MuExp muPrim("negative", arat(), [arat()], [muCon(rat r)], loc src2)  = muCon(-r);
 
 // Integer multiplication
-
 MuExp muPrim("product", aint(), [aint(), aint()], [muCon(int n1), muCon(int n2)], loc src) = muCon(n1 * n2);
 
 MuExp muPrim("product", aint(), [aint(), aint()], [muPrim("product", aint(), [aint(), aint()], [MuExp e, muCon(int n1)], loc src1), muCon(int n2)], loc src2) =
@@ -1875,7 +1365,6 @@ MuExp muPrim("product", aint(), [aint(), aint()], [muCon(int n1), muPrim("produc
       muPrim("product", aint(), [aint(), aint()], [muCon(n1 * n2), e], src2);
 
 // String concatenation
-
 MuExp muPrim("add", astr(), [astr(), astr()], [muCon(str s1), muCon(str s2)], loc src) = muCon(s1 + s2);
 
 MuExp muPrim("add", astr(), [astr(), astr()], [muPrim("add", astr(), [astr(), astr()], [MuExp e, muCon(str s1)], loc src1), muCon(str s2)], loc src2) =
@@ -1885,7 +1374,6 @@ MuExp muPrim("add", astr(), [astr(), astr()], [muCon(str s1), muPrim("add", astr
       muPrim("add", astr(), [astr(), astr()], [muCon(s1 + s2), e], src2);
 
 // Create composite datatypes
-
 MuExp muPrim("create_list", AType r, [AType elm], list[MuExp] args, loc src) = muCon([a | muCon(a) <- args]) 
       when allConstant(args);
 

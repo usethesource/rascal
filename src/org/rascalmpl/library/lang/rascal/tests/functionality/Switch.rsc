@@ -155,3 +155,71 @@ test bool testSwitch6l() = sw6(("a" : 1))   == 12;
 @ignoreInterpreter{Location, datetime and map pattern not supported}
 test bool testSwitch6m() = sw6(13)          == 13;
 
+// Cases are tried in the given order, also when a general pattern precedes a more specific one
+
+data OrderD = orderD(int i) | orderE(str s);
+
+test bool switchOrder1() { switch(1) { case int _: return true; case 1: return false; } return false; }
+test bool switchOrder2() { switch("abc") { case /^a/: return true; case "abc": return false; } return false; }
+test bool switchOrder3() { switch("abc") { case /^b/: return false; case "abc": return true; } return false; }
+test bool switchOrder4() { switch(orderD(1)) { case OrderD _: return true; case orderD(1): return false; } return false; }
+test bool switchOrder5() { switch(orderD(1)) { case orderD(2): return false; case OrderD x: return x == orderD(1); case orderD(1): return false; } return false; }
+test bool switchOrder6() { value v = orderD(1); switch(v) { case int _: return false; case node _: return true; case orderD(1): return false; } return false; }
+test bool switchOrder7() { value v = orderD(1); switch(v) { case int _: return false; case str _: return false; case orderD(1): return true; case node _: return false; } return false; }
+test bool switchOrder8() { value v = []; switch(v) { case list[str] _: return true; case []: return false; } return false; }
+test bool switchOrder9() { value v = <1,2>; switch(v) { case tuple[int,int] _: return true; case <1,2>: return false; } return false; }
+test bool switchOrder10() { switch(1) { case int x: if(x > 1) return false; else fail; case 1: return true; } return false; }
+test bool switchOrder11() { value v = 1.5; switch(v) { case int _: return false; case 1.5: return true; case num _: return false; } return false; }
+
+test bool visitOrder1() = visit([1,2,3]) { case int x => 10 when x > 1 case 1 => 5 case 2 => 6 } == [5,10,10];
+test bool visitOrder2() = visit(orderD(1)) { case OrderD _ => orderE("a") case orderD(1) => orderD(2) } == orderE("a");
+test bool visitOrder3() { n = 0; visit([orderD(1),orderE("a"),orderD(2)]) { case orderD(1): n += 1; case OrderD _: n += 10; case orderD(2): n += 100; } return n == 21; }
+
+// A switch at the end of a then part does not try the next match of the conditions
+
+test bool switchAtEndOfThen1() {
+    n = 0;
+    if([*_, int i, *_] := [1,2,3], i > 0) { switch(i) { case 1: n += 1; default: throw "unexpected"; } }
+    return n == 1;
+}
+
+int switchInThen1(list[int] l) { if([*_, int i, *_] := l, i > 1) { switch(i) { case 2: ; default: return i; } } return 0; }
+
+test bool switchAtEndOfThen2() = switchInThen1([1,2,3]) == 0;
+test bool switchAtEndOfThen3() = switchInThen1([1,3,2]) == 3;
+
+int switchInThen2(list[int] l) { if([*_, int i, *_] := l, i > 1) { switch(i) { case 2: return 20; default: return i; } } return 0; }
+
+test bool switchAtEndOfThen4() = switchInThen2([1,2,3]) == 20;
+test bool switchAtEndOfThen5() = switchInThen2([1,3,2]) == 3;
+
+int switchInThen3(list[int] l) { if([*_, int i, *_] := l, i > 1) { switch(i) { case int j: if(j == 2) return 20; default: return i; } } return 0; }
+
+test bool switchAtEndOfThen6() = switchInThen3([1,2,3]) == 20;
+test bool switchAtEndOfThen7() = switchInThen3([1,3,2]) == 0;
+
+int switchInThen4(list[int] l) { if([*_, int i, *_] := l, i > 1) { switch(i) { default: return i; } } return 0; }
+
+test bool switchAtEndOfThen8() = switchInThen4([1,2,3]) == 2;
+
+int afterSwitch(int i) { switch(i) { case int j: if(j == 2) return 20; default: throw "unexpected"; } return 0; }
+
+test bool afterSwitch1() = afterSwitch(2) == 20;
+test bool afterSwitch2() = afterSwitch(3) == 0;
+
+// Nested switches
+
+int nestedSwitchReturn1(value v) { switch(v) { case int i: switch(i) { case int j: if(j > 2) return j; } case str x: switch(x) { case str y: return 7; } } return 0; }
+test bool nestedSwitch() = nestedSwitchReturn1(3) == 3 && nestedSwitchReturn1(1) == 0 && nestedSwitchReturn1("a") == 7;
+
+int nestedSwitchReturn2(value v) { switch(v) { case 1: switch(v) { case 1: switch(v) { case 1: return 5; } } } return 0; }
+test bool nestedSwitch2() = nestedSwitchReturn2(1) == 5 && nestedSwitchReturn2(2) == 0;
+
+int nestedSwitchReturn3(value v) { switch(v) { case [*_, int i, *_]: switch(i) { case int j: if(j > 2) return j; else fail; } case int i: { visit([i]) { case int j: switch(j) { case int k: return k + 1; } } } } return 0; }
+test bool nestedSwitch3() = nestedSwitchReturn3(3) == 4 && nestedSwitchReturn3([3]) == 3;
+
+int nestedSwitchReturn4(list[int] l) { switch(l) { case [*_, int i, *_]: { switch(i) { case 1: ; case int j: return j; } fail; } } return 0; }
+test bool nestedSwitch4() = nestedSwitchReturn4([1,2]) == 2 && nestedSwitchReturn4([1]) == 0;
+
+int nestedSwitchReturn5(int v) { a: switch(v) { case int i: { b: switch(i) { case int j: if(j > 2) return j; } return 9; } } return 0; }
+test bool nestedSwitch5() = nestedSwitchReturn5(3) == 3 && nestedSwitchReturn5(1) == 9;

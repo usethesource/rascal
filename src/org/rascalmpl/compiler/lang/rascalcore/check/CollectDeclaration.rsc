@@ -273,6 +273,7 @@ void collect(current: (KeywordFormal) `<Type kwType> <Name name> = <Expression e
         AType(Solver s){
             expType = s.getType(expression);
             checkNonVoid(expression, expType, s, "Default expression");
+            checkOverloadedFunctionValue(expression, expType, s.getType(kwType), s);
             // reduce any type parameters in default expression to avoid
             expType = visit(expType) {
                 case p:aparameter(pname, _) => avoid()
@@ -423,6 +424,9 @@ void collect(current: (FunctionDeclaration) `<FunctionDeclaration decl>`, Collec
             } else {
                 c.require("check on return type `<fname>`", decl.expression, [decl.expression, signature], makeReturnRequirement(decl.expression, signature));
             }
+            if(decl is conditional){
+                collect(decl.conditions, c); // evaluated first, so its variables are defined here and used in the expression
+            }
             collect(decl.expression, c);
         }
         if(decl is conditional){
@@ -442,7 +446,6 @@ void collect(current: (FunctionDeclaration) `<FunctionDeclaration decl>`, Collec
                     s.requireSubType(cond, abool(), error(cond, "Condition should be `bool`, found %t", cond));
                 }
             });
-            collect(decl.conditions, c);
         }
         if(decl is \default) collect(decl.body, c);
 
@@ -710,6 +713,7 @@ void returnRequirement(Tree returnExpr, Signature signature, Solver s){
 
 void returnRequirement(Tree returnExpr, AType declaredReturnType, Solver s){
     returnExprType = s.getType(returnExpr);
+    checkOverloadedFunctionValue(returnExpr, returnExprType, declaredReturnType, s);
     FailMessage msg = p:/aparameter(_,_) := declaredReturnType
                       ? error(returnExpr, "Returned type %t is not always a subtype of expected return type %t", returnExprType, declaredReturnType)
                       : error(returnExpr, "Return type %t expected, found %t", declaredReturnType, returnExprType);

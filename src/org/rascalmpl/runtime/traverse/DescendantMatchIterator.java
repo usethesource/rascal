@@ -26,7 +26,9 @@
  */
 package org.rascalmpl.runtime.traverse;
 
+import java.util.HashSet;
 import java.util.Iterator;
+import java.util.Set;
 import java.util.Stack;
 
 import org.rascalmpl.types.DefaultRascalTypeVisitor;
@@ -58,6 +60,8 @@ public class DescendantMatchIterator implements Iterator<IValue>, Iterable<IValu
 	private final IDescendantDescriptor descriptor;
 
 	private final boolean concreteMatch; // true when matching concrete patterns
+	
+	private final Set<IValue> visitedAmbs = new HashSet<>(); // each ambiguous tree is visited only once (like in the interpreter)
 	
 	public DescendantMatchIterator(IValue val, IDescendantDescriptor descriptor){
 		if (debug) {
@@ -100,6 +104,9 @@ public class DescendantMatchIterator implements Iterator<IValue>, Iterable<IValu
 			if(v.getType().isSubtypeOf(RascalValueFactory.Tree)){
 				pushConcreteSyntaxNode((ITree) v);
 			}
+			return;
+		}
+		if(v instanceof ITree && ((ITree) v).isAmb() && !visitedAmbs.add(v)) {
 			return;
 		}
 		if(descriptor.shouldDescentInAbstractValue(v).getValue()){	
@@ -187,7 +194,10 @@ public class DescendantMatchIterator implements Iterator<IValue>, Iterable<IValu
 		if (debug) System.err.println("pushConcreteSyntaxNode: " + tree);
 
 		if (TreeAdapter.isAmb(tree)) {
-			// only recurse
+			if (!visitedAmbs.add(tree)) {
+				return;
+			}
+			spine.push(tree);
 			for (IValue alt : TreeAdapter.getAlternatives(tree)) {
 				pushConcreteSyntaxNode((ITree) alt);
 			}

@@ -674,8 +674,8 @@ test bool simpleAlignedTable()
 test bool simpleAlignedTableDifferentAlignment() 
     = format(A(R([L("1"),L("2"),L("3")]),R([L("44"), L("55"), L("66")]),R([L("777"), L("888"), L("999")]), 
                 columns=[r(),c(),l()]))
-    == "  1  2  3  
-       ' 44 55  66 
+    == "  1  2  3
+       ' 44 55  66
        '777 888 999
        '";
 

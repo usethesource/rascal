@@ -15,5 +15,4 @@ map[str, AType] propagateParams(map[str,AType] typeVarBounds){
 //    return (tvname : find(tvname) | tvname <- typeVarBounds);
 //}
 
-@ignoreCompiler{Compiled code crahes with IndexOutOfBounds}
 test bool variableBoundInConditionalInComprehension() =  propagateParams(("T":avalue())) == ("T" : avalue());

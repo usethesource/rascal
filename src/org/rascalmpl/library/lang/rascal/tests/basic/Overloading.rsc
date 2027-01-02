@@ -158,7 +158,6 @@ test bool overloadingPlusPolymorphism2(){
 	return group({1,2,3}, similar) == {{1}, {2}, {3}};
 }	
 
-@ignoreCompiler{FIXME: Not yet supported by compiler}
 test bool overloadingPlusVarArgs(){
 
 	str f(500) = "500";
@@ -173,6 +172,72 @@ test bool overloadingPlusVarArgsSpecialCase(){
 	list[str] f(str strs...) = strs;
 
     return f(["0","0"]) + f("1","1") ==  ["0","0","1","1"];
+}
+
+// Overloading of functions with a fixed and a variable number of arguments
+
+str varArgsA(int _) = "one";
+str varArgsA(int _, int _) = "two";
+default str varArgsA(int _, str s...) = "more<s>";
+
+test bool varArgsFixed1() = varArgsA(1) == "one" && varArgsA(1,2) == "two";
+test bool varArgsFixed2() = varArgsA(1,"a") == "more[\"a\"]";
+test bool varArgsFixed3() = varArgsA(1,"a","b") == "more[\"a\",\"b\"]";
+test bool varArgsFixed4() = varArgsA(1,["a"]) == "more[\"a\"]";
+
+str varArgsB() = "none";
+str varArgsB(str s) = "one<s>";
+str varArgsB(str ss...) = "many<ss>";
+
+test bool varArgsNone1() = varArgsB() == "none";
+test bool varArgsNone2() = varArgsB("a") == "onea";
+test bool varArgsNone3() = varArgsB("a","b") == "many[\"a\",\"b\"]";
+test bool varArgsNone4() = varArgsB(["a"]) == "many[\"a\"]";
+
+// Only alternatives with a variable number of arguments
+
+str varArgsC(1, str s...) = "one<s>";
+default str varArgsC(int n, str s...) = "i<n><s>";
+
+test bool varArgsOnly1() = varArgsC(1) == "one[]";
+test bool varArgsOnly2() = varArgsC(2,"a") == "i2[\"a\"]";
+test bool varArgsOnly3() = varArgsC(1,"a","b") == "one[\"a\",\"b\"]";
+test bool varArgsOnly4() = varArgsC(2,["a"]) == "i2[\"a\"]";
+
+str varArgsD(value vs...) = "all<vs>" when [_, _, _, *_] := vs;
+default str varArgsD(int n, value vs...) = "int<n><vs>";
+
+test bool varArgsOnly5() = varArgsD(1) == "int1[]";
+test bool varArgsOnly6() = varArgsD(1,2) == "int1[2]";
+test bool varArgsOnly7() = varArgsD(1,2,3) == "all[1,2,3]";
+test bool varArgsOnly8() = varArgsD(1,2,3,4) == "all[1,2,3,4]";
+
+// Keyword parameters, type parameters, fail and nested functions
+
+int varArgsK(int n, int m) = n + m;
+default int varArgsK(int n, int ms..., int scale = 1) = scale * (n | it + m | m <- ms);
+int varArgsK(7) = 70;
+
+test bool varArgsKeyword1() = varArgsK(1,2) == 3 && varArgsK(7) == 70 && varArgsK(6) == 6 && varArgsK(1,2,3) == 6;
+test bool varArgsKeyword2() = varArgsK(1,2,3,scale=2) == 12;
+
+&T varArgsT(&T x) = x;
+&T varArgsT(&T x, &T _...) = x;
+
+test bool varArgsTypeParameter() = varArgsT(3) == 3 && varArgsT(3,4) == 3;
+
+int varArgsF(0) { fail; }
+default int varArgsF(int n, int _...) = n + 5;
+
+test bool varArgsFail() = varArgsF(0) == 5;
+
+test bool varArgsNested(){
+    int outer(int a) {
+        int f(int b) = a + b;
+        default int f(int b, int cs...) = a + b + (0 | it + c | c <- cs);
+        return f(1) + f(1,2);
+    }
+    return outer(10) == 24;
 }
 
 @IgnoreCompiler{
@@ -202,3 +267,12 @@ data F =
  test bool overloadedCons2(str s, int n) = getN2(fff(n, s)) == n;
  
  
+
+// A default function for a specific constructor is tried after a more general, non-default, function
+
+data OvlDefault = ovlA(int n) | ovlB();
+
+default str ovlDefault(ovlA(_)) = "default";
+str ovlDefault(OvlDefault x) = "non-default" when x is ovlA;
+
+test bool overloadDefaultWithConstructor() = ovlDefault(ovlA(1)) == "non-default";

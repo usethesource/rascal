@@ -31,6 +31,7 @@ import lang::rascalcore::compile::muRascal::AST;
 
 extend lang::rascalcore::check::CheckerCommon;
 
+import lang::rascalcore::compile::muRascal2Java::Resolvers;
 import lang::rascalcore::compile::muRascal2Java::JGenie;
 import lang::rascalcore::compile::muRascal2Java::Conversions;
 import lang::rascalcore::compile::util::Names;
@@ -50,7 +51,7 @@ str generateInterface(str preamble, str moduleName, str packageName, list[MuFunc
            'import io.usethesource.vallang.*;
            'import org.rascalmpl.runtime.function.*;
            '
-           '@SuppressWarnings(\"unused\")
+           '@SuppressWarnings(\"all\")
            'public interface <asBaseInterfaceName(moduleName)>  {
            '    <generateInterfaceMethods(moduleName, functions, imports, extends, tmodels, pcfg, jg)>
            '}";
@@ -92,6 +93,7 @@ lrel[str, AType] getInterfaceSignature(str moduleName, list[MuFunction] function
     names_and_arities = signatures<0,1>;
     for(<name, arity> <- names_and_arities){
         overloads = signatures[name, arity];
+        overloads += { *getVarArgsAlternatives(tp, overloads, arity) | tp <- signatures[name]<1> };
         overloads_with_kwparams = { tp | tp <- overloads, !isEmpty(tp.kwFormals) };
         overloads_without_kwparams = overloads - overloads_with_kwparams;
         if(!isEmpty(overloads_with_kwparams)){

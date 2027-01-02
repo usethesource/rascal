@@ -359,3 +359,8 @@ bool jsonVerifyOriginCorrectAcrossBufferBoundaries(int sSize) {
 
     return true;
 }
+
+data WithCommonField(int common = 1) = withCommonField(int i, int own = 2);
+
+test bool commonKeywordField()
+  = parseJSON(#WithCommonField, "{\"i\": 3, \"common\": 7, \"own\": 8}") == withCommonField(3, common=7, own=8);

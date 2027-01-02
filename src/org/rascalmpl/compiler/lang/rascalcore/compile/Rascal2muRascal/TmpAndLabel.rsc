@@ -33,6 +33,7 @@ import ListRelation;
 import String;
 import lang::rascalcore::check::AType;
 import lang::rascalcore::check::ATypeUtils;
+import lang::rascalcore::check::NameUtils;
 import lang::rascal::\syntax::Rascal;
 import lang::rascalcore::compile::muRascal::AST;
 
@@ -45,16 +46,14 @@ public void resetTmpAndLabel(){
 	tmpVar = -1;
 	tmpLabel = -1;
 	loops = [];
-	backtrackingScopes = [];
-	resumptionScopes = ();
 	itVariables = [];
 	writerVariables = [];
 	//tryCatchFinally = [];
 	visits = [];
-	resetAllCounter();
-	resetOrCounter();
 	functionScopes = [];
 	functionDeclarations = [];
+	state_usingTypeParams = [];
+	failScopes = [[]];
     resetClosureCounter();
 }
 
@@ -97,10 +96,22 @@ str nextLabel(str prefix){
 // - append
 // - break/continue/fail
 
-private lrel[str label,loc fuid] loops = []; // *** state
+// - label: the label of the loop
+// - next:  the label to continue at to get the next iteration of the loop
 
-void enterLoop(str name, loc fuid){
-  loops = <name,fuid> + loops;
+private lrel[str label, str next, loc fuid] loops = []; // *** state
+
+void enterLoop(str name, loc fuid, str next = name){
+  loops = <name,next,fuid> + loops;
+}
+
+// Target of `continue;`
+str getContinueTarget() = top(loops).next;
+
+// Target of `continue name;`
+str getContinueTarget(str name){
+    for(<name, str next, _> <- loops) return next;
+    return name;
 }
 
 str currentLoop(){
@@ -118,9 +129,6 @@ loc getCurrentLoopScope() {
   return top(loops).fuid;
 }
 
-bool inLoop(str name)
-    = name in domain(loops);
-
 loc getCurrentLoopScope(DataTarget target) {
   if(target is empty) {
       return getCurrentLoopScope();
@@ -133,50 +141,34 @@ void leaveLoop(){
   loops = tail(loops);
 }
 
-// labelled statements (if, while,
+// Fail scopes: the constructs that are a target for a `fail` statement (if, while, for, case, function).
+// - name:   the label (or function name) used in `fail name;`
+// - target: the muRascal label to fail to, in order to get the next match of that construct
+// A fail statement cannot leave a function, therefore each function (or closure) has its own list of fail scopes.
 
-private lrel[str label, str resume] labelledStats = [];               // *** state
+alias FailScopes = lrel[str name, str target];
 
-void initLabelledStats(){
-    labelledStats = [];
+private list[FailScopes] failScopes = [[]];               // *** state
+
+void enterFailScope(str name, str target){
+    failScopes[0] = <name, target> + failScopes[0];
 }
 
-void enterLabelled(Label label, str alt, str resume){
-    if(label is \default){
-        labelName = "<label.name>";
-        labelledStats = <labelName, resume> + labelledStats;
-    } else {
-        labelledStats = <alt, resume> + labelledStats;
-    }
+void enterFailScope(Label label, str alt, str target){
+    enterFailScope(label is \default ? prettyPrintName(label.name) : alt, target);
 }
 
-void enterLabelled(Label label, str alt){
-    if(label is \default){
-        labelName = "<label.name>";
-        labelledStats = <labelName, labelName> + labelledStats;
-    } else {
-        labelledStats = <alt, alt> + labelledStats;
-    }
+void leaveFailScope(){
+    failScopes[0] = tail(failScopes[0]);
 }
 
-void enterLabelled(str alt){
-    labelledStats = <alt, alt> + labelledStats;
-}
+// Target of `fail;`, or "" when there is none
+str getFailTarget() = isEmpty(failScopes[0]) ? "" : failScopes[0][0].target;
 
-void leaveLabelled(){
-    if(!isEmpty(labelledStats)){
-        labelledStats = tail(labelledStats);
-    }
-}
-
-tuple[bool,str] inLabelled(str label){
-    res = labelledStats[label];
-    return isEmpty(res) ? <false, ""> : <true, res[0]>;
-}
-
-tuple[bool, str] getLabelled(){
-    if(isEmpty(labelledStats)) return <false, "">;
-    return <true, labelledStats[0].resume>;
+// Target of `fail name;`, or "" when there is none
+str getFailTarget(str name){
+    targets = failScopes[0][name];
+    return isEmpty(targets) ? "" : targets[0];
 }
 
 str getLabel(Label label) =
@@ -184,8 +176,6 @@ str getLabel(Label label) =
 
 str getLabel(Label label, str alt) =
   (label is \default) ? "<label.name>" : nextLabel(alt);
-
-str asTmp(str name) = "TMP<name>";
 
 // Keep track of possibly nested "it" variables in reducers
 
@@ -215,16 +205,17 @@ void leaveWriter(){
 
 private list[loc] functionDeclarations = []; // *** state
 private bool state_inSignatureSection = false;
-private bool state_usingTypeParams = false;
+private list[bool] state_usingTypeParams = []; // for each of functionDeclarations: does it use type parameters?
 
 void enterFunctionDeclaration(loc src, bool useTypeParams){
     functionDeclarations = src + functionDeclarations;
-    initLabelledStats();
+    failScopes = [[], *failScopes];
     state_inSignatureSection = false;
-    state_usingTypeParams = useTypeParams;
+    state_usingTypeParams = useTypeParams + state_usingTypeParams;
 }
 
-bool usingTypeParams() = state_usingTypeParams;
+// Does the current function use type parameters? False outside functions, e.g., in the initialization of a module variable
+bool usingTypeParams() = !isEmpty(state_usingTypeParams) && top(state_usingTypeParams);
 
 bool inSignatureSection() = state_inSignatureSection;
 
@@ -238,6 +229,8 @@ void leaveSignatureSection() {
 void leaveFunctionDeclaration(){
     if(!isEmpty(functionDeclarations)){
         functionDeclarations = tail(functionDeclarations);
+        state_usingTypeParams = tail(state_usingTypeParams);
+        failScopes = tail(failScopes);
     }
     state_inSignatureSection = false;
 }
@@ -290,30 +283,6 @@ void fillCaseType(AType t) {
 //void clearCaseType() {
 //	visits = avoid() + tail(visits);
 //}
-
-private int allCounter = 0;								// *** state
-
-int getNextAll() {
-    int counter = allCounter;
-    allCounter = allCounter + 1;
-    return counter;
-}
-
-void resetAllCounter() {
-    allCounter = 0;
-}
-
-private int orCounter = 0;								// *** state
-
-int getNextOr() {
-    int counter = orCounter;
-    orCounter = orCounter + 1;
-    return counter;
-}
-
-void resetOrCounter() {
-    orCounter = 0;
-}
 
 // TODO: duplicates in CheckerCommon
 private int closureCounter = 0;

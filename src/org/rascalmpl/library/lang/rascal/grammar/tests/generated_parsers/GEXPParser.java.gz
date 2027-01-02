@@ -2,6 +2,8 @@ package org.rascalmpl.library.lang.rascal.grammar.tests.generated_parsers;
 
 import java.io.IOException;
 import java.io.StringReader;
+import java.io.PrintWriter;
+import java.util.function.Supplier;
 
 import io.usethesource.vallang.type.TypeFactory;
 import io.usethesource.vallang.IConstructor;
@@ -10,6 +12,7 @@ import io.usethesource.vallang.IValue;
 import io.usethesource.vallang.IValueFactory;
 import io.usethesource.vallang.exceptions.FactTypeUseException;
 import io.usethesource.vallang.io.StandardTextReader;
+import io.usethesource.vallang.io.StandardTextWriter;
 import org.rascalmpl.parser.gtd.stack.*;
 import org.rascalmpl.parser.gtd.stack.filter.*;
 import org.rascalmpl.parser.gtd.stack.filter.follow.*;
@@ -20,8 +23,11 @@ import org.rascalmpl.parser.gtd.util.IntegerKeyedHashMap;
 import org.rascalmpl.parser.gtd.util.IntegerList;
 import org.rascalmpl.parser.gtd.util.IntegerMap;
 import org.rascalmpl.values.ValueFactoryFactory;
+import org.rascalmpl.parser.gtd.result.out.DefaultNodeFlattener;
+import org.rascalmpl.parser.uptr.UPTRNodeFactory;
 import org.rascalmpl.values.RascalValueFactory;
 import org.rascalmpl.values.parsetrees.ITree;
+import org.rascalmpl.values.parsetrees.TreeAdapter;
 
 @SuppressWarnings("all")
 public class GEXPParser extends org.rascalmpl.parser.gtd.SGTDBF<IConstructor, ITree, ISourceLocation> {
@@ -119,36 +125,64 @@ public class GEXPParser extends org.rascalmpl.parser.gtd.SGTDBF<IConstructor, IT
   // Item declarations
 	
 	
-  protected static class B {
+  protected static class regular_aXRlcihcY2hhci1jbGFzcyhbcmFuZ2UoNDgsNTcpXSkp {
     public final static AbstractStackNode<IConstructor>[] EXPECTS;
+
     static{
       ExpectBuilder<IConstructor> builder = new ExpectBuilder<IConstructor>(_dontNest, _resultStoreIdMappings);
       init(builder);
-      EXPECTS = builder.buildExpectArray();
+       EXPECTS = builder.buildExpectArray();
     }
+
+    
+    
+    // this is only for top-level regular symbols
+    protected static final void _init_cmVndWxhcihpdGVyKFxjaGFyLWNsYXNzKFtyYW5nZSg0OCw1NyldKSkp(ExpectBuilder<IConstructor> builder) {
+      builder.addAlternative(GEXPParser.cmVndWxhcihpdGVyKFxjaGFyLWNsYXNzKFtyYW5nZSg0OCw1NyldKSkp, new AbstractStackNode[] { new ListStackNode<IConstructor>(5, 0, cmVndWxhcihpdGVyKFxjaGFyLWNsYXNzKFtyYW5nZSg0OCw1NyldKSkp, new CharStackNode<IConstructor>(4, 0, new int[][]{{48,57}}, null, null), true, null, null) });
+	  }
+
+    public static void init(ExpectBuilder<IConstructor> builder){
+      
+        _init_cmVndWxhcihpdGVyKFxjaGFyLWNsYXNzKFtyYW5nZSg0OCw1NyldKSkp(builder);
+      
+    }
+
+  }
+	
+  protected static class B {
+    public final static AbstractStackNode<IConstructor>[] EXPECTS;
+
+    static{
+      ExpectBuilder<IConstructor> builder = new ExpectBuilder<IConstructor>(_dontNest, _resultStoreIdMappings);
+      init(builder);
+       EXPECTS = builder.buildExpectArray();
+    }
+
     
     protected static final void _init_cHJvZChsYWJlbCgiJE1ldGFIb2xlIixzb3J0KCJCIikpLFtcY2hhci1jbGFzcyhbcmFuZ2UoMCwwKV0pLGxpdCgic29ydChcIkJcIikiKSxsaXQoIjoiKSxpdGVyKFxjaGFyLWNsYXNzKFtyYW5nZSg0OCw1NyldKSksXGNoYXItY2xhc3MoW3JhbmdlKDAsMCldKV0se3RhZygiaG9sZVR5cGUiKHNvcnQoIkIiKSkpfSk00(ExpectBuilder<IConstructor> builder) {
       AbstractStackNode<IConstructor>[] tmp = (AbstractStackNode<IConstructor>[]) new AbstractStackNode[5];
       
       tmp[0] = new CharStackNode<IConstructor>(29, 0, new int[][]{{0,0}}, null, null);
-      tmp[4] = new CharStackNode<IConstructor>(34, 4, new int[][]{{0,0}}, null, null);
+      tmp[1] = new LiteralStackNode<IConstructor>(30, 1, cHJvZChsaXQoInNvcnQoXCJCXCIpIiksW1xjaGFyLWNsYXNzKFtyYW5nZSgxMTUsMTE1KV0pLFxjaGFyLWNsYXNzKFtyYW5nZSgxMTEsMTExKV0pLFxjaGFyLWNsYXNzKFtyYW5nZSgxMTQsMTE0KV0pLFxjaGFyLWNsYXNzKFtyYW5nZSgxMTYsMTE2KV0pLFxjaGFyLWNsYXNzKFtyYW5nZSg0MCw0MCldKSxcY2hhci1jbGFzcyhbcmFuZ2UoMzQsMzQpXSksXGNoYXItY2xhc3MoW3JhbmdlKDY2LDY2KV0pLFxjaGFyLWNsYXNzKFtyYW5nZSgzNCwzNCldKSxcY2hhci1jbGFzcyhbcmFuZ2UoNDEsNDEpXSldLHt9KQ0000, new int[] {115,111,114,116,40,34,66,34,41}, null, null);
       tmp[2] = new LiteralStackNode<IConstructor>(31, 2, cHJvZChsaXQoIjoiKSxbXGNoYXItY2xhc3MoW3JhbmdlKDU4LDU4KV0pXSx7fSk00, new int[] {58}, null, null);
       tmp[3] = new ListStackNode<IConstructor>(33, 3, cmVndWxhcihpdGVyKFxjaGFyLWNsYXNzKFtyYW5nZSg0OCw1NyldKSkp, new CharStackNode<IConstructor>(32, 0, new int[][]{{48,57}}, null, null), true, null, null);
-      tmp[1] = new LiteralStackNode<IConstructor>(30, 1, cHJvZChsaXQoInNvcnQoXCJCXCIpIiksW1xjaGFyLWNsYXNzKFtyYW5nZSgxMTUsMTE1KV0pLFxjaGFyLWNsYXNzKFtyYW5nZSgxMTEsMTExKV0pLFxjaGFyLWNsYXNzKFtyYW5nZSgxMTQsMTE0KV0pLFxjaGFyLWNsYXNzKFtyYW5nZSgxMTYsMTE2KV0pLFxjaGFyLWNsYXNzKFtyYW5nZSg0MCw0MCldKSxcY2hhci1jbGFzcyhbcmFuZ2UoMzQsMzQpXSksXGNoYXItY2xhc3MoW3JhbmdlKDY2LDY2KV0pLFxjaGFyLWNsYXNzKFtyYW5nZSgzNCwzNCldKSxcY2hhci1jbGFzcyhbcmFuZ2UoNDEsNDEpXSldLHt9KQ0000, new int[] {115,111,114,116,40,34,66,34,41}, null, null);
+      tmp[4] = new CharStackNode<IConstructor>(34, 4, new int[][]{{0,0}}, null, null);
       builder.addAlternative(GEXPParser.cHJvZChsYWJlbCgiJE1ldGFIb2xlIixzb3J0KCJCIikpLFtcY2hhci1jbGFzcyhbcmFuZ2UoMCwwKV0pLGxpdCgic29ydChcIkJcIikiKSxsaXQoIjoiKSxpdGVyKFxjaGFyLWNsYXNzKFtyYW5nZSg0OCw1NyldKSksXGNoYXItY2xhc3MoW3JhbmdlKDAsMCldKV0se3RhZygiaG9sZVR5cGUiKHNvcnQoIkIiKSkpfSk00, tmp);
-	}
+	  }
     protected static final void _init_cHJvZChzb3J0KCJCIiksW2xpdCgiMCIpXSx7fSk00(ExpectBuilder<IConstructor> builder) {
       AbstractStackNode<IConstructor>[] tmp = (AbstractStackNode<IConstructor>[]) new AbstractStackNode[1];
       
       tmp[0] = new LiteralStackNode<IConstructor>(37, 0, cHJvZChsaXQoIjAiKSxbXGNoYXItY2xhc3MoW3JhbmdlKDQ4LDQ4KV0pXSx7fSk00, new int[] {48}, null, null);
       builder.addAlternative(GEXPParser.cHJvZChzb3J0KCJCIiksW2xpdCgiMCIpXSx7fSk00, tmp);
-	}
+	  }
     protected static final void _init_cHJvZChzb3J0KCJCIiksW2xpdCgiMSIpXSx7fSk00(ExpectBuilder<IConstructor> builder) {
       AbstractStackNode<IConstructor>[] tmp = (AbstractStackNode<IConstructor>[]) new AbstractStackNode[1];
       
       tmp[0] = new LiteralStackNode<IConstructor>(39, 0, cHJvZChsaXQoIjEiKSxbXGNoYXItY2xhc3MoW3JhbmdlKDQ5LDQ5KV0pXSx7fSk00, new int[] {49}, null, null);
       builder.addAlternative(GEXPParser.cHJvZChzb3J0KCJCIiksW2xpdCgiMSIpXSx7fSk00, tmp);
-	}
+	  }
+    
+
     public static void init(ExpectBuilder<IConstructor> builder){
       
         _init_cHJvZChsYWJlbCgiJE1ldGFIb2xlIixzb3J0KCJCIikpLFtcY2hhci1jbGFzcyhbcmFuZ2UoMCwwKV0pLGxpdCgic29ydChcIkJcIikiKSxsaXQoIjoiKSxpdGVyKFxjaGFyLWNsYXNzKFtyYW5nZSg0OCw1NyldKSksXGNoYXItY2xhc3MoW3JhbmdlKDAsMCldKV0se3RhZygiaG9sZVR5cGUiKHNvcnQoIkIiKSkpfSk00(builder);
@@ -158,48 +192,53 @@ public class GEXPParser extends org.rascalmpl.parser.gtd.SGTDBF<IConstructor, IT
         _init_cHJvZChzb3J0KCJCIiksW2xpdCgiMSIpXSx7fSk00(builder);
       
     }
+
   }
 	
   protected static class E {
     public final static AbstractStackNode<IConstructor>[] EXPECTS;
+
     static{
       ExpectBuilder<IConstructor> builder = new ExpectBuilder<IConstructor>(_dontNest, _resultStoreIdMappings);
       init(builder);
-      EXPECTS = builder.buildExpectArray();
+       EXPECTS = builder.buildExpectArray();
     }
+
     
     protected static final void _init_cHJvZChsYWJlbCgiJE1ldGFIb2xlIixzb3J0KCJFIikpLFtcY2hhci1jbGFzcyhbcmFuZ2UoMCwwKV0pLGxpdCgic29ydChcIkVcIikiKSxsaXQoIjoiKSxpdGVyKFxjaGFyLWNsYXNzKFtyYW5nZSg0OCw1NyldKSksXGNoYXItY2xhc3MoW3JhbmdlKDAsMCldKV0se3RhZygiaG9sZVR5cGUiKHNvcnQoIkUiKSkpfSk00(ExpectBuilder<IConstructor> builder) {
       AbstractStackNode<IConstructor>[] tmp = (AbstractStackNode<IConstructor>[]) new AbstractStackNode[5];
       
-      tmp[1] = new LiteralStackNode<IConstructor>(58, 1, cHJvZChsaXQoInNvcnQoXCJFXCIpIiksW1xjaGFyLWNsYXNzKFtyYW5nZSgxMTUsMTE1KV0pLFxjaGFyLWNsYXNzKFtyYW5nZSgxMTEsMTExKV0pLFxjaGFyLWNsYXNzKFtyYW5nZSgxMTQsMTE0KV0pLFxjaGFyLWNsYXNzKFtyYW5nZSgxMTYsMTE2KV0pLFxjaGFyLWNsYXNzKFtyYW5nZSg0MCw0MCldKSxcY2hhci1jbGFzcyhbcmFuZ2UoMzQsMzQpXSksXGNoYXItY2xhc3MoW3JhbmdlKDY5LDY5KV0pLFxjaGFyLWNsYXNzKFtyYW5nZSgzNCwzNCldKSxcY2hhci1jbGFzcyhbcmFuZ2UoNDEsNDEpXSldLHt9KQ0000, new int[] {115,111,114,116,40,34,69,34,41}, null, null);
       tmp[0] = new CharStackNode<IConstructor>(57, 0, new int[][]{{0,0}}, null, null);
-      tmp[4] = new CharStackNode<IConstructor>(62, 4, new int[][]{{0,0}}, null, null);
+      tmp[1] = new LiteralStackNode<IConstructor>(58, 1, cHJvZChsaXQoInNvcnQoXCJFXCIpIiksW1xjaGFyLWNsYXNzKFtyYW5nZSgxMTUsMTE1KV0pLFxjaGFyLWNsYXNzKFtyYW5nZSgxMTEsMTExKV0pLFxjaGFyLWNsYXNzKFtyYW5nZSgxMTQsMTE0KV0pLFxjaGFyLWNsYXNzKFtyYW5nZSgxMTYsMTE2KV0pLFxjaGFyLWNsYXNzKFtyYW5nZSg0MCw0MCldKSxcY2hhci1jbGFzcyhbcmFuZ2UoMzQsMzQpXSksXGNoYXItY2xhc3MoW3JhbmdlKDY5LDY5KV0pLFxjaGFyLWNsYXNzKFtyYW5nZSgzNCwzNCldKSxcY2hhci1jbGFzcyhbcmFuZ2UoNDEsNDEpXSldLHt9KQ0000, new int[] {115,111,114,116,40,34,69,34,41}, null, null);
       tmp[2] = new LiteralStackNode<IConstructor>(59, 2, cHJvZChsaXQoIjoiKSxbXGNoYXItY2xhc3MoW3JhbmdlKDU4LDU4KV0pXSx7fSk00, new int[] {58}, null, null);
       tmp[3] = new ListStackNode<IConstructor>(61, 3, cmVndWxhcihpdGVyKFxjaGFyLWNsYXNzKFtyYW5nZSg0OCw1NyldKSkp, new CharStackNode<IConstructor>(60, 0, new int[][]{{48,57}}, null, null), true, null, null);
+      tmp[4] = new CharStackNode<IConstructor>(62, 4, new int[][]{{0,0}}, null, null);
       builder.addAlternative(GEXPParser.cHJvZChsYWJlbCgiJE1ldGFIb2xlIixzb3J0KCJFIikpLFtcY2hhci1jbGFzcyhbcmFuZ2UoMCwwKV0pLGxpdCgic29ydChcIkVcIikiKSxsaXQoIjoiKSxpdGVyKFxjaGFyLWNsYXNzKFtyYW5nZSg0OCw1NyldKSksXGNoYXItY2xhc3MoW3JhbmdlKDAsMCldKV0se3RhZygiaG9sZVR5cGUiKHNvcnQoIkUiKSkpfSk00, tmp);
-	}
+	  }
     protected static final void _init_cHJvZChzb3J0KCJFIiksW3NvcnQoIkIiKV0se30p(ExpectBuilder<IConstructor> builder) {
       AbstractStackNode<IConstructor>[] tmp = (AbstractStackNode<IConstructor>[]) new AbstractStackNode[1];
       
       tmp[0] = new NonTerminalStackNode<IConstructor>(65, 0, "B", null, null);
       builder.addAlternative(GEXPParser.cHJvZChzb3J0KCJFIiksW3NvcnQoIkIiKV0se30p, tmp);
-	}
+	  }
     protected static final void _init_cHJvZChzb3J0KCJFIiksW3NvcnQoIkUiKSxsaXQoIisiKSxzb3J0KCJCIildLHt9KQ0000(ExpectBuilder<IConstructor> builder) {
       AbstractStackNode<IConstructor>[] tmp = (AbstractStackNode<IConstructor>[]) new AbstractStackNode[3];
       
-      tmp[1] = new LiteralStackNode<IConstructor>(68, 1, cHJvZChsaXQoIisiKSxbXGNoYXItY2xhc3MoW3JhbmdlKDQzLDQzKV0pXSx7fSk00, new int[] {43}, null, null);
       tmp[0] = new NonTerminalStackNode<IConstructor>(67, 0, "E", null, null);
+      tmp[1] = new LiteralStackNode<IConstructor>(68, 1, cHJvZChsaXQoIisiKSxbXGNoYXItY2xhc3MoW3JhbmdlKDQzLDQzKV0pXSx7fSk00, new int[] {43}, null, null);
       tmp[2] = new NonTerminalStackNode<IConstructor>(69, 2, "B", null, null);
       builder.addAlternative(GEXPParser.cHJvZChzb3J0KCJFIiksW3NvcnQoIkUiKSxsaXQoIisiKSxzb3J0KCJCIildLHt9KQ0000, tmp);
-	}
+	  }
     protected static final void _init_cHJvZChzb3J0KCJFIiksW3NvcnQoIkUiKSxsaXQoIioiKSxzb3J0KCJCIildLHt9KQ0000(ExpectBuilder<IConstructor> builder) {
       AbstractStackNode<IConstructor>[] tmp = (AbstractStackNode<IConstructor>[]) new AbstractStackNode[3];
       
-      tmp[1] = new LiteralStackNode<IConstructor>(72, 1, cHJvZChsaXQoIioiKSxbXGNoYXItY2xhc3MoW3JhbmdlKDQyLDQyKV0pXSx7fSk00, new int[] {42}, null, null);
       tmp[0] = new NonTerminalStackNode<IConstructor>(71, 0, "E", null, null);
+      tmp[1] = new LiteralStackNode<IConstructor>(72, 1, cHJvZChsaXQoIioiKSxbXGNoYXItY2xhc3MoW3JhbmdlKDQyLDQyKV0pXSx7fSk00, new int[] {42}, null, null);
       tmp[2] = new NonTerminalStackNode<IConstructor>(73, 2, "B", null, null);
       builder.addAlternative(GEXPParser.cHJvZChzb3J0KCJFIiksW3NvcnQoIkUiKSxsaXQoIioiKSxzb3J0KCJCIildLHt9KQ0000, tmp);
-	}
+	  }
+    
+
     public static void init(ExpectBuilder<IConstructor> builder){
       
         _init_cHJvZChsYWJlbCgiJE1ldGFIb2xlIixzb3J0KCJFIikpLFtcY2hhci1jbGFzcyhbcmFuZ2UoMCwwKV0pLGxpdCgic29ydChcIkVcIikiKSxsaXQoIjoiKSxpdGVyKFxjaGFyLWNsYXNzKFtyYW5nZSg0OCw1NyldKSksXGNoYXItY2xhc3MoW3JhbmdlKDAsMCldKV0se3RhZygiaG9sZVR5cGUiKHNvcnQoIkUiKSkpfSk00(builder);
@@ -211,6 +250,7 @@ public class GEXPParser extends org.rascalmpl.parser.gtd.SGTDBF<IConstructor, IT
         _init_cHJvZChzb3J0KCJFIiksW3NvcnQoIkUiKSxsaXQoIioiKSxzb3J0KCJCIildLHt9KQ0000(builder);
       
     }
+
   }
 
   private int nextFreeStackNodeId = 77;
@@ -220,10 +260,14 @@ public class GEXPParser extends org.rascalmpl.parser.gtd.SGTDBF<IConstructor, IT
 
   // Parse methods    
   
+  public AbstractStackNode<IConstructor>[] regular_aXRlcihcY2hhci1jbGFzcyhbcmFuZ2UoNDgsNTcpXSkp() {
+      return regular_aXRlcihcY2hhci1jbGFzcyhbcmFuZ2UoNDgsNTcpXSkp.EXPECTS;
+  }
   public AbstractStackNode<IConstructor>[] B() {
-    return B.EXPECTS;
+      return B.EXPECTS;
   }
   public AbstractStackNode<IConstructor>[] E() {
-    return E.EXPECTS;
+      return E.EXPECTS;
   }
+
 }

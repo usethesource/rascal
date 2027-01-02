@@ -110,6 +110,13 @@ public class TraverseOnceNoRebuild extends TraverseOnce implements ITraverseSpec
 	IValue traverseConcreteTreeOnce(final IValue subject, final TraversalState tr) {
 		final ITree tree = (ITree)subject;
 
+		if (tree.isAmb()) {
+			return traverseAmbOnce(tree, tr);
+		}
+		if (!tree.isAppl()) {
+			return tree; // a char or cycle has no children to visit
+		}
+
 		// Only visit non-layout nodes in argument list
 
 		IList list = TreeAdapter.getArgs(tree);
@@ -152,6 +159,21 @@ public class TraverseOnceNoRebuild extends TraverseOnce implements ITraverseSpec
 
 		return subject;
 	} 
+
+	private IValue traverseAmbOnce(final ITree tree, final TraversalState tr) {
+		boolean hasChanged = false;
+		boolean hasMatched = false;
+
+		for (IValue alt : tree.getAlternatives()) {
+			tr.setMatchedAndChanged(false, false);
+			tr.traverse.once(alt, tr);
+			hasChanged |= tr.hasChanged();
+			hasMatched |= tr.hasMatched();
+		}
+
+		tr.setMatchedAndChanged(hasMatched, hasChanged);
+		return tree;
+	}
 
 	@Override
 	public

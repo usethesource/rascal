@@ -1050,11 +1050,13 @@ public class RascalValueFactory extends AbstractValueFactoryAdapter implements I
 		
 		@Override
 		public int getConcreteMatchFingerprint() {
-			if (alternatives.isEmpty()) {
-				return 96694;
+			Type elementType = alternatives.getElementType();
+			if (alternatives.isEmpty() || !(elementType instanceof NonTerminalType)) {
+				// no alternatives, or alternatives of different non-terminals (their lub is Tree)
+				return 96694 /* "amb".hashCode() */;
 			}
 			
-			return 96694 /* "amb".hashCode() */ + 43 * ((NonTerminalType) alternatives.getElementType()).getSymbol().hashCode();
+			return 96694 /* "amb".hashCode() */ + 43 * ((NonTerminalType) elementType).getSymbol().hashCode();
 		}
 
 		@Override

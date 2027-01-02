@@ -130,6 +130,8 @@ void collect(current:(Variant) `<Name name> ( <{TypeArg ","}* arguments> <Keywor
         consArity = size(formals);
         kwFormals = getKwFormals(current);
         
+        storeVariant(current, c);
+        
         declaredFieldNames = {};
            
         // Define all fields in the outer scope of the data declaration in order to be easily found there.

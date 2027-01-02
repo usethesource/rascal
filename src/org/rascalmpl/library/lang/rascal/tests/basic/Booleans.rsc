@@ -50,7 +50,6 @@ test bool tstToReal() = toReal(false) == 0.0 && toInt(true) == 1.0;
 
 test bool tstToString() = toString(false) == "false" && toString(true) == "true";
 
-@ignoreCompiler{Undetermined}
 test bool shortCircuiting() { 
 	try { return false ==> (1/0 == 0) && true || (1/0 == 0) && !(false && (1/0 == 0)); }
 	catch ArithmeticException(str _): { return false; }
@@ -230,7 +229,6 @@ test bool compositeAndBothBTCnt() {
     return n == 9;
 }
 
-@ignoreCompiler{Undetermined cause}
 test bool compositeOrCntBTLast() {
     n = 0;
     if( int _ := 3 || ([*int _,*int _] := [4,5,6]) )  {
@@ -443,3 +441,62 @@ test bool anotherAnd() {
   					[]
 					];
 }
+// ==> and <==> used as condition (translateBool), not as value
+
+test bool implAsCondition(bool b1, bool b2) {
+    if (b1 ==> b2) return !(b1 && !b2);
+    return b1 && !b2;
+}
+
+test bool equivAsCondition(bool b1, bool b2) {
+    if (b1 <==> b2) return b1 == b2;
+    return b1 != b2;
+}
+
+test bool equivFalseFalseAsCondition() {
+    if (false <==> false) return true;
+    return false;
+}
+
+test bool implRhsNotEvaluatedWhenLhsFalse() {
+    if (false ==> (1/0 == 0)) return true;
+    return false;
+}
+
+// Multiple implications as conditions of a comprehension (see lang::rascal::vis::ImportGraph)
+test bool implicationsInComprehension(bool hideOdd, bool hideBig) {
+    res = { n | n <- [0..10], hideOdd ==> n % 2 == 0, hideBig ==> n < 5 };
+    return res == { n | n <- [0..10], !(hideOdd && n % 2 != 0), !(hideBig && n >= 5) };
+}
+
+test bool equivalencesInComprehension(bool even, bool small) {
+    res = { n | n <- [0..10], even <==> n % 2 == 0, small <==> n < 5 };
+    return res == { n | n <- [0..10], even == (n % 2 == 0), small == (n < 5) };
+}
+
+test bool implicationWithMatchInComprehension(bool restrict) {
+    res = { x | <x, y> <- [<1, "a">, <2, "b">, <3, "a">], restrict ==> "a" := y };
+    return res == (restrict ? {1, 3} : {1, 2, 3});
+}
+
+// Backtracking over || in if statements: a `fail` in the then part tries the next alternative,
+// normal completion of the then part leaves the if statement (and skips the else part).
+
+test bool orFailBTLast() { n = 0; if( int _ := 3 || [*int _,*int _] := [4,5,6] ) { n = n + 1; fail; } return n == 5; }
+test bool orFailBTFirst() { n = 0; if( [*int _,*int _] := [4,5,6] || int _ := 3 ) { n = n + 1; fail; } return n == 5; }
+test bool orNoFailBTLast() { n = 0; if( int _ := 3 || [*int _,*int _] := [4,5,6] ) { n = n + 1; } return n == 1; }
+test bool orNoFailBTFirst() { n = 0; if( [*int _,*int _] := [4,5,6] || int _ := 3 ) { n = n + 1; } return n == 1; }
+test bool orFailBacktrackFree() { n = 0; if( int _ := 3 || int _ := 4 ) { n = n + 1; fail; } return n == 2; }
+test bool orNoFailBacktrackFree() { n = 0; if( int _ := 3 || int _ := 4 ) { n = n + 1; } return n == 1; }
+test bool orFailBindsVar() { n = 0; if( int x := 3 || int x := 4 ) { n = n + x; fail; } return n == 7; }
+test bool orNoFailBindsVar() { n = 0; if( int x := 3 || int x := 4 ) { n = n + x; } return n == 3; }
+test bool orFailThreeAlternatives() { n = 0; if( int _ := 3 || [*int _,*int _] := [4,5] || int _ := 6 ) { n = n + 1; fail; } return n == 5; }
+test bool orFailInAnd() { n = 0; if( [*int _, *int _] := [1], int _ := 3 || int _ := 4 ) { n = n + 1; fail; } return n == 4; }
+test bool orNoFailInAnd() { n = 0; if( [*int _, *int _] := [1], int _ := 3 || int _ := 4 ) { n = n + 1; } return n == 1; }
+test bool orInExpression() = (int _ := 3 || [*int _,*int _] := [4]);
+test bool orInWhile() { n = 0; while( n < 3 && (int _ := 3 || [*int _] := [4]) ) { n = n + 1; } return n == 3; }
+
+test bool ifElseBTNoFail() { n = 0; if( [*int _,*int _] := [1] ) { n = n + 1; } else { n = n + 100; } return n == 1; }
+test bool ifElseOrNoFail() { n = 0; if( int _ := 3 || [*int _,*int _] := [4] ) { n = n + 1; } else { n = n + 100; } return n == 1; }
+test bool ifElseOrFailBacktrackFree() { n = 0; if( int _ := 3 || int _ := 4 ) { n = n + 1; fail; } else { n = n + 100; } return n == 102; }
+test bool ifElseOrFail() { n = 0; if( int _ := 3 || [*int _,*int _] := [4,5] ) { n = n + 1; fail; } else { n = n + 100; } return n == 104; }

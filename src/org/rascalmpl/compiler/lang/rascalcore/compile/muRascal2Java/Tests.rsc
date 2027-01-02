@@ -76,7 +76,7 @@ str generateTestClass(str preamble, str packageName, str className, list[MuFunct
            'import org.rascalmpl.values.RascalValueFactory;
            'import org.rascalmpl.values.parsetrees.ITree;
            '
-           '@SuppressWarnings(\"unused\")
+           '@SuppressWarnings(\"all\")
            'class <className>Tests extends org.rascalmpl.runtime.$RascalModule {
            '    <className> $me;
            '    final GenerateActuals generator = new GenerateActuals(5, 5, 10);

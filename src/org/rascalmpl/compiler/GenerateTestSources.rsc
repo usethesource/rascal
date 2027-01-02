@@ -80,8 +80,7 @@ void generateTestSources(list[str] cmdLineArgs) {
                           ];
    }  
 
-   ignoredModules = ["lang::rascal::tests::concrete::Patterns3",
-               "lang::rascal::syntax::tests::ExpressionGrammars",
+   ignoredModules = [
                "lang::sdf2::util::SDF2Grammar",
                "lang::sdf2::util::Importer"
               ];           

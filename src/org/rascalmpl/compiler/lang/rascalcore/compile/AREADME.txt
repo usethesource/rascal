@@ -25,79 +25,158 @@
     POSSIBILITY OF SUCH DAMAGE.
 ====
 
-README for Rascal Compiler
+README for the Rascal Compiler
 
-The Rascal compiler translates Rascal code to code for the Rascal Virtual Machine (RVM) and JVM
+The Rascal compiler translates type-checked Rascal modules to Java source code. The generated code
+has to be compiled by a Java compiler and uses the runtime classes in src/org/rascalmpl/runtime.
 
-Used file extensions:
-
-rsc			Rascal source code
-rvm			Compressed RVM code for single module
-rvmx		Serialized and compressed RVM code for linked Rascal application
-
-Conventions:
-
-By default, all compiled code is written to the directory |home:///bin|.
-
-The main functions that are provided are (outdated):
-
-compile			RVMProgram compile(					// Compile a Rascal file
-					loc moduleLoc, 					// source location of module to be compiled
-					loc bindir = |home:///bin|)		// directory where binaries reside
-					
-execute			value execute(						// Execute a Rascal file
-					loc rascalSource, 				// source location of top level module to be executed
-					list[value] arguments, 			// list of arguments for `main`
-					bool debug=false, 				// Print each RVM instruction that is executed
-					bool testsuite=false,			// Execute as testsuite
-					bool recompile=false, 			// Recompile before executing
-					bool profile=false, 			// Profile execution time
-					bool trackCalls=false,  		// Print a traca of called functions and their arguments
-					bool coverage=false, 			// Measure code coverage
-					bool useJVM=false, 				// Generate JVM code
-					bool serialize=false,			// Write serialized version of linked RVM code
-					loc bindir = |home:///bin|)		// directory where binaries reside
-
-inspect			void inspect(						// Inspect a compiled Rascal file
-					loc srcLoc,                		// Location of Rascal source file
-          			loc bindir = |home:///bin|,   	// Location where binaries reside
-         			Query select = none(),     		// Query to define what to show
-          			int line = -1,					// Select line of function to be shown
-          			bool listing = false)         	// Show instruction listing of selected functions
-
-config			void config(						// Inspect type checker configuration file
-					loc src,                		// location of Rascal source file
-            		loc bindir = |home:///bin|,		// directory where binaries reside
-            		Query select = none())			// Query to define what to show
-Examples:
-
-compile(|project://rascal/src/org/rascalmpl/library/experiments/Compiler/Examples/Fac.rsc|);
-
-execute(|project://rascal/src/org/rascalmpl/library/experiments/Compiler/Examples/Fac.rsc|, []);
-execute(|project://rascal/src/org/rascalmpl/library/experiments/Compiler/Examples/Fac.rsc|, [], recompile=true);
-execute(|project://rascal/src/org/rascalmpl/library/experiments/Compiler/Examples/Fac.rsc|, [], profile=true);
-
-inspect(|project://rascal/src/org/rascalmpl/library/experiments/Compiler/Examples/Fac.rsc|)
+All paths below are relative to this directory, unless they start with src/ (the root of the project).
 
 
-Directory structure:
+Compilation pipeline
 
-AREADME			This file
-AToDoList		Todo list for compiler project
+1. Type check           ../check/Checker.rsc
+                        Uses TypePal. The result is a TModel that contains, amongst others,
+                        all types, scopes, definitions and uses in the module.
+2. Rascal -> muRascal   function r2mu in Rascal2muRascal/RascalModule.rsc
+                        muRascal is a small intermediate language.
+3. Simplification       muRascal/AST.rsc
+                        Rewrite rules on the muRascal constructors. They are applied while terms are being
+                        constructed, so a term may differ from the way it was written in the translator.
+4. muRascal -> Java     function muRascal2Java in muRascal2Java/CodeGen.rsc
 
-Compile.rsc		Compile a Rascal module
-Execute.rsc		Execute a Rascal module
-Coverage.rsc	Coverage measurement and reporting
-Profile.rsc		Profile measurement and reporting
-Inspect.rsc		Inspect RVM and config (type checker) files
+Compile.rsc connects these steps: it passes the function compile1 (steps 2-4 for one module) to the type
+checker, which calls it for each module. Checking and code generation are therefore interleaved, and imported
+modules are compiled as well when needed.
 
-Subdirectories:
 
-Benchmarks		Examples for benchmarking
-Commands        Commands including rascal, rascalc and rascalTests for running Rascal from the command line
-Examples		Other examples
-RVM				Defines the RVM (Rascal Virtual Machine) and its implementation
-Rascal2muRascal	Translator Rascal -> muRascal
-Tests			Compiler tests and drivers to run all standard Rascal tests
-muRascal		Defined the muRascal language
-muRascal2RVM	Translator muRascal -> RVM
+Generated files
+
+For a module a::b::C the following files are generated, all in a subdirectory rascal/a/b:
+
+File                Contents                                            Location in PathConfig
+$C.java             class for the module, extends $RascalModule         generatedSources
+$C_$I.java          interface of that class                             generatedSources
+$CTests.java        JUnit tests, only when the module contains tests    generatedTestSources
+$C.constants        constants (binary), only when there are any         generatedResources
+$C.tpl              TModel (binary), written by the type checker        generatedResources (default: bin)
+
+The generated* fields are added to PathConfig in ../CompilerPathConfig.rsc.
+
+Never edit generated Java code: change the compiler, the runtime, or the Rascal source and regenerate.
+
+
+Main functions (in Compile.rsc)
+
+list[Message] compile(str qualifiedModuleName, RascalCompilerConfig compilerConfig)
+list[Message] compile(list[str] qualifiedModuleNames, RascalCompilerConfig compilerConfig)
+list[Message] compile(loc moduleLoc, RascalCompilerConfig compilerConfig)
+
+int main(PathConfig pcfg = ..., list[loc] modules = [], ...)
+
+Note: compile(list[loc] moduleLocs, ...) is not yet implemented and only returns an info message. Since main
+uses that function, main does not generate code either.
+
+A RascalCompilerConfig is created by rascalCompilerConfig(pcfg, ...) in ../check/RascalConfig.rsc. Useful options:
+
+verbose             print the name and compilation time of each compiled module
+logWrittenFiles     print the location of all files that are written
+logPathConfig       print the PathConfig that is used
+optimizeVisit       optimize visit statements (default: true)
+enableAsserts       enable assert statements (default: true)
+license             location of a license text to be included in the generated code
+
+Predefined configurations can be found in ../check/TestConfigs.rsc.
+
+
+Example (in the RascalShell)
+
+import lang::rascalcore::compile::Compile;
+import lang::rascalcore::check::RascalConfig;
+import lang::rascalcore::CompilerPathConfig;
+
+rascal = |file:///path/to/rascal|;
+out = |file:///path/to/output|;
+
+pcfg = pathConfig(
+    srcs = [rascal + "src/org/rascalmpl/library", rascal + "src/org/rascalmpl/compiler"],
+    bin = out + "classes",
+    generatedSources = out + "src/main/java",
+    generatedTestSources = out + "src/test/java",
+    generatedResources = out + "src/main/resources",
+    generatedTestResources = out + "src/test/resources");
+
+compile("lang::rascalcore::compile::Examples::Fac", rascalCompilerConfig(pcfg));
+
+
+Command line
+
+The class org.rascalmpl.shell.RascalCompile, which is also used by "mvn compile", only runs the type checker
+(lang::rascalcore::check::Checker). It writes .tpl files, but does not generate Java code.
+
+Drivers that do generate Java code are in src/org/rascalmpl/compiler:
+
+RascalGenerateSources.rsc   Entry point for code generation, calls CompileParserGenerator
+CompileParserGenerator.rsc  Compile the parser generator and the library modules it needs
+GenerateTestSources.rsc     Compile the Rascal tests, or the complete library with argument "all"
+CompileTestSources.rsc      Compile selected library modules and the Rascal tests
+
+The last two contain hard-coded paths that have to be adapted to your own setup.
+
+
+Ignoring modules and functions
+
+Modules and functions with a tag @ignore or @ignoreCompiler are not compiled. For test functions an ignored
+JUnit test is generated.
+
+
+Directory structure
+
+AREADME.txt             This file
+AToDoList.txt           Old todo list for the compiler project
+Compile.rsc             Compile Rascal modules
+CompileTimeError.rsc    Exceptions used by the compiler
+
+Rascal2muRascal         Translator Rascal -> muRascal
+  RascalModule            Modules (r2mu)
+  RascalDeclaration       Declarations of variables and functions
+  RascalStatement         Statements
+  RascalExpression        Expressions
+  RascalPattern           Match operator and all patterns, including backtracking
+  RascalType              Types
+  RascalConstantCall      Compile-time evaluation of selected calls with constant arguments
+  ConcreteSyntax          Parsing of concrete syntax fragments
+  ModuleInfo              Global state while translating a module
+  TmpAndLabel             Management of temporaries and labels
+  TypeUtils               Access to the information in the TModel
+  Common                  Shared auxiliary functions
+
+muRascal                The muRascal language
+  AST                     Abstract syntax and simplification rules
+  Primitives              Constant folding of primitives (currently completely commented out)
+
+muRascal2Java           Translator muRascal -> Java
+  CodeGen                 Main code generator
+  Interface               Generate the interface of a module
+  Tests                   Generate the JUnit test class of a module
+  Resolvers               Generate resolvers for overloaded functions
+  JGenie                  State and services during the code generation for one module
+  Conversions             Conversion of types and values to Java
+  Primitives              Code for Rascal primitives
+  Writers                 Code for list, set, map and string writers
+
+util
+  Names                   Names of generated classes, packages and directories
+
+Examples                Example modules used while developing the compiler
+
+
+Related directories
+
+../check                Type checker
+../package              Packager for compiled modules (Packager.rsc)
+src/org/rascalmpl/runtime
+                        Runtime classes used by the generated code, most notably $RascalModule.java
+
+Adding a new muRascal construct typically requires a constructor in muRascal/AST.rsc, a case for the function
+trans in muRascal2Java/CodeGen.rsc and, possibly, an auxiliary function in $RascalModule.java.

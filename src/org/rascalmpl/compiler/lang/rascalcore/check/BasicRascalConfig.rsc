@@ -175,6 +175,14 @@ void storeDisallowUseOfDef(Tree def, loc disallowedUseRange, Collector c) {
     c.push(key_disallow_use_of_def, <getLoc(def), disallowedUseRange>);
 }
 
+// The constructor declarations (variants) that have been encountered. All fields of the constructors in one data declaration
+// are defined in the scope of that declaration, but in default expressions a field is only visible in its own constructor.
+public str key_variants = "variants";
+
+void storeVariant(Tree variant, Collector c){
+    c.push(key_variants, getLoc(variant));
+}
+
 public str key_bom = "bill_of_materials";
 public str key_current_module = "current_module";
 public str key_pathconfig = "pathconfig";

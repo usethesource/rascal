@@ -19,4 +19,5 @@ public bool isAmb(Tree t) = /amb(_) := t;
 
 public test bool literalAmb() = isAmb(parse(#Command,"\"a\"+ b;", allowAmbiguity=true));
 
-public test bool basicAmb() = amb(_) := amb({});
+// An amb node needs at least two alternatives: amb({}) is not a valid tree and amb({t}) is reduced to t
+public test bool basicAmb() = amb(_) := amb({char(97), char(98)});
