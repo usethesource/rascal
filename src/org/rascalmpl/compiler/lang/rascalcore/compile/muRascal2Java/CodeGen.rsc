@@ -221,6 +221,7 @@ tuple[JCode, JCode, JCode, list[value]] muRascal2Java(MuModule m, TModel tm, map
       mainIsVoid     = mainFunction.ftype.ret == avoid();
       hasListStrArgs = [alist(astr())] := mainFunction.ftype.formals;
       hasDefaultArgs = mainFunction.ftype.kwFormals != [];
+      kwTypesAndNames = intercalate(", ", [ "instance.<refType(tp, jg, false)>, \"<unescape(tp.alabel)>\"" | Keyword kw <- mainFunction.ftype.kwFormals, tp := kw.fieldType ]);
     
       main_method = "public static void main(String[] args) {
                     '  long start_time = System.currentTimeMillis();
@@ -232,7 +233,7 @@ tuple[JCode, JCode, JCode, list[value]] muRascal2Java(MuModule m, TModel tm, map
                     '  <}><if (hasListStrArgs) {>
                     '  <if (!mainIsVoid) {>IValue res = <}>instance.<mainName>(java.util.Arrays.stream(args).map(a -\> instance.$RVF.string(a)).collect(instance.$RVF.listWriter()));
                     '  <}><if (hasDefaultArgs) {>
-                    '  <if (!mainIsVoid) {>IValue res = <}>instance.<mainName>($parseCommandlineParameters(\"<baseClassName>\", args, <atype2vtype(atuple(atypeList([kw.fieldType | Keyword kw <- mainFunction.ftype.kwFormals])), jg)>));
+                    '  <if (!mainIsVoid) {>IValue res = <}>instance.<mainName>($parseCommandlineParameters(\"<baseClassName>\", args, instance.$TF.tupleType(<kwTypesAndNames>)));
                     '  <}>
                     '  long end_time = System.currentTimeMillis();
                     '  <if (!mainIsVoid) {>if (res == null) {
@@ -744,13 +745,14 @@ str varName(muVarKwp(str name, loc _, AType _), JGenie _jg){
     return asJavaName(name);
 }
         
-JCode trans(var:muVar(str name, loc fuid, int pos, AType atype, IdRole idRole), JGenie jg){
-    //println("muVar: fuid=<fuid>, functionName: <jg.getFunctionName()>, moduleName: <jg.getModuleName()>");
-    return jg.isRef(var) ? "<varName(var, jg)>.getValue()" 
-                         : ( pos >= 0 ? varName(var, jg)
-                                      : "<fuid == jg.getFunction().funId ? "" : (fuid == jg.getModuleLoc()) ? "" : "<module2field(fuid)>."><varName(var, jg)>"
-                         );
+// The name of a variable, preceded by the field of its module when it is a variable of another module
+str qualifiedVarName(var:muVar(str name, loc fuid, int pos, AType _, IdRole _), JGenie jg){
+    isLocal = pos >= 0 || isWildCard(name) || fuid == jg.getFunction().funId || fuid == jg.getModuleLoc();
+    return isLocal ? varName(var, jg) : "<module2field(fuid)>.<varName(var, jg)>";
 }
+
+JCode trans(var:muVar(str name, loc fuid, int pos, AType atype, IdRole idRole), JGenie jg)
+    = jg.isRef(var) ? "<varName(var, jg)>.getValue()" : qualifiedVarName(var, jg);
 
 // ---- muTmpIValue -----------------------------------------------------------------
 
@@ -913,7 +915,7 @@ JCode trans(muAssign(v:muVar(str name, loc fuid, int pos, AType atype, IdRole id
         }
         return "<varName(v, jg)>.setValue(<transWithCast(atype, exp, jg)>);\n";
     } else {
-        return "<varName(v, jg)> = <transWithCast(atype, exp, jg)>;\n";
+        return "<qualifiedVarName(v, jg)> = <transWithCast(atype, exp, jg)>;\n";
     }
 }
     

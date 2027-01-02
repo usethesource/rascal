@@ -1117,25 +1117,14 @@ tuple[bool flattened, list[MuExp] auxVars, list[MuExp] pre, list[MuExp] post] fl
                     newArgs += postLst;
                  }
             } 
-            case muAssign(MuExp var, MuExp exp): {
-                 <fl1, aux1, pre1, post1> = flattenArgs([exp]);
-                 if(fl1){
-                    auxVars += aux1;
-                    pre += pre1;
-                    newArgs += muAssign(var, size(post1) == 1? post1[0] : muValueBlock(avalue(), post1));
-                 } else {
-                    newArgs += arg;
-                 }
+            // An assignment or declaration is done before the expression that uses its value
+            case muAssign(MuExp var, MuExp _): {
+                pre += arg;
+                newArgs += var;
             }
-            case muVarInit(MuExp var, MuExp exp): {
-                 <fl1, aux1, pre1, post1> = flattenArgs([exp]);
-                 if(fl1){
-                    auxVars += aux1;
-                    pre += pre1;
-                    newArgs += muVarInit(var, size(post1) == 1 ? post1[0] : muValueBlock(avalue(), post1));
-                 } else {
-                    newArgs += arg;
-                 }
+            case muVarInit(MuExp var, MuExp _): {
+                pre += arg;
+                newArgs += var;
             }
             case muConInit(MuExp var, MuExp exp): {
                  <fl1, aux1, pre1, post1> = flattenArgs([exp]);
