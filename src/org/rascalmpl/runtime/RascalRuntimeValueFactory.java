@@ -124,7 +124,7 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
 
     private Class<IGTD<IConstructor, ITree, ISourceLocation>> generateParser(IMap grammar) {
         try {
-            return getParserGenerator().getNewParser(rex, URIUtil.rootLocation("parser-generator"), "$GENERATED_PARSER$" + Math.abs(grammar.hashCode()), grammar);
+            return getParserGenerator().getNewParser(rex, URIUtil.rootLocation("parser-generator"), "$GENERATED_PARSER$" + Integer.toUnsignedString(grammar.hashCode()), grammar);
         } 
         catch (ExceptionInInitializerError e) {
             throw new ImplementationError(e.getMessage(), e);
@@ -275,7 +275,7 @@ public class RascalRuntimeValueFactory extends RascalValueFactory {
     @Override
     public void storeParsers(IValue reifiedGrammar, ISourceLocation saveLocation) throws IOException {
         IMap grammar = (IMap) ((IConstructor) reifiedGrammar).get("definitions");
-        getParserGenerator().writeNewParser(new NullRascalMonitor(), URIUtil.rootLocation("parser-generator"), "$GENERATED_PARSER$" + Math.abs(grammar.hashCode()), grammar, saveLocation);
+        getParserGenerator().writeNewParser(new NullRascalMonitor(), URIUtil.rootLocation("parser-generator"), "$GENERATED_PARSER$" + Integer.toUnsignedString(grammar.hashCode()), grammar, saveLocation);
     }  
    
     @Override
